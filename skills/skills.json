@@ -1,0 +1,78 @@
+{
+  "agents": [
+    "codex",
+    "claude-code",
+    "opencode",
+    "dsh"
+  ],
+  "packs": {
+    "base": {
+      "title": "Базовый",
+      "when": "нужно в любом проекте",
+      "skills": [
+        "own/skill-library",
+        "KirillSachkov/agent-kit@writing-for-agents"
+      ]
+    },
+    "code": {
+      "title": "Код",
+      "when": "в проекте пишут код",
+      "skills": [
+        "KirillSachkov/agent-kit@code-review",
+        "KirillSachkov/agent-kit@codebase-design",
+        "KirillSachkov/agent-kit@diagnosing-bugs",
+        "KirillSachkov/agent-kit@implement",
+        "KirillSachkov/agent-kit@prototype",
+        "KirillSachkov/agent-kit@tdd"
+      ]
+    },
+    "thinking": {
+      "title": "Обдумать",
+      "when": "нужно обсудить замысел или изучить вопрос",
+      "skills": [
+        "KirillSachkov/agent-kit@grilling",
+        "KirillSachkov/agent-kit@research"
+      ]
+    },
+    "planning": {
+      "title": "Спланировать",
+      "when": "работа большая: нужны спека, задачи, словарь проекта",
+      "skills": [
+        "KirillSachkov/agent-kit@domain-modeling",
+        "KirillSachkov/agent-kit@grill-with-docs",
+        "KirillSachkov/agent-kit@implement-spec",
+        "KirillSachkov/agent-kit@to-spec",
+        "KirillSachkov/agent-kit@to-tickets",
+        "KirillSachkov/agent-kit@wayfinder",
+        "KirillSachkov/agent-kit@setup-project"
+      ]
+    }
+  },
+  "needs": {
+    "KirillSachkov/agent-kit@grill-with-docs": [
+      "KirillSachkov/agent-kit@grilling",
+      "KirillSachkov/agent-kit@domain-modeling"
+    ],
+    "KirillSachkov/agent-kit@implement": [
+      "KirillSachkov/agent-kit@tdd",
+      "KirillSachkov/agent-kit@code-review"
+    ],
+    "KirillSachkov/agent-kit@implement-spec": [
+      "KirillSachkov/agent-kit@tdd",
+      "KirillSachkov/agent-kit@code-review"
+    ],
+    "KirillSachkov/agent-kit@tdd": [
+      "KirillSachkov/agent-kit@codebase-design"
+    ],
+    "KirillSachkov/agent-kit@wayfinder": [
+      "KirillSachkov/agent-kit@grilling",
+      "KirillSachkov/agent-kit@domain-modeling",
+      "KirillSachkov/agent-kit@research",
+      "KirillSachkov/agent-kit@prototype"
+    ]
+  },
+  "global": [],
+  "projects": {
+    ".": []
+  }
+}
