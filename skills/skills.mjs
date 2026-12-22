@@ -70,6 +70,9 @@ function expand(items) {
     if (/[/@]/.test(item)) add(item, null);
     else for (const ref of (config.packs?.[item] ?? fail(`Нет пака ${item}`)).skills) add(ref, item);
   }
+  // Первым идёт пак, где скилл назван прямо, а не пришёл по связи.
+  const direct = (pack, ref) => config.packs[pack].skills.includes(ref);
+  for (const s of out.values()) s.packs = new Set([...s.packs].sort((a, b) => direct(b, s.ref) - direct(a, s.ref)));
   for (const name of new Set([...out.values()].map(x => x.name))) {
     const same = [...out.values()].filter(x => x.name === name);
     if (same.length > 1) { rivals.set(name, same); same.forEach(x => out.delete(x.ref)); }
@@ -226,6 +229,13 @@ function remember(ref, value) {
   const known = lock.skills[ref] ?? [];
   if (known[0] !== value) lock.skills[ref] = [value, ...known.filter(k => k !== value)];
 }
+// Тот же скилл, поставленный руками, отличается только лицензией, которую добавляет скрипт: его можно заменить без потерь.
+function knowPlain(s) {
+  try {
+    const value = current(s), plain = hash(findSkill(fetchSource(s.source, lock.sources[s.source]), s.name));
+    lock.skills[s.ref] = [...new Set([value, ...(lock.skills[s.ref] ?? []), plain])];
+  } catch { /* источник недоступен: решаем по записанным версиям */ }
+}
 const current = s => (s.own || !lock.skills[s.ref] && lock.sources[s.source] ? hash(sourceDir(s)) : lock.skills[s.ref]?.[0]);
 
 // --- Состояние
@@ -264,6 +274,7 @@ function inspect(target) {
       row.stop = true;
       return;
     }
+    if (s && !s.own && lock.sources[s.source] && there.some(p => skillAt(p) && !removable(p, name))) knowPlain(s);
     const safe = there.every(p => removable(p, name) || real(p) === real(at) && p !== at && removable(at, name));
     if (intoLibrary && s) { row.state = 'папка скиллов целиком ведёт в библиотеку'; row.stop = true; return; }
     if (!s) {
