@@ -94,6 +94,25 @@ test('the library moves, and links follow it', t => {
   equal(fs.realpathSync(w.at(w.user, 'wiki')), path.join(next, 'own/wiki'));
 });
 
+test('a library leaves its project for a repository of its own', t => {
+  const w = world(t);
+  w.settings = { ...w.settings, global: ['own/wiki'], projects: { ...w.settings.projects, hub: { use: ['own/note'] } } };
+  skill(path.join(w.lib, 'own', 'note'));
+  w.save();
+  w.ready();
+  ok(isLink(w.at(w.hub, 'note')));
+  const next = path.join(w.root, 'moved');
+  fs.cpSync(w.lib, next, { recursive: true });
+  repository(next);
+  // The old folder is still here, and the skill has changed since.
+  skill(path.join(next, 'own', 'wiki'), 'v2');
+  w.skl(['use', next, '--apply']);
+  w.skl(['sync', '--apply']);
+  w.skl(['status', '--check']);
+  equal(fs.realpathSync(w.at(w.user, 'wiki')), path.join(next, 'own/wiki'));
+  ok(!isLink(w.at(w.hub, 'note')) && exists(path.join(w.lib, 'own/note/SKILL.md')));
+});
+
 test('format 1 is converted without a change in projects', t => {
   const w = world(t);
   w.ready();

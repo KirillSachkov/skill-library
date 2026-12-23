@@ -5,7 +5,7 @@ import path from 'node:path';
 import { title } from './clients.mjs';
 import { AGENTS, holdsLibrary, LIB, lock } from './config.mjs';
 import { brokenLink, hash, inside, names, real, skillAt, stat } from './files.mjs';
-import { linkFolders, mainFolder, ownDir, removable } from './folders.mjs';
+import { leadsToLibrary, linkFolders, mainFolder, ownDir, removable } from './folders.mjs';
 import { GLOBAL } from './packs.mjs';
 import { flaws } from './skill-file.mjs';
 import { authored, current, knowPlain } from './sources.mjs';
@@ -167,7 +167,7 @@ function changed(row, place) {
 function compare(row, there) {
   const own = real(ownDir(row.name));
   const fresh = p => hash(real(p)) === current(row.skill);
-  const good = p => (row.isLink ? real(p) === own : real(p) !== own && fresh(p));
+  const good = p => (row.isLink ? real(p) === own : !leadsToLibrary(p, row.name) && fresh(p));
   const install = { todo: 'install' };
   if (there.some(brokenLink)) return mark(row, 'broken-link', null, install);
   if (!there.every(good)) return mark(row, there.every(fresh) ? 'other-link' : 'old', null, install);

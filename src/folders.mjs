@@ -33,6 +33,12 @@ export function linkFolders(target) {
     });
 }
 
+// A link into the own/ folder of a library, also of the previous one after a move: the original stays there.
+export function leadsToLibrary(p, name) {
+  const own = path.dirname(real(p));
+  return path.basename(real(p)) === name && path.basename(own) === 'own' && Boolean(stat(path.join(own, '..', 'skills.json')));
+}
+
 // What can go without a loss: a link or a copy of a version that the library or the author has.
 export function removable(p, name) {
   const s = stat(p);
@@ -40,7 +46,7 @@ export function removable(p, name) {
   const isLink = s.isSymbolicLink();
   if (!isLink && (!s.isDirectory() || inside(real(p), LIB) || stat(path.join(p, '.git')))) return false;
   const versions = Object.entries(lock.skills).flatMap(([ref, list]) => (parse(ref).name === name ? list : []));
-  return real(p) === real(ownDir(name)) || versions.includes(hash(real(p)));
+  return real(p) === real(ownDir(name)) || (isLink && leadsToLibrary(p, name)) || versions.includes(hash(real(p)));
 }
 
 export function remove(p, name) {
