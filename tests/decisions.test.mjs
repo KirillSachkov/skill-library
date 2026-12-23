@@ -180,7 +180,7 @@ test('undo returns an installation; an operation covered by another one is named
   w.ready();
   w.skl(['add', 'shop', 'own/wiki', '--apply']);
   w.skl(['drop', 'shop', 'test', '--apply']);
-  const first = w.data(['log']).find(e => e.what === 'own/wiki');
+  const first = w.data(['log']).find(e => e.what === 'wiki');
   match(w.skl(['undo', String(first.id), '--apply'], 2), /changed later: \d+ – test/);
   w.skl(['undo', '--apply']);
   w.skl(['undo', '--apply']);
