@@ -6,6 +6,8 @@ import { fail } from '../errors.mjs';
 import { real } from '../files.mjs';
 import { expand, isRef, parse, targetId, targets } from '../packs.mjs';
 import { msg } from '../texts.mjs';
+import { workspaceSkills } from '../workspaces.mjs';
+import { L } from '../lang.mjs';
 import { sync } from './sync.mjs';
 
 export const add = (args, apply) => edit('add', args, apply);
@@ -28,6 +30,13 @@ function edit(command, [only, ...items], apply) {
   // Глобальный набор убирает и возвращает копии в проектах, поэтому тогда смотрим все цели.
   const goal = isGlobal ? undefined : id;
   checkRead(goal);
+  for (const target of targets(goal)) {
+    if (!config.workspaces?.[target.id] || !fs.existsSync(target.root)) continue;
+    const entries = workspaceSkills(target);
+    for (const skill of [...target.want.values(), ...target.everywhere.values()])
+      if (entries.has(skill.name))
+        fail(L('Already supplied by a workspace', 'Уже подключено через составной проект') + ': ' + skill.name);
+  }
   if (apply) saveConfig();
   // В проектах трогаем только то, что сменило уровень: остальные изменения ждут своего sync.
   const moved = movedNames(before, after);

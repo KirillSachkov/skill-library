@@ -1,6 +1,7 @@
 // Сверяет папки одной цели с её строкой в skills.json. Сам ничего не меняет.
 // Строка ответа: code и state – что со скиллом, todo – что сделает sync ('install' или 'remove'),
 // stop – нужно решение человека, warn – стоит посмотреть, advice – что делать.
+import { workspaceSkills, workspaceRow } from './workspaces.mjs';
 import path from 'node:path';
 import { title } from './clients.mjs';
 import { AGENTS, HOME, LIB, lock, USER } from './config.mjs';
@@ -31,6 +32,7 @@ export function inspect(target) {
 
 // Всё, что нужно знать о цели, чтобы судить об отдельном скилле.
 function survey(target) {
+  const sources = workspaceSkills(target);
   const main = mainFolder(target.root);
   const folders = linkFolders(target);
   const dirs = [main, ...folders.map(f => f.dir)];
@@ -38,6 +40,7 @@ function survey(target) {
   const wanted = byName(target.want);
   return {
     target,
+    sources,
     main,
     folders,
     wanted,
@@ -45,7 +48,7 @@ function survey(target) {
     isGlobal: target.id === 'global',
     placed: lock.placed[target.id] ?? [],
     insideLibrary: dirs.some(d => real(d) && inside(real(d), LIB)),
-    names: [...new Set([...wanted.keys(), ...target.rivals.keys(), ...dirs.flatMap(names)])],
+    names: [...new Set([...sources.keys(), ...wanted.keys(), ...target.rivals.keys(), ...dirs.flatMap(names)])],
   };
 }
 
@@ -65,6 +68,7 @@ function blank(name, { target, main, folders, wanted, isGlobal }) {
 }
 
 function judge(row, place) {
+  if (workspaceRow(row, place)) return;
   const { name, skill, at } = row;
   const rivals = place.target.rivals.get(name);
   if (rivals) return conflict(row, rivals);

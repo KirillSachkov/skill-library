@@ -5,7 +5,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { title } from '../clients.mjs';
 import { config, HOME, LIB, readJson } from '../config.mjs';
-import { names, skillAt } from '../files.mjs';
+import { names, skillAt, real } from '../files.mjs';
 import { DAYS, lastOpened } from '../last-opened.mjs';
 import { details } from '../skill-file.mjs';
 import { msg } from '../texts.mjs';
@@ -31,7 +31,7 @@ export async function map(file, { fast }) {
 async function collect(fast) {
   const data = report();
   for (const t of data.targets) {
-    t.skills = t.skills.filter(s => s.path && skillAt(s.path)).map(s => ({ ...s, ...details(s.path) }));
+    t.skills = t.skills.filter(s => s.path && skillAt(s.path)).map(s => ({ ...s, ...details(s.path), editPath: s.ref?.startsWith('own/') ? path.join(LIB, s.ref) : real(s.path) }));
   }
   return {
     ...data,

@@ -57,7 +57,7 @@ const el = (tag, props = {}, ...kids) => {
 };
 const count = (n, one, few, many) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? one : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? few : many}`;
 const skills = n => L(`${n} ${n === 1 ? 'skill' : 'skills'}`, count(n, 'скилл', 'скилла', 'скиллов'));
-const calm = ['ok', 'local', 'stranger', 'original'];
+const calm = ['ok', 'local', 'stranger', 'original', 'workspace'];
 
 const global = D.targets.find(t => t.id === 'global'), projects = D.targets.filter(t => t !== global);
 const others = D.shown; // агент со своим набором
@@ -71,7 +71,7 @@ const trouble = (t, s) => !t.untouched && (s.todo || s.stop || s.warn || !calm.i
 const everything = [...D.targets, ...others].flatMap(t => t.skills);
 const byName = name => everything.find(s => s.name === name);
 const stands = name => D.targets.filter(t => t.skills.some(s => s.name === name));
-const own = t => t.skills.filter(s => !s.packs.length && !(s.ref && !s.ref.startsWith('own/')));
+const own = t => t.skills.filter(s => !s.owners && !s.packs.length && !(s.ref && !s.ref.startsWith('own/')));
 const inherited = t => global.skills.filter(g => !t.skills.some(s => s.name === g.name));
 
 // --- Кто видит
@@ -112,7 +112,7 @@ const mark = (name, i) => el('span', { className: 'mark', style: `--c:${palette[
 // Расхождение видно внутри своего проекта и в карточке скилла.
 const tile = (s, here) => {
   const bad = here && here.skills.find(x => x.name === s.name && trouble(here, x));
-  return el('button', { className: 'tile skill', onclick: () => open(s) }, el('div', { className: 'name' }, s.name), el('div', { className: 'dim' }, caption(s)), bad && el('div', { className: 'warn' }, reason(bad)), who(s, here));
+  return el('button', { className: 'tile skill', onclick: () => open(s, here) }, el('div', { className: 'name' }, s.name), el('div', { className: 'dim' }, caption(s)), bad && el('div', { className: 'warn' }, reason(bad)), who(s, here));
 };
 const grid = (list, here) => el('div', { className: 'grid' }, list.map(s => tile(s, here)));
 const heading = (back, sign, name, note, right) => el('div', { className: 'title' }, back && el('button', { className: 'back', 'aria-label': L('Back', 'Назад'), onclick: back }, '←'), sign, el('div', {}, el('h1', {}, name), el('p', { className: 'dim' }, note)), right);
@@ -131,16 +131,25 @@ function projectPage(t, chosen) {
   const FIX = L('Fix', 'Исправить'), OWN = L('Own', 'Свои'), PACKS = L('Packs', 'Паки'), ALL = L('Everywhere', 'Везде');
   const add = (kind, name, list) => list.length && sections.push({ kind, name, list, key: `${kind}: ${name}` });
   const mine = own(t);
+  const FROM = L('Linked from', 'Из проектов');
+  const routed = t.skills.filter(s => s.owners?.length);
   add(FIX, L('Differ from the library', 'Расходятся с библиотекой'), t.skills.filter(s => trouble(t, s)));
-  for (const topic of Object.keys(D.captions.topics)) add(OWN, topic, mine.filter(s => about.get(s.name)?.topic === topic));
-  add(OWN, L('Other', 'Остальные'), mine.filter(s => !about.has(s.name)));
+  if (routed.length) {
+    add(OWN, L('Local', 'В проекте'), mine);
+    for (const project of projects)
+      add(FROM, title(project), routed.filter(s => s.owners.length === 1 && s.owners[0].id === project.id));
+    add(FROM, L('Shared', 'Общие'), routed.filter(s => s.owners.length > 1));
+  } else {
+    for (const topic of Object.keys(D.captions.topics)) add(OWN, topic, mine.filter(s => about.get(s.name)?.topic === topic));
+    add(OWN, L('Other', 'Остальные'), mine.filter(s => !about.has(s.name)));
+  }
   for (const k of Object.keys(D.packs)) add(PACKS, packTitle(k), t.skills.filter(s => s.packs[0] === k));
-  add(PACKS, L('Separate', 'Отдельно'), t.skills.filter(s => !s.packs.length && !mine.includes(s)));
+  add(PACKS, L('Separate', 'Отдельно'), t.skills.filter(s => !s.owners && !s.packs.length && !mine.includes(s)));
   add(ALL, L('Global', 'Глобальные'), inherited(t));
   const now = sections.find(s => s.key === chosen) ?? sections[0];
   const pills = kind => sections.filter(s => s.kind === kind).map(s => el('button', { className: kind === FIX ? 'pill fix' : 'pill', 'aria-pressed': String(s === now), onclick: () => go('projects', t.label, s.key) }, s.name, el('b', {}, s.list.length)));
   return [heading(() => go('projects'), mark(title(t), projects.indexOf(t)), title(t), skills(t.skills.length + inherited(t).length), whoIn(t)),
-    el('div', { className: 'pick' }, [FIX, OWN, PACKS, ALL].map(kind => { const p = pills(kind); return p.length ? [el('span', {}, kind), el('div', { className: 'pills' }, p)] : null; })),
+    el('div', { className: 'pick' }, [FIX, OWN, FROM, PACKS, ALL].map(kind => { const p = pills(kind); return p.length ? [el('span', {}, kind), el('div', { className: 'pills' }, p)] : null; })),
     now ? grid(now.list, t) : el('p', { className: 'dim' }, L('No skills.', 'Скиллов нет.'))];
 }
 
@@ -178,25 +187,32 @@ function ask(label, text, main) {
   };
   return b;
 }
-function open(s) {
+function open(s, here) {
   const at = stands(s.name), rows = at.map(t => [t, t.skills.find(x => x.name === s.name)]);
-  const original = rows.find(([, x]) => x.code === 'original')?.[1];
-  const source = !original && rows.map(([, x]) => x.ref).find(r => r?.includes('@'))?.replace(/@[^@]*$/, '');
+  const owners = s.owners ?? [];
+  const linked = owners.map(o => rows.find(([t]) => t.id === o.id)?.[1]).filter(Boolean);
+  const selected = linked[0] ?? s;
+  const original = selected.ref?.includes('@') && rows.find(([, x]) => x.code === 'original')?.[1];
+  const source = !original && selected.ref?.includes('@') && selected.ref.replace(/@[^@]*$/, '');
+  const editPath = original?.path ?? selected.editPath ?? owners[0]?.path ?? selected.path;
+  const origin = owners.map(o => o.label).join(' + ');
   const where = at.map(title).join(', ') || elsewhere(s).map(o => o.label).join(', ');
   const day = D.opened?.[s.name] && new Date(D.opened[s.name]).toLocaleDateString(D.lang, { day: 'numeric', month: 'long' });
   const plan = L(' Show me the plan first and wait for my approval.', ' Сначала покажи план и дождись моего согласия.');
   $('card').replaceChildren(el('h1', { id: 'card-name', tabindex: '-1', autofocus: true }, s.name), el('p', {}, caption(s)),
+    origin && el('p', {}, L('Linked from', 'Подключено из'), ' – ', origin),
+    origin && !source ? el('p', { className: 'dim' }, L('Edit the original', 'Править оригинал'), ' – ', editPath) : '',
     ...rows.filter(([t, x]) => trouble(t, x)).map(([t, x]) => el('p', { className: 'warn' }, `${title(t)}: ${reason(x).toLowerCase()}`)),
-    el('h2', {}, L('Who sees it', 'Кто видит')), el('div', { className: 'see' }, viewers(s).map(([id, name, mode]) => [icon(id, name), el('span', {}, name), el('span', { className: 'dim' }, how[mode])])),
+    el('h2', {}, L('Who sees it', 'Кто видит')), el('div', { className: 'see' }, viewers(s, here).map(([id, name, mode]) => [icon(id, name), el('span', {}, name), el('span', { className: 'dim' }, how[mode])])),
     el('h2', {}, L('Where it is installed', 'Где стоит')), at.length ? places(at) : el('div', {}, where),
     el('div', { className: 'acts' },
-      source ? ask(L('Check for a new version', 'Проверить новую версию'), L(`Check for a new version of the skill ${s.name} from ${source} in the skill library. Show me what changed and wait for my approval.`, `Проверь новую версию скилла ${s.name} из ${source} в библиотеке скиллов. Покажи, что изменилось, и дождись моего согласия.`), true) : ask(L('Change', 'Изменить'), L(`Change the skill ${s.name} (${(original ?? s).path}): <what to change>.`, `Измени скилл ${s.name} (${(original ?? s).path}): <что изменить>.`), true),
+      !(s.owners && (s.stop || !owners.length)) && (source ? ask(L('Check for a new version', 'Проверить новую версию'), L(`Check for a new version of the skill ${s.name} from ${source} in the skill library. Show me what changed and wait for my approval.`, `Проверь новую версию скилла ${s.name} из ${source} в библиотеке скиллов. Покажи, что изменилось, и дождись моего согласия.`), true) : ask(L('Change', 'Изменить'), L(`Change the skill ${s.name} (${editPath}): <what to change>.`, `Измени скилл ${s.name} (${editPath}): <что изменить>.`), true)),
       ask(L('Install in a project', 'Поставить в проект'), L(`Install the skill ${s.name} in the project <name the project> through the skill library.`, `Поставь скилл ${s.name} в проект <назови проект> через библиотеку скиллов.`) + plan),
-      ask(L('Remove', 'Убрать'), L(`Remove the skill ${s.name} from <name the project or “everywhere”>. Installed now: ${where}. Check what calls it.`, `Убери скилл ${s.name} из <назови проект или «отовсюду»>. Сейчас стоит: ${where}. Проверь, кто его вызывает.`) + plan),
+      !s.owners && ask(L('Remove', 'Убрать'), L(`Remove the skill ${s.name} from <name the project or “everywhere”>. Installed now: ${where}. Check what calls it.`, `Убери скилл ${s.name} из <назови проект или «отовсюду»>. Сейчас стоит: ${where}. Проверь, кто его вызывает.`) + plan),
       el('button', { className: 'act', onclick: () => $('card').close() }, L('Close', 'Закрыть'))),
     el('details', {}, el('summary', {}, L('Details', 'Подробнее')),
-      el('p', { className: 'dim' }, `${source ? `${L('Source', 'Источник')} – ${source} · ${D.sources?.[source]?.slice(0, 8) ?? L('version not recorded', 'версия не записана')}.` : L('Your own skill.', 'Свой скилл.')} ${D.opened ? day ? L(`Last opened around ${day}.`, `Последний раз открывали примерно ${day}.`) : L(`Not opened for more than ${D.days} days.`, `Не открывали больше ${D.days} дней.`) : ''}`),
-      el('pre', {}, s.text)));
+      el('p', { className: 'dim' }, `${source ? `${L('Source', 'Источник')} – ${source} · ${D.sources?.[source]?.slice(0, 8) ?? L('version not recorded', 'версия не записана')}.` : origin || L('Your own skill.', 'Свой скилл.')} ${D.opened ? day ? L(`Last opened around ${day}.`, `Последний раз открывали примерно ${day}.`) : L(`Not opened for more than ${D.days} days.`, `Не открывали больше ${D.days} дней.`) : ''}`),
+      el('pre', {}, selected.text)));
   $('card').showModal(); $('card').scrollTop = 0;
 }
 $('card').addEventListener('click', e => { if (e.target === $('card')) $('card').close(); });

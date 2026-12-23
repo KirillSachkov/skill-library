@@ -286,3 +286,61 @@ test('mistakes in a command or a file end with a short message', t => {
   assert.match(out, /^Failed: .*skills\.json/);
   assert.doesNotMatch(out, /at readJson/);
 });
+
+test('workspace keeps original resources, aliases, manual mode and local changes', t => {
+  const {root,app,cli,config,lib} = device(t);
+  const projects = {'../My app': [], '../editor': [], '../site': []};
+  const configure = includes => put(config, JSON.stringify({...json(config),projects,
+    workspaces: {'../My app': {includes}}}));
+  const owners = ['../editor','../site'];
+  configure(owners);
+  const header = fixture('sample','Original').replace('description:', 'disable-model-invocation: true\ndescription:');
+  for (const dir of ['editor','site']) {
+    const folder = path.join(root,dir);
+    put(path.join(folder,'AGENTS.md'),'Rules');
+    put(skill(folder,'sample'),header);
+    put(path.join(path.dirname(skill(folder,'sample')),'agents/openai.yaml'),'policy:\n  allow_implicit_invocation: false\n');
+  }
+  const file = skill(app,'sample');
+  put(skill(app,'local'),'local');
+  const sync = ['sync', app, '--apply'];
+  cli(['sync',app]);
+  assert.ok(!fs.existsSync(file));
+  cli(sync);
+  const entry = fs.readFileSync(file,'utf8');
+  assert.match(entry,/disable-model-invocation: true/);
+  assert.doesNotMatch(entry,/Original/);
+  for (const [,url] of entry.matchAll(/\]\(([^)]+)\)/g))
+    assert.ok(fs.existsSync(path.resolve(path.dirname(file),decodeURIComponent(url))));
+  assert.ok(fs.existsSync(path.join(path.dirname(file),'agents/openai.yaml')));
+  assert.equal(fs.realpathSync(path.join(app,'.claude/skills/sample/SKILL.md')),file);
+  const rows = JSON.parse(cli(['status',app,'--check','--json'])).targets[0].skills;
+  assert.deepEqual(rows.find(s=>s.name==='sample').owners.map(o=>o.id),owners);
+  assert.match(cli(sync),/Nothing to change/);
+  put(path.join(lib,'own/sample/SKILL.md'),header);
+  const before = json(config);
+  assert.match(cli(['add',app,'own/sample','--apply'],2),/Already supplied/);
+  assert.deepEqual(json(config),before);
+  const map = path.join(root,'map.html');
+  cli(['map',map,'--fast']);
+  const html = fs.readFileSync(map,'utf8');
+  assert.match(html,/"owners":\[\{"id":"\.\.\/editor"/);
+  const helper = path.join(path.dirname(skill(path.join(root,'site'),'sample')),'extra.txt');
+  put(helper,'changed');
+  assert.match(cli(sync,1),/Different implementations/);
+  assert.equal(fs.readFileSync(file,'utf8'),entry);
+  configure(['../editor']);
+  cli(sync);
+  assert.doesNotMatch(fs.readFileSync(file,'utf8'),/site\//);
+  const saved = fs.readFileSync(file,'utf8');
+  put(file,saved+'edited');
+  configure([]);
+  cli(sync,1);
+  assert.equal(fs.readFileSync(file,'utf8'),saved+'edited');
+  put(file,saved);
+  cli(sync);
+  assert.ok(!fs.existsSync(file));
+  assert.equal(fs.readFileSync(skill(app,'local'),'utf8'),'local');
+  configure(['../My app']);
+  assert.match(cli(sync,2),/Invalid workspace/);
+});

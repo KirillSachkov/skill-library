@@ -12,6 +12,21 @@ A fresh copy holds only the managing skill, `skill-library`. Install it with `ad
 
 For the first shared skill of your own, create `skills/own/<name>/SKILL.md` once it is agreed. Connect it with `add global own/<name>` or `add <project> own/<name>`. For a pack, agree on the name and the list, then add an object to `packs` with `title`, `when` and a `skills` array of full references. Show the plan of `add <project> <pack>` and apply it only after approval.
 
+## Workspaces
+
+For one entry point across several repositories, add a workspace to `skills.json`. Use existing project keys. Each included project needs AGENTS.md and installed skills. Keep workspaces one level deep. Skipped projects stay separate.
+
+```json
+{
+  "projects": { ".": [], "../suite": [], "../editor": [], "../site": [] },
+  "workspaces": {
+    "../suite": { "includes": ["../editor", "../site"] }
+  }
+}
+```
+
+Run `node skills/skills.mjs sync ../suite` from the home project. Review the plan before adding `--apply`. The library generates links in SKILL.md that point to the owning checkout. The map shows owners, identical skills share one entry and differing implementations block that name. Edit originals at the source. Keep all checkouts available. After changing names, descriptions, invocation settings or membership, sync again and verify with `status ../suite --check` and `agents ../suite`. To retire the links, set `includes` to an empty list and sync before deleting the workspace row.
+
 ## Setting up for a device
 
 - Keep your own clients in `agents`; the identifiers are in [Making a skill visible to every agent](#making-a-skill-visible-to-every-agent).

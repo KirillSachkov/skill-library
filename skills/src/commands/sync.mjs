@@ -64,7 +64,7 @@ function showPlan(target, todo, stop, warn) {
 
   // Заодно до первой записи проверяем, что все источники на месте: sourceDir остановит программу.
   const flawed = todo
-    .filter(r => r.todo === 'install')
+    .filter(r => r.todo === 'install' && !r.write)
     .map(r => ({ name: r.name, what: flaws(sourceDir(r.skill), r.name), advice: msg.fixFlaws() }))
     .filter(r => r.what);
   table(flawed.map(r => [msg.attention(), r.name, states.flawed(r.what)]));
@@ -73,6 +73,7 @@ function showPlan(target, todo, stop, warn) {
 
 // После каждого скилла сохраняем учёт: прерванный sync можно просто повторить.
 function carryOut(target, row) {
+  if (row.write) return row.write();
   const placed = new Set(lock.placed[target.id] ?? []);
   if (row.todo === 'install') {
     install(row);

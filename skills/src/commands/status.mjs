@@ -32,7 +32,7 @@ function printText(only) {
       continue;
     }
     const rows = inspect(t);
-    table(rows.map(r => [r.name, r.skill?.ref.replace(/@.*/, '') ?? '–', r.state]));
+    table(rows.map(r => [r.name, r.owners?.map(o => o.label).join(' + ') || (r.skill?.ref.replace(/@.*/, '') ?? '–'), r.state]));
     if (untouched(t)) continue;
     advise(rows);
     const note = gitNote(t);
@@ -71,6 +71,7 @@ function describe(row) {
   const { at, links = [] } = row;
   const sees = id => Boolean(at) && skillAt(links.find(l => l.agent === id)?.at ?? at);
   return {
+    owners: row.owners,
     advice: row.advice ?? null,
     name: row.name,
     ref: row.skill?.ref ?? null,

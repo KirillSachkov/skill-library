@@ -8,11 +8,13 @@
 // Как она устроена:
 //   src/commands/      по файлу на команду, начни с sync.mjs
 //   src/packs.mjs      читает skills.json: какие скиллы нужны проекту
+//   src/workspaces.mjs  собирает указатели на скиллы входящих проектов
 //   src/inspect.mjs    сверяет это с тем, что стоит в папках
 //   src/folders.mjs    папки агентов: что можно убрать, как поставить копию
 //   src/sources.mjs    скачивает чужие скиллы и узнаёт их версии
 //   src/clients.mjs    агенты: где ищут скиллы и как спросить, что они видят
 //   src/texts.mjs      все сообщения на двух языках
+import { validateWorkspaces } from './src/workspaces.mjs';
 import { agents } from './src/commands/agents.mjs';
 import { add, drop } from './src/commands/edit.mjs';
 import { exportLibrary } from './src/commands/export.mjs';
@@ -41,6 +43,7 @@ const COMMANDS = {
 
 async function main([name, ...rest]) {
   checkRetired();
+  validateWorkspaces();
   if (!name || ['help', '--help', '-h'].includes(name) || rest.includes('--help')) return console.log(help());
   if (!Object.hasOwn(COMMANDS, name)) fail(msg.noCommand(name));
   const { options, run } = COMMANDS[name];
