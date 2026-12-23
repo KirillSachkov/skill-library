@@ -183,8 +183,8 @@ function open(s) {
     el('h2', {}, 'Кто видит'), el('div', { className: 'see' }, viewers(s).map(([id, name, mode]) => [icon(id, name), el('span', {}, name), el('span', { className: 'dim' }, how[mode])])),
     el('h2', {}, 'Где стоит'), at.length ? places(at) : el('div', {}, where),
     el('div', { className: 'acts' },
-      source ? ask('Проверить новую версию', `Проверь новую версию скилла ${s.name} из ${source} в библиотеке скиллов Home. Покажи, что изменилось, и дождись моего согласия.`, true) : ask('Изменить', `Измени скилл ${s.name} (${(original ?? s).path}): <что изменить>.`, true),
-      ask('Поставить в проект', `Поставь скилл ${s.name} в проект <назови проект> через библиотеку скиллов Home.${plan}`),
+      source ? ask('Проверить новую версию', `Проверь новую версию скилла ${s.name} из ${source} в библиотеке скиллов. Покажи, что изменилось, и дождись моего согласия.`, true) : ask('Изменить', `Измени скилл ${s.name} (${(original ?? s).path}): <что изменить>.`, true),
+      ask('Поставить в проект', `Поставь скилл ${s.name} в проект <назови проект> через библиотеку скиллов.${plan}`),
       ask('Убрать', `Убери скилл ${s.name} из <назови проект или «отовсюду»>. Сейчас стоит: ${where}. Проверь, кто его вызывает.${plan}`),
       el('button', { className: 'act', onclick: () => $('card').close() }, 'Закрыть')),
     el('details', {}, el('summary', {}, 'Подробнее'),
@@ -209,6 +209,8 @@ function draw() {
   else if (tab === 'packs') page = D.packs[item] ? packPage(item) : packsPage();
   else { const t = projects.find(t => t.label === item && t.exists); page = t ? projectPage(t, part) : projectsPage(); }
   $('tabs').replaceChildren(...Object.entries(tabs).map(([k, name]) => el('button', { ...(!q && k === (tabs[tab] ? tab : 'projects') && { 'aria-current': 'page' }), onclick: () => go(k) }, name)));
+  if (!q && !everything.length && !Object.keys(D.packs).length)
+    page = [el('p', { className: 'dim' }, 'Скиллов пока нет. Попроси агента добавить первый скилл по ссылке или подключить твою папку. Укажи, где он нужен – глобально или в проекте.'), page];
   $('view').replaceChildren(...[page].flat(9).filter(Boolean));
   const place = `${tab}/${item}`;
   if (place !== shown) scrollTo(0, 0);

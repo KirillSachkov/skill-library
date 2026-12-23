@@ -11,7 +11,7 @@
 //   node skills.mjs update источник --back   показать возврат к прежней версии, затем update --apply
 //   node skills.mjs agents [цель]            спросить самих агентов, какие скиллы они видят
 //   node skills.mjs map [файл.html] [--fast] страница в браузере, с --fast без опроса агентов
-//   node skills.mjs export <новая папка>     раздача для другого человека: только то, что названо в share
+//   node skills.mjs export <новая папка>     чистая библиотека без скиллов и настроек пользователя
 //
 // Цель: global, "." (сам home) или путь проекта из skills.json. Без цели – все.
 // Скилл: own/имя, владелец/репозиторий@имя или https://…@имя. Минус перед именем или ссылкой убирает скилл из паков проекта.
@@ -647,28 +647,11 @@ async function map(file, fast) {
 
 // --- Раздача
 
-// Собирает библиотеку для другого человека. Личное не вычищается, а не попадает: берём только названное в share.
+// Собирает библиотеку для другого человека. Копируем файлы по фиксированному списку.
 function share(to) {
-  if (!config.share) fail('В skills.json нет share: назови там паки и скиллы для раздачи');
   const out = path.resolve(to ?? fail('Назови новую папку: node skills.mjs export папка'));
   if (fs.existsSync(out) && (!fs.statSync(out).isDirectory() || fs.readdirSync(out).length)) fail(`${out}: папка не пустая, назови новую`);
   if (inside(out, LIB)) fail('Раздачу собирай вне папки библиотеки');
-  const packs = {};
-  for (const [name, items] of Object.entries(config.share)) {
-    const cut = items.filter(i => i.startsWith('-')).map(i => i.slice(1));
-    const refs = items.filter(i => !i.startsWith('-')).flatMap(i => (/[/@]/.test(i) ? [i] : (config.packs?.[i] ?? fail(`Нет пака ${i}`)).skills));
-    const { title, when } = config.packs?.[name] ?? {};
-    packs[name] = { title: title ?? name, when: when ?? '', skills: [...new Set(refs)].filter(ref => !cut.includes(ref) && !cut.includes(parse(ref).name)) };
-  }
-  const shared = new Set(Object.values(packs).flatMap(p => p.skills));
-  const needs = Object.fromEntries(Object.entries(config.needs ?? {}).filter(([ref]) => shared.has(ref)));
-  for (const [ref, list] of Object.entries(needs)) for (const need of list) if (!shared.has(need)) fail(`${ref} вызывает ${need}, а его нет в share`);
-  const skills = [...shared].map(parse);
-  const captions = readJson(path.join(LIB, 'captions.json'), { topics: {} });
-  const topics = Object.fromEntries(Object.entries(captions.topics)
-    .map(([topic, list]) => [topic, Object.fromEntries(Object.entries(list).filter(([name]) => skills.some(s => s.name === name)))])
-    .filter(([, list]) => Object.keys(list).length));
-
   const temp = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'skills-export-')), 'out');
   temporary.push(path.dirname(temp));
   const lib = path.join(temp, 'skills');
@@ -676,16 +659,15 @@ function share(to) {
   const json = (name, data) => fs.writeFileSync(path.join(lib, name), JSON.stringify(data, null, 2) + '\n');
   fs.copyFileSync(path.join(LIB, 'INSTALL.md'), path.join(temp, 'INSTALL.md'));
   for (const f of ['skills.mjs', 'agents.mjs', 'map.html', 'README.md']) fs.copyFileSync(path.join(LIB, f), path.join(lib, f));
-  // Лицевая страница и лицензия раздачи.
-  if (fs.existsSync(path.join(LIB, 'share'))) fs.cpSync(path.join(LIB, 'share'), temp, { recursive: true });
-  for (const agent of config.agents ?? []) if (fs.existsSync(path.join(LIB, 'icons', `${agent}.svg`))) fs.copyFileSync(path.join(LIB, 'icons', `${agent}.svg`), path.join(lib, 'icons', `${agent}.svg`));
-  for (const s of skills) if (s.own) fs.cpSync(sourceDir(s), path.join(lib, 'own', s.name), { recursive: true, dereference: true });
-  json('skills.json', { agents: config.agents, packs, needs, global: [], projects: { '.': [] } });
-  // Только версии опубликованных источников. История и установки остаются у владельца.
-  const sources = Object.fromEntries(skills.filter(s => !s.own && lock.sources[s.source])
-    .map(s => [s.source, lock.sources[s.source]]));
-  if (Object.keys(sources).length) json('skills.lock.json', { sources, before: {}, skills: {}, placed: {} });
-  json('captions.json', { projects: {}, topics });
+  // Только файлы механизма. Содержимое пользовательского реестра остаётся на устройстве.
+  for (const file of ['README.md', 'LICENSE']) {
+    const src = path.join(LIB, 'share', file);
+    if (fs.existsSync(src)) fs.copyFileSync(src, path.join(temp, file));
+  }
+  const agents = ['codex', 'claude-code', 'opencode', 'dsh'];
+  for (const agent of agents) fs.copyFileSync(path.join(LIB, 'icons', agent + '.svg'), path.join(lib, 'icons', agent + '.svg'));
+  json('skills.json', { agents, packs: {}, needs: {}, global: [], projects: { '.': [] } });
+  json('captions.json', { projects: {}, topics: {} });
 
   // Второй заслон: имена своих проектов и домашняя папка в общих файлах.
   const secret = [USER, os.homedir(), ...Object.keys(config.projects ?? {}).map(id => path.basename(path.resolve(HOME, id))).filter(n => n !== path.basename(HOME)), ...Object.keys(config.shown ?? {}), ...Object.keys(config.closed ?? {})];
@@ -693,7 +675,6 @@ function share(to) {
   if (leaks.length) fail(`в раздачу попало личное, ничего не записано:\n  ${[...new Set(leaks)].join('\n  ')}`);
 
   fs.cpSync(temp, out, { recursive: true });
-  for (const [name, p] of Object.entries(packs)) console.log(`${name}: ${p.skills.map(ref => parse(ref).name).join(', ')}`);
   console.log(`\nРаздача: ${out}\nНачало для агента: INSTALL.md`);
 }
 
@@ -705,7 +686,7 @@ try {
   if (config.retiredSources?.length) {
     for (const source of Object.keys(lock.sources)) checkSource(source);
     for (const ref of [...Object.keys(lock.skills), ...Object.keys(config.needs ?? {}), ...Object.values(config.needs ?? {}).flat(),
-      ...Object.values(config.packs ?? {}).flatMap(p => p.skills), ...Object.values(config.share ?? {}).flat(),
+      ...Object.values(config.packs ?? {}).flatMap(p => p.skills),
       ...(config.global ?? []), ...Object.values(config.projects ?? {}).flat()]) {
       if (ref.includes('@')) parse(ref.replace(/^-/, ''));
     }

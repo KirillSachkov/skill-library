@@ -5,72 +5,8 @@
     "opencode",
     "dsh"
   ],
-  "packs": {
-    "base": {
-      "title": "Базовый",
-      "when": "нужно в любом проекте",
-      "skills": [
-        "own/skill-library",
-        "mattpocock/skills@writing-for-agents"
-      ]
-    },
-    "code": {
-      "title": "Код",
-      "when": "в проекте пишут код",
-      "skills": [
-        "mattpocock/skills@code-review",
-        "mattpocock/skills@codebase-design",
-        "mattpocock/skills@diagnosing-bugs",
-        "mattpocock/skills@implement",
-        "mattpocock/skills@prototype",
-        "mattpocock/skills@tdd"
-      ]
-    },
-    "thinking": {
-      "title": "Обдумать",
-      "when": "нужно обсудить замысел или изучить вопрос",
-      "skills": [
-        "mattpocock/skills@grilling",
-        "mattpocock/skills@research"
-      ]
-    },
-    "planning": {
-      "title": "Спланировать",
-      "when": "работа большая: нужны спека, задачи, словарь проекта",
-      "skills": [
-        "mattpocock/skills@domain-modeling",
-        "mattpocock/skills@grill-with-docs",
-        "mattpocock/skills@implement-spec",
-        "mattpocock/skills@to-spec",
-        "own/to-tickets",
-        "mattpocock/skills@wayfinder",
-        "own/setup-project"
-      ]
-    }
-  },
-  "needs": {
-    "mattpocock/skills@grill-with-docs": [
-      "mattpocock/skills@grilling",
-      "mattpocock/skills@domain-modeling"
-    ],
-    "mattpocock/skills@implement": [
-      "mattpocock/skills@tdd",
-      "mattpocock/skills@code-review"
-    ],
-    "mattpocock/skills@implement-spec": [
-      "mattpocock/skills@tdd",
-      "mattpocock/skills@code-review"
-    ],
-    "mattpocock/skills@tdd": [
-      "mattpocock/skills@codebase-design"
-    ],
-    "mattpocock/skills@wayfinder": [
-      "mattpocock/skills@grilling",
-      "mattpocock/skills@domain-modeling",
-      "mattpocock/skills@research",
-      "mattpocock/skills@prototype"
-    ]
-  },
+  "packs": {},
+  "needs": {},
   "global": [],
   "projects": {
     ".": []
