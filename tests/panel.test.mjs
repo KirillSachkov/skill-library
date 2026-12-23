@@ -85,6 +85,18 @@ test('a switch writes the decision, and folders change only by sync', async t =>
   ok(exists(w.at(w.shop, 'wiki')));
 });
 
+test('folders of another program are shown from the library and from the home folder', async t => {
+  const w = world(t);
+  skill(path.join(w.lib, 'server', 'inside'));
+  skill(path.join(w.user, 'elsewhere', 'outside'));
+  w.settings.shown = { Server: ['server', '~/elsewhere'] };
+  w.save();
+  const { ask } = await panel(t, w);
+  const state = await ask('state');
+  const group = state.targets.find(t => t.id === 'Server');
+  deepEqual(group.rows.map(r => r.name), ['inside', 'outside']);
+});
+
 test('sync takes only the chosen rows and refuses a stale list', async t => {
   const w = world(t);
   w.ready();

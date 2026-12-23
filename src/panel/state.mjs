@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as act from '../actions.mjs';
 import { ALL, canAsk, folderOf, limitOf, title } from '../clients.mjs';
-import { AGENTS, CACHE_DIR, config, device, LIB, lock, readJson, short } from '../config.mjs';
+import { AGENTS, CACHE_DIR, config, device, LIB, lock, readJson, short, USER } from '../config.mjs';
 import { tightest, usage } from '../context.mjs';
 import { findAgents, packageVersion } from '../device.mjs';
 import { digest, files, names, real, skillAt } from '../files.mjs';
@@ -171,15 +171,16 @@ export const folderOfSkill = id => {
       if ((row.skill?.ref ?? localId(p.target.id, row.name)) === id && about.path && skillAt(about.path)) return real(about.path);
     }
   for (const [group, folders] of Object.entries(config.shown ?? {}))
-    for (const f of folders)
-      for (const name of names(path.resolve(path.dirname(LIB), f))) if (localId(group, name) === id) return path.resolve(path.dirname(LIB), f, name);
+    for (const dir of folders.map(shownFolder))
+      for (const name of names(dir)) if (localId(group, name) === id) return path.join(dir, name);
   return id.includes('@') ? cached(id) : null;
 };
 
-// Folders another program looks after: shown, never changed.
+// Folders another program looks after: shown, never changed. A path is counted from the library or from the home folder.
+const shownFolder = f => path.resolve(LIB, f.replace(/^~(?=\/)/, USER));
 function shownOnly(group, folders, add) {
   const rows = folders.flatMap(f => {
-    const dir = path.resolve(path.dirname(LIB), f);
+    const dir = shownFolder(f);
     return names(dir).filter(n => skillAt(path.join(dir, n))).map(name => ({ id: localId(group, name), name, dir: path.join(dir, name), code: 'local', state: '', todo: null, stop: false, warn: false, packs: [], seen: {} }));
   });
   for (const r of rows) add(r.id, r.name, 'project', r.dir, { project: group });
