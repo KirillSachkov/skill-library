@@ -8,7 +8,7 @@ description: Manage agent skills in any project or globally with the skl command
 One library decides which skill stands where, and `skl` places the copies. It works from any folder. When the command is missing, ask the user to install it: https://github.com/KirillSachkov/skill-library.
 
 1. **Look.** `skl status --json` shows the library folder, targets, skills and differences; `skl status <project>` is shorter. Read `RULES.md` in the library folder when it exists: it holds this user's own rules.
-2. **Place.** The user decides where a skill goes. When the request leaves it open, ask one question before you plan: this project, several projects, everywhere, or a pack – with your recommendation.
+2. **Place.** The user chooses where a skill goes: this project, several projects, everywhere, or a pack. The place is named only when the user's own words name it (“here”, “everywhere”, a project, a pack). Otherwise ask that one question first, with your recommendation, and end your turn there: write no files until the answer comes. A skill that plainly fits one project is still a question, because the user may want it elsewhere too.
 3. **Plan.** Run the command from the table without `--apply`. It prints the plan and writes nothing.
 4. **Agree.** Show the plan. A request that already names the skill and the place is the agreement, unless the plan touches more than was asked.
 5. **Apply.** Repeat the command with `--apply`.
