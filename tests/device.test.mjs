@@ -60,6 +60,7 @@ test('a second computer gets the same set, and what was removed on the first goe
   ok(!exists(path.join(shop2, '.agents')));
   w.skl(['sync', '--apply']);
   match(w.installed(shop2, 'build'), /build v1/);
+  equal(git(path.join(w.root, 'lib2'), 'diff'), '');
 
   as(w);
   w.skl(['drop', 'global', 'test', '--apply']);

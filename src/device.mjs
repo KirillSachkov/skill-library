@@ -47,6 +47,7 @@ export function create(folder, agents) {
   fs.mkdirSync(at, { recursive: true });
   writeJson(path.join(at, 'skills.json'), { version: cfg.VERSION, global: ['own/skill-library'], packs: {}, projects: {} });
   writeJson(path.join(at, 'skills.lock.json'), cfg.emptyLock());
+  fs.writeFileSync(path.join(at, '.gitattributes'), '* text=auto eol=lf\n');
   fs.cpSync(BUNDLED, path.join(at, 'own', 'skill-library'), { recursive: true });
   let inGit = true;
   try {
@@ -84,7 +85,8 @@ export function connect(where, { to, agents }) {
   if (!isFolder) {
     const address = where.includes('://') || where.includes('@') ? where : url(where);
     at = path.resolve(to ?? path.join(cfg.USER, path.basename(address).replace(/\.git$/, '')));
-    if (!fs.existsSync(at)) git(['clone', '-q', address, at], undefined, 600000);
+    // The program writes LF; with CRLF from Git on Windows a pull would see edits that are not there.
+    if (!fs.existsSync(at)) git(['clone', '-q', '-c', 'core.autocrlf=false', address, at], undefined, 600000);
     else if (plainUrl(remoteOf(at) ?? '') !== plainUrl(address)) fail(L(`${at} exists and is another repository. Add --to <folder>`, `${at} уже есть, и это другой репозиторий. Добавь --to <папка>`));
   }
   // The library may lie in the repository root or in its skills folder.

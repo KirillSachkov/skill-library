@@ -9,7 +9,7 @@ import { git } from './sources.mjs';
 
 // What belongs to a library. In its own repository files that are already in Git are saved too;
 // a new file outside these parts stays unpublished until its owner adds it.
-const PARTS = ['skills.json', 'skills.lock.json', 'own', 'RULES.md', 'captions.json', 'README.md', '.gitignore'];
+const PARTS = ['skills.json', 'skills.lock.json', 'own', 'RULES.md', 'captions.json', 'README.md', '.gitignore', '.gitattributes'];
 
 export function state() {
   try {
