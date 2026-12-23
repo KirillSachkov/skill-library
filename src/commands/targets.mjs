@@ -1,0 +1,223 @@
+// status, add, drop, sync, settle, forget, agents: what stands in the global folder and in the projects.
+import fs from 'node:fs';
+import * as act from '../actions.mjs';
+import { movedSince, sync, titleOf, wants } from '../apply.mjs';
+import { ask, canAsk, title, ALL, folderOf } from '../clients.mjs';
+import { AGENTS, config, device, saveDevice } from '../config.mjs';
+import { usage } from '../context.mjs';
+import { checkAgents, findAgents } from '../device.mjs';
+import { fail } from '../errors.mjs';
+import { skillAt, temporaryDir } from '../files.mjs';
+import { decide, exclusive } from '../journal.mjs';
+import { L } from '../lang.mjs';
+import { targetId } from '../packs.mjs';
+import { gitNote, label, plan } from '../plan.mjs';
+import { advise, table } from '../print.mjs';
+import { report } from '../report.mjs';
+import { details } from '../skill-file.mjs';
+import { msg } from '../texts.mjs';
+
+
+export function status([only], on) {
+  const places = plan(only);
+  const clean = places.every(p => !p.todo.length && !p.stop.length && !p.warn.length);
+  return {
+    code: on.check && !clean ? 1 : 0,
+    get data() {
+      return { ...report(only), clean };
+    },
+    say() {
+      for (const { target: t, exists, rows } of places) {
+        console.log(`\n${label(t)}  ${t.items.join(', ') || msg.empty()}`);
+        if (!exists) {
+          console.log(`  ${msg.projectAbsent()}`);
+          continue;
+        }
+        const from = r => r.owners?.map(o => o.label).join(' + ') || (r.skill?.ref.replace(/@.*/, '') ?? '–');
+        table(rows.map(r => [r.name, from(r), r.state]));
+        if (!t.manage) continue;
+        advise(rows);
+        const over = AGENTS.map(id => usage(id, visible(places, t, rows))).filter(u => u.limit && u.chars > u.limit);
+        for (const u of over)
+          console.log(`  ${L(`${title(u.agent)}: descriptions take ${u.chars} characters of ${u.limit}`, `${title(u.agent)}: описания занимают ${u.chars} знаков из ${u.limit}`)}`);
+        const note = gitNote(t);
+        if (note) console.log(`  Git: ${note}`);
+      }
+      const absent = places.filter(p => !p.exists && p.target.manage).map(p => label(p.target));
+      const rest = absent.length ? L(` Not on this computer: ${absent.join(', ')}.`, ` Нет на этом компьютере: ${absent.join(', ')}.`) : '';
+      console.log(`\n${clean ? L('Everything matches the library.', 'Всё совпадает с библиотекой.') + rest : L('There are differences. Plan: skl sync', 'Есть расхождения. План: skl sync')}`);
+    },
+  };
+}
+
+const installed = rows =>
+  rows
+    .map(r => [r.at, ...(r.links ?? []).map(l => l.at)].filter(Boolean).find(skillAt))
+    .map((at, i) => at && { name: rows[i].name, ...details(at) })
+    .filter(Boolean);
+function visible(places, target, rows) {
+  const global = places.find(p => p.target.id === 'global');
+  const list = [...(target.id !== 'global' && global ? installed(global.rows) : []), ...installed(rows)];
+  return [...new Map(list.map(s => [s.name, s])).values()];
+}
+
+// The plan and the record go together: without --apply nothing is written.
+// names: skills whose copies change although the rows stay the same.
+export function change({ on, what, detail, goal, gone, undo, names }, mutate) {
+  const work = () => {
+    const before = wants();
+    const had = act.strangers();
+    const { changes, result } = decide({ what, detail, gone, undo, write: Boolean(on.apply) }, () => {
+      const value = mutate();
+      act.checkNew(had, on.accept);
+      return value;
+    });
+    const moved = movedSince(before);
+    const plan = on.now === false ? null : sync(undefined, { apply: on.apply, concerns: (t, name) => t.id === (typeof goal === 'function' ? goal() : goal) || names?.has(name) || moved(t, name), quiet: true });
+    if (on.apply && device.projects) saveDevice();
+    return { changes, result, plan };
+  };
+  const { changes, result, plan } = on.apply ? exclusive(work) : work();
+  const readable = text => (text === undefined ? '–' : text);
+  return {
+    code: plan?.code ?? 0,
+    result,
+    data: { decision: changes.map(c => ({ key: c.key, before: c.before && JSON.parse(c.before), after: c.after && JSON.parse(c.after) })), ...plan?.data },
+    say() {
+      for (const c of changes) if (c.key.startsWith('config/')) console.log(`${c.key.slice(7)}: ${readable(c.before)} → ${readable(c.after)}`);
+      plan?.say();
+    },
+  };
+}
+
+export function add([only, ...items], on) {
+  if (!only || !items.length) fail(msg.nameTarget('add'));
+  const known = targetId(only);
+  const before = structuredClone(device);
+  let id = known;
+  const mutate = () => {
+    id = known ?? act.newProject(only, on.name);
+    for (const item of items) act.addItem(id, item);
+  };
+  if (!known && !fs.existsSync(only))
+    fail(L(`No target ${only}. Name a new project by the path to its folder`, `Нет цели ${only}. Новый проект назови путём к его папке`));
+  const answer = change({ on, what: items.join(', '), detail: L(`to ${only}`, `в ${known ? titleOf(known) : only}`), goal: () => id }, mutate);
+  if (!on.apply) Object.assign(device, before);
+  return answer;
+}
+
+export function drop([only, ...items], on) {
+  if (!only || !items.length) fail(msg.nameTarget('drop'));
+  const id = targetId(only) ?? fail(msg.noTarget(only, ['global', ...Object.keys(config.projects)].join(', ')));
+  return change({ on, what: items.join(', '), detail: L(`from ${titleOf(id)}`, `из ${titleOf(id)}`), goal: id }, () => {
+    const to = (on.to ?? '').split(',').filter(Boolean).map(t => targetId(t) ?? fail(msg.noTarget(t, Object.keys(config.projects).join(', '))));
+    const refs = to.length ? items.map(act.skillRef) : [];
+    for (const item of items) act.dropItem(id, item);
+    for (const target of to) for (const ref of refs) act.addItem(target, ref);
+  });
+}
+
+export function runSync([only], on) {
+  const names = on.only?.split(',');
+  return sync(only, { apply: on.apply, at: on.at, concerns: names && ((_, name) => names.includes(name)) });
+}
+
+export function settle([only, name], on) {
+  const id = only && targetId(only);
+  const keep = on.library ? 'library' : on.mine ? 'mine' : on.keep;
+  if (!id || !name || !keep)
+    fail(L('Name a target, a skill and the choice: skl settle <target> <skill> --take-library | --keep-mine | --keep <reference>', 'Назови цель, скилл и выбор: skl settle <цель> <скилл> --take-library | --keep-mine | --keep <ссылка>'));
+  if (!on.apply)
+    return {
+      data: { target: id, name, keep },
+      say: () => console.log(keep === 'library' ? L('The copy will move to the trash and the library version will take its place. Repeat with --apply', 'Копия уйдёт в корзину, на её место встанет версия библиотеки. Повтори с --apply') : keep === 'mine' ? L('Your copy stays: your own skill is updated in the library, someone else’s becomes the project’s own. Repeat with --apply', 'Останется твоя копия: свой скилл обновится в библиотеке, чужой станет скиллом проекта. Повтори с --apply') : L(`${keep} stays, the other is excluded here. Repeat with --apply`, `Останется ${keep}, другой здесь исключается. Повтори с --apply`)),
+    };
+  return exclusive(() => change({ on, what: name, detail: L(`settled in ${titleOf(id)}`, `выбор в ${titleOf(id)}`), goal: undefined, undo: false }, () => act.settle(id, name, keep)) && sync(id, { apply: true, concerns: (_, n) => n === name, quiet: true }));
+}
+
+export function forget([only, name], on) {
+  const id = only && targetId(only);
+  if (!id || id === 'global') fail(L('Name a project: skl forget <project>', 'Назови проект: skl forget <проект>'));
+  const rows = plan(id)[0].rows.filter(r => r.skill || r.todo);
+  if (!on.apply)
+    return {
+      data: { project: id, copies: rows.map(r => r.name) },
+      say: () => console.log(on.remove ? L(`${rows.length} copies will be removed and the project leaves the library. Repeat with --apply`, `Копии (${rows.length}) уйдут, проект снимется с управления. Повтори с --apply`) : L(`The project leaves the library, its copies (${rows.length}) stay. Repeat with --apply`, `Проект снимется с управления, копии (${rows.length}) останутся. Повтори с --apply`)),
+    };
+  return exclusive(() => {
+    if (on.remove) {
+      config.projects[id].use = [];
+      sync(id, { apply: true, quiet: true });
+    }
+    decide({ what: id, detail: L('left the library', 'снят с управления') }, () => act.forgetProject(id));
+    saveDevice();
+    return { data: { project: id }, say: () => console.log(L(`${id} is no longer managed`, `${id} больше не под управлением`)) };
+  });
+}
+
+// --- The agents themselves
+
+export async function look(only) {
+  const chosen = new Set(plan(only).map(p => p.target.id));
+  const present = report().targets.filter(t => t.exists);
+  const global = present.find(t => t.id === 'global');
+  // Global skills are checked in an empty folder, so that no project skills mix in.
+  const empty = temporaryDir('skl-empty-');
+  const seen = t => t.skills.filter(s => s.path && skillAt(s.path)).map(s => {
+    const { claude, codex } = details(s.path).manual;
+    return { name: s.name, manual: claude || codex, seen: s.seen };
+  });
+  const places = present
+    .filter(t => chosen.has(t.id))
+    .map(t => ({ id: t.id, label: t.label, manage: t.manage, root: t === global ? empty : t.root, skills: [...new Map([...seen(global), ...seen(t)].map(s => [s.name, s])).values()] }));
+  return { places, rows: await ask(AGENTS, places) };
+}
+
+const answerText = row => {
+  if (row.absent) return msg.agentAbsent();
+  if (row.error) return msg.agentError(row.error);
+  const parts = [msg.sees(row.seen) + (row.folders ? msg.byFolders() : '')];
+  if (row.manual.length) parts.push(msg.byNameOnly(row.manual.length));
+  if (row.missing.length) parts.push(msg.doesNotSee(row.missing.join(', ')));
+  if (row.twice.length) parts.push(msg.seesTwice(row.twice.join(', ')));
+  return parts.join('; ');
+};
+
+export async function agents([only, ...rest], on) {
+  if (on.all) {
+    const found = findAgents();
+    const list = ALL.map(id => ({ id, title: title(id), connected: AGENTS.includes(id), found: found.includes(id), asked: canAsk(id), global: folderOf(id, 'global') ?? '.agents/skills', project: folderOf(id, 'project') ?? '.agents/skills' }));
+    return { data: list, say: () => table(list.map(a => [a.id, a.title, a.connected ? L('connected', 'подключён') : a.found ? L('found here', 'есть на компьютере') : ''])) };
+  }
+  if (only === 'add' || only === 'drop') {
+    if (!rest.length) fail(L('Name an agent: skl agents add cursor. List: skl agents --all', 'Назови агента: skl agents add cursor. Список: skl agents --all'));
+    const next = only === 'add' ? [...new Set([...AGENTS, ...checkAgents(rest)])] : AGENTS.filter(id => !rest.includes(id));
+    if (!next.length) fail(L('At least one agent must stay', 'Хотя бы один агент должен остаться'));
+    const before = AGENTS;
+    saveDeviceAgents(next, on.apply);
+    const answer = sync(undefined, { apply: on.apply });
+    if (!on.apply) device.agents = before;
+    return answer;
+  }
+  const { places, rows } = await look(only);
+  const clean = !places.some(p => p.manage && rows.some(r => r.place === p.id && (r.error || r.missing.length || r.twice.length)));
+  const nobody = rows.every(r => r.absent);
+  return {
+    code: clean && !nobody ? 0 : 1,
+    data: { clean, places: places.map(({ id, skills }) => ({ id, expected: skills.length })), answers: rows },
+    say() {
+      for (const place of places) {
+        console.log(`\n${place.label}  ${msg.expectedVisible()}: ${place.skills.length}`);
+        table(rows.filter(r => r.place === place.id).map(r => [title(r.agent), answerText(r)]));
+      }
+      if (nobody) return console.log(msg.noAgents());
+      const skipped = [...new Set(rows.filter(r => r.absent).map(r => title(r.agent)))];
+      console.log(`\n${clean ? msg.agentsSeeAll() + (skipped.length ? msg.notCheckedAgents(skipped.join(', ')) : '') : msg.agentsDiffer()}`);
+    },
+  };
+}
+export function saveDeviceAgents(list, write) {
+  if (write) saveDevice({ agents: list });
+  else AGENTS.splice(0, 99, ...list);
+}
+

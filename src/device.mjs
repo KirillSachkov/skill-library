@@ -1,0 +1,181 @@
+// This computer: create a library, connect an existing one, move it, leave.
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { ALL, detected } from './clients.mjs';
+import * as cfg from './config.mjs';
+import { fail } from './errors.mjs';
+import { hash, inside, link, names, real, skillAt, stat, writeJson } from './files.mjs';
+import { linkFolders, mainFolder, ownDir } from './folders.mjs';
+import { L } from './lang.mjs';
+import { migrate } from './migrate.mjs';
+import { targets } from './packs.mjs';
+import { git, plainUrl, remoteOf, url } from './sources.mjs';
+import { knownSource } from './actions.mjs';
+
+const PACKAGE = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const BUNDLED = path.join(PACKAGE, 'skill', 'skill-library');
+export const packageVersion = () => cfg.readJson(path.join(PACKAGE, 'package.json')).version;
+
+export const defaultFolder = () => path.join(cfg.USER, 'skill-library');
+export const findAgents = () => {
+  const found = detected(cfg.USER);
+  return found.length ? found : ['claude-code'];
+};
+export function checkAgents(list) {
+  const odd = list.filter(id => !ALL.includes(id) && !cfg.config?.folders?.[id]);
+  if (odd.length) fail(L(`Unknown agent: ${odd.join(', ')}. List: skl agents --all`, `Незнакомый агент: ${odd.join(', ')}. Список: skl agents --all`));
+  return list;
+}
+
+// What already stands globally. The program takes none of it without a request.
+export function standing() {
+  const seen = new Map();
+  const folders = [mainFolder(cfg.USER), path.join(cfg.USER, '.claude', 'skills')];
+  for (const dir of folders)
+    for (const name of names(dir)) if (!seen.has(name)) seen.set(name, { name, source: knownSource(cfg.USER, name) });
+  return [...seen.values()];
+}
+
+// --- Create
+
+export function create(folder, agents) {
+  const at = path.resolve(folder);
+  if (fs.existsSync(path.join(at, 'skills.json'))) fail(L(`${at} already holds a library: skl connect ${at}`, `В ${at} уже есть библиотека: skl connect ${at}`));
+  if (fs.existsSync(at) && fs.readdirSync(at).some(n => !n.startsWith('.')))
+    fail(L(`${at} is not empty, name a new folder`, `${at} – папка не пустая, назови новую`));
+  fs.mkdirSync(at, { recursive: true });
+  writeJson(path.join(at, 'skills.json'), { version: cfg.VERSION, global: ['own/skill-library'], packs: {}, projects: {} });
+  writeJson(path.join(at, 'skills.lock.json'), cfg.emptyLock());
+  fs.cpSync(BUNDLED, path.join(at, 'own', 'skill-library'), { recursive: true });
+  let inGit = true;
+  try {
+    git(['rev-parse', '--show-toplevel'], at);
+  } catch {
+    inGit = false;
+  }
+  if (!inGit) git(['init', '-q'], at);
+  register(at, agents);
+}
+
+function register(at, agents) {
+  cfg.saveDevice({ library: real(at), agents: checkAgents(agents) });
+  cfg.open();
+}
+
+// The managing skill travels with the program: an untouched older copy is replaced with the current one.
+export function refreshOwnSkill() {
+  const at = ownDir('skill-library');
+  if (!skillAt(at) || stat(at).isSymbolicLink()) return false;
+  const now = hash(at);
+  if (now === hash(BUNDLED)) return false;
+  const shipped = cfg.readJson(path.join(PACKAGE, 'skill', 'shipped.json'));
+  if (!shipped.includes(now)) return false;
+  fs.rmSync(at, { recursive: true });
+  fs.cpSync(BUNDLED, at, { recursive: true });
+  return true;
+}
+
+// --- Connect a library that exists
+
+export function connect(where, { to, agents }) {
+  const isFolder = /^([.~]|\/|[a-z]:[\\/])/i.test(where) || fs.existsSync(where);
+  let at = path.resolve(where.replace(/^~(?=\/)/, cfg.USER));
+  if (!isFolder) {
+    const address = where.includes('://') || where.includes('@') ? where : url(where);
+    at = path.resolve(to ?? path.join(cfg.USER, path.basename(address).replace(/\.git$/, '')));
+    if (!fs.existsSync(at)) git(['clone', '-q', address, at], undefined, 600000);
+    else if (plainUrl(remoteOf(at) ?? '') !== plainUrl(address)) fail(L(`${at} exists and is another repository. Add --to <folder>`, `${at} уже есть, и это другой репозиторий. Добавь --to <папка>`));
+  }
+  // The library may lie in the repository root or in its skills folder.
+  const lib = [at, path.join(at, 'skills')].find(p => fs.existsSync(path.join(p, 'skills.json')));
+  if (!lib) fail(L(`No skills.json in ${at}`, `В ${at} нет skills.json`));
+  move(lib, agents);
+  return cfg.LIB;
+}
+
+// The library moved, or has the previous format.
+export function move(folder, agents) {
+  const at = real(path.resolve(folder));
+  if (!at || !fs.existsSync(path.join(at, 'skills.json'))) fail(L(`No skills.json in ${folder}`, `В ${folder} нет skills.json`));
+  const old = (cfg.readJson(path.join(at, 'skills.json')).version ?? 1) < cfg.VERSION;
+  if (old) {
+    const next = migrate(at);
+    writeJson(path.join(at, 'skills.json'), next.config);
+    writeJson(path.join(at, 'skills.lock.json'), next.lock);
+    cfg.saveDevice({ projects: { ...cfg.device.projects, ...next.projects }, agents: agents ?? cfg.device.agents ?? next.agents });
+  }
+  register(at, agents ?? cfg.device.agents ?? findAgents());
+  return old;
+}
+
+// --- Projects on this computer
+
+const IGNORED = new Set(['node_modules', 'Library', 'vendor', 'dist', 'build', 'target']);
+function repositories(dir, depth = 5) {
+  if (!depth || !stat(dir)?.isDirectory()) return [];
+  // A worktree has a .git file instead of a folder, and it is not the main copy.
+  if (stat(path.join(dir, '.git'))?.isDirectory()) return [dir];
+  let list = [];
+  try {
+    list = fs.readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+  return list
+    .filter(e => e.isDirectory() && !e.name.startsWith('.') && !IGNORED.has(e.name))
+    .flatMap(e => repositories(path.join(dir, e.name), depth - 1));
+}
+
+// Finds projects from skills.json by their remote address in the named folders.
+export function findProjects(folders) {
+  const wanted = Object.entries(cfg.config.projects).filter(([name, p]) => p.remote && !cfg.rootOf(name));
+  const full = r => plainUrl(/:/.test(r) ? r : `https://github.com/${r}`);
+  const repos = folders.flatMap(f => repositories(path.resolve(f.replace(/^~(?=\/|$)/, cfg.USER)))).map(at => ({ at, remote: plainUrl(remoteOf(at) ?? '') }));
+  const found = {};
+  const several = {};
+  for (const [name, p] of wanted) {
+    const same = repos.filter(r => r.remote === full(p.remote)).map(r => real(r.at));
+    if (same.length === 1) found[name] = same[0];
+    else if (same.length) several[name] = same;
+  }
+  const absent = Object.keys(cfg.config.projects).filter(n => !cfg.rootOf(n) && !found[n] && !several[n] && !cfg.config.projects[n].in);
+  return { found, several, absent };
+}
+export function place(name, folder) {
+  const project = cfg.config.projects[name] ?? fail(L(`No project ${name}`, `Нет проекта ${name}`));
+  const at = real(path.resolve(folder)) ?? fail(L(`No folder ${folder}`, `Нет папки ${folder}`));
+  const remote = remoteOf(at);
+  const full = r => plainUrl(/:/.test(r) ? r : `https://github.com/${r}`);
+  if (project.remote && (!remote || full(project.remote) !== full(remote)))
+    fail(L(`${at} is not ${project.remote}`, `${at} – не ${project.remote}`));
+  cfg.saveDevice({ projects: { ...cfg.device.projects, [name]: at }, skip: cfg.device.skip?.filter(n => n !== name) });
+}
+
+// --- Leave: links to the library become copies, everything keeps working without the program
+
+export function links() {
+  const found = [];
+  for (const t of targets()) {
+    if (!t.root || !fs.existsSync(t.root)) continue;
+    const main = mainFolder(t.root);
+    for (const dir of [main, ...linkFolders(t).map(f => f.dir)])
+      for (const name of names(dir)) {
+        const at = path.join(dir, name);
+        if (stat(at).isSymbolicLink() && real(at) && inside(real(at), cfg.LIB)) found.push({ at, main: path.join(main, name) });
+      }
+  }
+  return found;
+}
+export function leave() {
+  const list = links();
+  for (const { at, main } of list) {
+    const from = real(at);
+    fs.unlinkSync(at);
+    // The shared folder comes first and gets the copy, an agent's own folder leads to it.
+    if (at !== main && skillAt(main)) link(main, at);
+    else fs.cpSync(from, at, { recursive: true, verbatimSymlinks: true });
+  }
+  fs.rmSync(path.join(cfg.DEVICE_DIR, 'device.json'), { force: true });
+  return list;
+}

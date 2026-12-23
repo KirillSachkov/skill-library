@@ -1,0 +1,44 @@
+// What stands where, as data: for status --json, for the question to the agents and for the panel.
+import { AGENTS, config, lock } from './config.mjs';
+import { skillAt } from './files.mjs';
+import { lang } from './lang.mjs';
+import { label, pathOf, plan } from './plan.mjs';
+
+export function report(only, options) {
+  return {
+    lang: lang(),
+    agents: AGENTS,
+    packs: config.packs,
+    needs: config.needs ?? {},
+    sources: lock.sources,
+    targets: plan(only, options).map(({ target: t, exists, rows }) => ({
+      id: t.id,
+      label: label(t),
+      root: t.root,
+      path: pathOf(t),
+      exists,
+      items: t.items,
+      manage: t.manage,
+      skills: rows.map(describe),
+    })),
+  };
+}
+
+export function describe(row) {
+  const { at, links = [] } = row;
+  const sees = id => Boolean(at) && skillAt(links.find(l => l.agent === id)?.at ?? at);
+  return {
+    owners: row.owners,
+    advice: row.advice ?? null,
+    name: row.name,
+    ref: row.skill?.ref ?? null,
+    packs: [...(row.skill?.packs ?? [])],
+    code: row.code,
+    state: row.state,
+    todo: row.todo,
+    stop: Boolean(row.stop),
+    warn: Boolean(row.warn),
+    path: at ? ([at, ...links.map(l => l.at)].find(skillAt) ?? at) : null,
+    seen: Object.fromEntries(AGENTS.map(id => [id, sees(id)])),
+  };
+}

@@ -1,0 +1,187 @@
+// Reads skills.json: which skills each target needs once packs, needs and minuses are expanded.
+import path from 'node:path';
+import { config, lock, rootOf, USER } from './config.mjs';
+import { fail } from './errors.mjs';
+import { real } from './files.mjs';
+import { L } from './lang.mjs';
+import { msg } from './texts.mjs';
+
+export const isRef = item => /[/@]/.test(item);
+export const isMinus = item => item.startsWith('-');
+
+// --- One entry: own/name or source@name
+
+function checkSource(source) {
+  const key = value =>
+    value
+      .toLowerCase()
+      .replace(/^(https|ssh):\/\/(git@)?github\.com\//, '')
+      .replace(/\/$/, '')
+      .replace(/\.git$/, '');
+  if (config?.retiredSources?.some(old => key(old) === key(source))) fail(msg.retiredSource(source));
+}
+
+export function parse(ref) {
+  const at = ref.lastIndexOf('@');
+  const own = ref.startsWith('own/');
+  const name = own ? ref.slice(4) : ref.slice(at + 1);
+  const source = own ? null : ref.slice(0, at);
+  if (!/^[a-z0-9][a-z0-9._-]*$/i.test(name)) fail(msg.notASkill(ref));
+  if (!own && !/^([\w.-]+\/[\w.-]+|(https|ssh|file):\/\/\S+)$/.test(source)) fail(msg.notASource(ref));
+  if (source) checkSource(source);
+  return { ref, own, name, source };
+}
+
+const rowOf = name => config.projects[name]?.use ?? [];
+export const rows = () => [config.global, ...Object.keys(config.projects).map(rowOf)];
+
+// Everything skills.json says must make sense before anything is written.
+export function validate() {
+  const { projects, packs } = config;
+  const bad = (en, ru) => fail(L(`skills.json: ${en}`, `skills.json: ${ru}`));
+  for (const [name, project] of Object.entries(projects)) {
+    if (!/^[\p{L}\p{N}][\p{L}\p{N}._ -]*$/u.test(name) || name === 'global')
+      bad(`"${name}" cannot be a project name`, `«${name}» не подходит как имя проекта`);
+    if (project.in && (!projects[project.in] || !project.folder || !isInner(project.folder)))
+      bad(`${name}: "in" and "folder" must lead inside another project`, `${name}: in и folder должны вести внутрь другого проекта`);
+    const parts = project.includes;
+    if (parts === undefined) continue;
+    const wrong =
+      !Array.isArray(parts) ||
+      new Set(parts).size !== parts.length ||
+      project.manage === false ||
+      parts.some(id => id === name || !projects[id] || projects[id].manage === false || projects[id].includes);
+    if (wrong) bad(`${name}: wrong "includes"`, `${name}: неверный состав includes`);
+  }
+  for (const [name, pack] of Object.entries(packs)) {
+    if (!/^[a-z0-9][a-z0-9-]*$/.test(name))
+      bad(`"${name}" cannot be a pack name: use a–z, 0–9 and hyphens`, `«${name}» не подходит как имя пака: нужны a–z, 0–9 и дефисы`);
+    if (!Array.isArray(pack.skills)) bad(`pack ${name} has no "skills" list`, `у пака ${name} нет списка skills`);
+    pack.skills.forEach(parse);
+  }
+  rows().forEach(expand);
+  Object.keys(lock.sources).forEach(checkSource);
+  const refs = [...Object.keys(lock.skills), ...Object.entries(config.needs ?? {}).flatMap(([k, v]) => [k, ...v])];
+  refs.forEach(parse);
+  // A minus names a skill or its reference; a retired source must not remain even there.
+  for (const item of rows().flat()) if (isMinus(item) && item.includes('@')) parse(item.slice(1));
+}
+const isInner = folder => !path.isAbsolute(folder) && !folder.split(/[\\/]/).includes('..');
+
+// --- A target's row: packs, skills and minuses
+
+// Expands packs and adds the skills that the chosen ones cannot work without.
+// "-name" or "-reference" removes a skill: the project has its own variant or two packs compete for a name.
+//   skills – what to install, rivals – different skills with one name,
+//   needed – removed by a minus but needed by another skill, idle – minuses that removed nothing.
+export function expand(items) {
+  const skills = new Map();
+  const needed = new Map();
+  const minuses = new Map(items.filter(isMinus).map(item => [item.slice(1), { used: false }]));
+
+  const add = (ref, pack, by) => {
+    const skill = parse(ref);
+    const minus = minuses.get(ref) ?? minuses.get(skill.name);
+    if (minus) {
+      minus.used = true;
+      if (by) needed.set(skill.name, parse(by).name);
+      return;
+    }
+    if (skills.has(ref)) {
+      if (pack) skills.get(ref).packs.add(pack);
+      return;
+    }
+    skills.set(ref, { ...skill, packs: new Set(pack ? [pack] : []), by: by ?? null });
+    for (const need of config.needs?.[ref] ?? []) add(need, pack, ref);
+  };
+
+  for (const item of items.filter(i => !isMinus(i))) {
+    if (isRef(item)) add(item, null);
+    else for (const ref of (config.packs[item] ?? fail(msg.noPack(item))).skills) add(ref, item);
+  }
+
+  // The pack that names the skill directly goes first, before one that brings it as a need.
+  const direct = (pack, ref) => config.packs[pack].skills.includes(ref);
+  for (const s of skills.values()) {
+    s.packs = new Set([...s.packs].sort((a, b) => direct(b, s.ref) - direct(a, s.ref)));
+  }
+
+  const rivals = separateRivals(skills);
+  const idle = [...minuses].filter(([, minus]) => !minus.used).map(([key]) => key);
+  return { skills, rivals, needed, idle };
+}
+
+// Two different skills with one name are not installed: the person decides.
+function separateRivals(skills) {
+  const rivals = new Map();
+  for (const name of new Set([...skills.values()].map(s => s.name))) {
+    const same = [...skills.values()].filter(s => s.name === name);
+    if (same.length < 2) continue;
+    rivals.set(name, same);
+    same.forEach(s => skills.delete(s.ref));
+  }
+  return rivals;
+}
+
+// --- Targets: the global folder and the projects
+
+// Finds a target by its name or by the path to its folder.
+export function targetId(only) {
+  if (only === 'global' || Object.hasOwn(config.projects, only)) return only;
+  if (!path.isAbsolute(only) && !/[\\/]|^\.\.?$/.test(only)) return undefined;
+  const root = real(path.resolve(only)) ?? path.resolve(only);
+  return Object.keys(config.projects).find(name => {
+    const dir = rootOf(name);
+    return dir && (real(dir) ?? dir) === root;
+  });
+}
+
+export const GLOBAL = Symbol('global');
+const globalTarget = () => ({ id: 'global', root: USER, items: config.global, manage: true });
+
+export function targets(only) {
+  const all = [
+    globalTarget(),
+    ...Object.entries(config.projects).map(([id, project]) => ({
+      id,
+      root: rootOf(id),
+      items: rowOf(id),
+      includes: project.includes,
+      parent: project.in,
+      manage: project.manage !== false,
+    })),
+  ];
+  const id = only && targetId(only);
+  const chosen = only ? all.filter(t => t.id === id) : all;
+  if (!chosen.length) fail(msg.noTarget(only, all.map(t => t.id).join(', ')));
+
+  return chosen.map(t => {
+    const { skills: want, ...rest } = expand(t.items);
+    const above = t.id === 'global' ? new Map() : levelsAbove(t);
+    withoutAbove(want, rest.rivals, above);
+    return { ...t, want, above, ...rest };
+  });
+}
+
+// What an agent already sees in this folder from the levels above it, by name.
+function levelsAbove(target) {
+  const found = new Map();
+  const take = level => {
+    for (const s of expand(level.items).skills.values()) if (!found.has(s.name)) found.set(s.name, { ...s, level });
+  };
+  take(globalTarget());
+  for (let id = target.parent, left = 9; id && left; id = config.projects[id].in, left--)
+    take({ id, root: rootOf(id), items: rowOf(id) });
+  return found;
+}
+
+// A skill from above is not repeated below, and another one with its name would be a second for the agent.
+function withoutAbove(want, rivals, above) {
+  for (const s of above.values()) {
+    want.delete(s.ref);
+    const other = [...want.values()].find(w => w.name === s.name);
+    if (!other) continue;
+    rivals.set(s.name, [{ ...s, packs: new Set([GLOBAL]) }, other]);
+    want.delete(other.ref);
+  }
+}
