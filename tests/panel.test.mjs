@@ -250,9 +250,11 @@ test('skills past the library: leave, move, rename, delete, and a search on the 
 test('an open panel notices that the command turned the library off, and that it is back', async t => {
   const w = world(t);
   const { ask } = await panel(t, w);
-  await ask('state');
+  await ask('settings', { lang: 'ru' });
   w.skl(['leave', '--apply']);
-  equal((await ask('state', {}, 422)).reason, 'left');
+  const off = await ask('state', {}, 422);
+  equal(off.reason, 'left');
+  equal(off.lang, 'ru');
   equal((await ask('sync', {}, 422)).reason, 'left');
   w.skl(['connect', '--apply']);
   await ask('state');

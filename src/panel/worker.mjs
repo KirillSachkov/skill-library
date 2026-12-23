@@ -244,5 +244,5 @@ try {
   validate();
   process.stdout.write(JSON.stringify((await ACTIONS[action](data)) ?? {}));
 } catch (e) {
-  process.stdout.write(JSON.stringify({ error: String(e.stderr || e.message).trim(), reason: e.reason }));
+  process.stdout.write(JSON.stringify({ error: String(e.stderr || e.message).trim(), reason: e.reason, lang: cfg.languageHere() }));
 }

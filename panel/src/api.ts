@@ -1,3 +1,5 @@
+import { setLang } from './i18n';
+
 // The key comes in the address the command opens and stays in this tab only.
 const fromAddress = location.hash.match(/^#key=([\w-]+)/)?.[1];
 if (fromAddress) {
@@ -17,6 +19,8 @@ export async function call<T = Record<string, never>>(action: string, data: obje
   }
   if (answer.status === 401) throw new NoKey('key');
   const body = await answer.json();
+  // A page without a state yet learns the language here.
+  if (!answer.ok && body.lang) setLang(body.lang);
   // Turned off by the command while the page was open.
   if (body.reason === 'left') throw new NoKey('left');
   if (!answer.ok) throw Object.assign(new Error(body.error), { reason: body.reason });
