@@ -116,8 +116,9 @@ export function Status({ target }: { target: Target }) {
   if (stuck) return <span className="status bad">{L('decide', 'реши')}</span>;
   return n ? <span className="status wait">{L(`${n} waiting`, `ждёт ${n}`)}</span> : <span className="status">{L('ready', 'готово')}</span>;
 }
+export const noLimit = (use: Usage) => (use.free ? L(', no limit', ', предела нет') : L(', limit unknown', ', предел неизвестен'));
 export const Meter = ({ use }: { use: Usage }) => {
-  if (!use.limit) return <span className="dim">{num(use.chars)}</span>;
+  if (!use.limit) return <span className="meter free" role="img" aria-label={`${num(use.chars)}${noLimit(use)}`} />;
   const part = Math.min(100, (use.chars / use.limit) * 100);
   return <span className={`meter ${use.chars > use.limit ? 'over' : ''}`} role="img" aria-label={L(`${num(use.chars)} of ${num(use.limit)} characters`, `${num(use.chars)} из ${num(use.limit)} знаков`)}><i style={{ width: `${part}%` }} /></span>;
 };

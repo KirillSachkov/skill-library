@@ -9,7 +9,7 @@ export function usage(agent, skills) {
   const chars = skills
     .filter(s => !hidden(s) && !s.spared?.includes(agent))
     .reduce((sum, s) => sum + s.name.length + Math.min(s.description.length, limit?.cap ?? Infinity), 0);
-  return { agent, chars, limit: limit?.chars ?? null };
+  return { agent, chars, limit: limit?.chars ?? null, free: limit?.chars === null };
 }
 
 // The agent that is closest to its limit speaks for the project.

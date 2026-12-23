@@ -1,5 +1,4 @@
 // Shows a plan and carries it out. Every command that changes folders ends here.
-import { config } from './config.mjs';
 import { exclusive, record } from './journal.mjs';
 import { count, L } from './lang.mjs';
 import { targets } from './packs.mjs';
@@ -97,4 +96,4 @@ export function sync(only, { apply, follow, empty, concerns, at, by = 'skl', qui
   };
 }
 
-export const titleOf = id => (id === 'global' ? msg.global() : (config.projects[id]?.title ?? id));
+export const titleOf = id => (id === 'global' ? msg.global() : id);

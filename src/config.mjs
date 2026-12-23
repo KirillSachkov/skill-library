@@ -76,7 +76,7 @@ export function open(folder = device.library) {
   config.global ??= [];
   config.packs ??= {};
   config.projects ??= {};
-  dropViewOnly();
+  dropOld();
   lock = { ...emptyLock(), ...readJson(path.join(LIB, 'skills.lock.json'), {}) };
   setLang(config.lang);
   setLang(device.lang);
@@ -91,9 +91,11 @@ export function open(folder = device.library) {
     );
 }
 
-// Earlier versions could show folders without managing them. Now a project is either in the library or not.
-function dropViewOnly() {
+// Earlier versions could show folders without managing them; now a project is either in the library or not.
+// They also kept titles next to names; now a project is called like its folder and a pack by its name.
+function dropOld() {
   delete config.shown;
+  for (const item of [...Object.values(config.projects), ...Object.values(config.packs)]) delete item.title;
   const gone = new Set(Object.keys(config.projects).filter(id => config.projects[id].manage === false));
   for (const [id, p] of Object.entries(config.projects)) if (gone.has(p.in)) gone.add(id);
   for (const id of gone) delete config.projects[id];

@@ -9,7 +9,7 @@ export type Row = {
   todo: 'install' | 'remove' | null; stop: boolean; warn: boolean; fp: string | null; path: string | null;
   local: boolean; found: boolean; by?: string; owners?: { label: string }[]; rivals?: { ref: string; above: boolean }[];
 };
-export type Usage = { agent: string | null; chars: number; limit: number | null };
+export type Usage = { agent: string | null; chars: number; limit: number | null; free?: boolean };
 export type Target = {
   id: string; title: string; path: string | null; exists: boolean; flat: boolean; parent: string | null;
   includes: string[] | null; copies?: boolean; use: string[]; want: { ref: string; packs: string[]; by: string | null }[];
@@ -21,7 +21,7 @@ export type Update = {
   from: string; to: string; back: boolean; added: string[];
   skills: { ref: string; name: string; gone?: boolean; patch?: Patch[]; findings?: Finding[] }[];
 };
-export type Pack = { id: string; title: string; when: string; skills: string[] };
+export type Pack = { id: string; when: string; skills: string[] };
 export type LogEntry = { id: number; at: string; what: string; detail: string; undone: boolean; canUndo: boolean };
 export type State = {
   version: string; lang: 'en' | 'ru'; window: number | null; days: number; opened: boolean;

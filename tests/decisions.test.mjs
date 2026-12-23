@@ -140,7 +140,7 @@ test('a pack is created, tried in one project, given to all, renamed and deleted
   const w = world(t);
   w.skl(['get', `${w.src}@plan`]);
   match(w.skl(['pack', 'new', 'think', 'own/wiki', '--apply'], 2), /when/);
-  w.skl(['pack', 'new', 'think', 'own/wiki', '--title', 'Think', '--when', 'before the work', '--apply']);
+  w.skl(['pack', 'new', 'think', 'own/wiki', '--when', 'before the work', '--apply']);
   w.skl(['add', 'shop', 'think', '--apply']);
   w.settings = w.json();
   w.settings.projects.site = { use: ['think'] };

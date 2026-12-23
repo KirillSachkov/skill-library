@@ -70,7 +70,7 @@ skl add ~/work/shop mattpocock/skills@tdd --apply
 skl new release-notes --when "Writes release notes" --apply              # yours, for any project
 skl new deploy --when "Deploys the shop" --in ~/work/shop --apply        # lives in one project
 skl add ~/work/site                              # a new project, without skills yet
-skl pack new code --title Code --when "the project holds code" tdd code-review --apply
+skl pack new code --when "the project holds code" tdd code-review --apply
 skl add shop code --apply
 skl status                                       # what stands where, and what appeared past the library
 skl scan ~/work                                  # look for skills in a folder; --all looks everywhere

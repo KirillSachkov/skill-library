@@ -12,7 +12,7 @@ import { fail } from './errors.mjs';
 import { L } from './lang.mjs';
 import { msg } from './texts.mjs';
 
-export const label = target => (target.id === 'global' ? msg.global() : (config.projects[target.id]?.title ?? target.id));
+export const label = target => (target.id === 'global' ? msg.global() : target.id);
 
 // concerns(target, name) narrows the work to a part of the skills. at works in another checkout of the project.
 export function plan(only, { concerns = () => true, at } = {}) {

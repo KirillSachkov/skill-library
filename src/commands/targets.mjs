@@ -95,8 +95,8 @@ export function change({ on, what, detail, goal, gone, undo, names }, mutate) {
   };
 }
 
-// In the journal: names of skills and packs without their sources, projects by their titles.
-const shortNames = items => items.map(i => (isRef(i) && !isMinus(i) ? parse(i).name : (config.packs[i]?.title ?? i))).join(', ');
+// In the journal: names of skills and packs without their sources, projects by their names.
+const shortNames = items => items.map(i => (isRef(i) && !isMinus(i) ? parse(i).name : i)).join(', ');
 const placeName = (known, folder) => (known ? titleOf(known) : path.basename(path.resolve(folder)));
 
 export function add([only, ...items], on) {

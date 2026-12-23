@@ -155,11 +155,11 @@ export function forgetProject(id) {
 // --- Packs
 
 const pack = name => config.packs[name] ?? fail(msg.noPack(name));
-export function newPack(name, { title, when, skills = [] }) {
+export function newPack(name, { when, skills = [] }) {
   if (config.packs[name]) fail(L(`Pack ${name} exists`, `Пак ${name} уже есть`));
   if (!when?.trim())
     fail(L('Say when the pack is needed: --when "…"', 'Скажи, когда нужен пак: --when "…"'));
-  config.packs[name] = { title: title?.trim() || name, when: when.trim(), skills: skills.map(skillOrRef) };
+  config.packs[name] = { when: when.trim(), skills: skills.map(skillOrRef) };
 }
 const skillOrRef = item => (isRef(item) ? parse(item).ref : skillRef(item));
 export function packAdd(name, items) {
@@ -455,9 +455,8 @@ export function settle(id, name, keep) {
   if (skill) setRow(id, [...row(id).filter(i => i !== skill.ref), ...(expand(row(id).filter(i => i !== skill.ref)).skills.has(skill.ref) ? [`-${name}`] : [])]);
   lock.placed[id] = (lock.placed[id] ?? []).filter(n => n !== name);
 }
-export function packEdit(name, { title, when }) {
+export function packEdit(name, { when }) {
   const p = pack(name);
-  if (title?.trim()) p.title = title.trim();
   if (when?.trim()) p.when = when.trim();
 }
 

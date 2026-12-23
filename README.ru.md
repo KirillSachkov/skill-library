@@ -70,7 +70,7 @@ skl add ~/work/shop mattpocock/skills@tdd --apply
 skl new release-notes --when "Описывает релизы" --apply                  # свой, для любых проектов
 skl new deploy --when "Выкладывает магазин" --in ~/work/shop --apply     # живёт в одном проекте
 skl add ~/work/site                              # новый проект, пока без скиллов
-skl pack new code --title Код --when "в проекте есть код" tdd code-review --apply
+skl pack new code --when "в проекте есть код" tdd code-review --apply
 skl add shop code --apply
 skl status                                       # что где стоит и что появилось мимо библиотеки
 skl scan ~/work                                  # поискать скиллы в папке; --all – везде

@@ -19,7 +19,7 @@ export function Packs() {
           const at = packPlaces(s, p.id);
           return (
             <article className="card" key={p.id}>
-              <header><button className="cover title" onClick={() => go('packs', p.id)}>{p.title}</button><span className="dim">{p.skills.length}</span></header>
+              <header><button className="cover title" onClick={() => go('packs', p.id)}>{p.id}</button><span className="dim">{p.skills.length}</span></header>
               <p>{p.when}</p>
               <span className="mono dim two-lines">{p.skills.map(nameOf).join(', ')}</span>
               <footer><span className={at.length ? 'clip' : 'dim'}>{at.some(t => t.id === 'global') ? L('Everywhere', 'Везде') : at.length === 1 ? at[0].title : at.length ? projects(at.length) : L('Not installed', 'Не стоит')}</span></footer>
@@ -35,14 +35,14 @@ function PackPage({ p }: { p: Pack }) {
   const { s, go, act, open } = useStore();
   const at = packPlaces(s, p.id);
   const everywhere = at.some(t => t.id === 'global');
-  const add = () => open(<Pick title={L(`Add to “${p.title}”`, `Добавить в «${p.title}»`)} ok={L('Add', 'Добавить')} options={s.skills.filter(x => isLibrary(x) && !p.skills.includes(x.id)).map(x => ({ id: x.id, title: x.name, about: x.caption, mono: true }))} onOk={ids => act('packSkills', { id: p.id, add: ids }, L('Written', 'Записано'))} />);
-  const drop = (unpack: boolean) => act('packDelete', { id: p.id, unpack }, L(`Pack “${p.title}” deleted`, `Пак «${p.title}» удалён`)).then(ok => ok && go('packs'));
+  const add = () => open(<Pick title={L(`Add to “${p.id}”`, `Добавить в «${p.id}»`)} ok={L('Add', 'Добавить')} options={s.skills.filter(x => isLibrary(x) && !p.skills.includes(x.id)).map(x => ({ id: x.id, title: x.name, about: x.caption, mono: true }))} onOk={ids => act('packSkills', { id: p.id, add: ids }, L('Written', 'Записано'))} />);
+  const drop = (unpack: boolean) => act('packDelete', { id: p.id, unpack }, L(`Pack “${p.id}” deleted`, `Пак «${p.id}» удалён`)).then(ok => ok && go('packs'));
   const remove = () => open(at.length
-    ? <Confirm title={L(`Delete the pack “${p.title}”?`, `Удалить пак «${p.title}»?`)} danger ok={L('Delete with its skills', 'Удалить со скиллами')} other={[L('Keep the skills', 'Оставить скиллы'), () => drop(true)]} onOk={() => drop(false)}>{L('It stands in: ', 'Стоит: ')}{at.map(t => t.title).join(', ')}.</Confirm>
-    : <Confirm title={L(`Delete the pack “${p.title}”?`, `Удалить пак «${p.title}»?`)} danger ok={L('Delete', 'Удалить')} onOk={() => drop(false)}>{L('The skills stay in the library.', 'Скиллы останутся в библиотеке.')}</Confirm>);
+    ? <Confirm title={L(`Delete the pack “${p.id}”?`, `Удалить пак «${p.id}»?`)} danger ok={L('Delete with its skills', 'Удалить со скиллами')} other={[L('Keep the skills', 'Оставить скиллы'), () => drop(true)]} onOk={() => drop(false)}>{L('It stands in: ', 'Стоит: ')}{at.map(t => t.title).join(', ')}.</Confirm>
+    : <Confirm title={L(`Delete the pack “${p.id}”?`, `Удалить пак «${p.id}»?`)} danger ok={L('Delete', 'Удалить')} onOk={() => drop(false)}>{L('The skills stay in the library.', 'Скиллы останутся в библиотеке.')}</Confirm>);
   return (
-    <Page title={p.title} about={p.when} back={{ label: L('Packs', 'Паки'), onClick: () => go('packs') }}
-      actions={<><Btn kind="primary" icon="plus" onClick={add}>{L('Add skills', 'Добавить скиллы')}</Btn><Menu label={L('Actions', 'Действия')} items={[{ icon: 'edit', text: L('Name and purpose', 'Название и назначение'), run: () => open(<PackDialog pack={p} />) }, { icon: 'trash', text: L('Delete', 'Удалить'), danger: true, run: remove }]} /></>}>
+    <Page title={p.id} about={p.when} back={{ label: L('Packs', 'Паки'), onClick: () => go('packs') }}
+      actions={<><Btn kind="primary" icon="plus" onClick={add}>{L('Add skills', 'Добавить скиллы')}</Btn><Menu label={L('Actions', 'Действия')} items={[{ icon: 'edit', text: L('Name and purpose', 'Имя и назначение'), run: () => open(<PackDialog pack={p} />) }, { icon: 'trash', text: L('Delete', 'Удалить'), danger: true, run: remove }]} /></>}>
       <div className="split">
         <Section title={skillsText(p.skills.length)}>
           <div className="box">
@@ -56,8 +56,8 @@ function PackPage({ p }: { p: Pack }) {
         <Section title={L('Where it stands', 'Где стоит')}>
           <div className="box tight">
             {s.targets.map(t => {
-              const above = everywhere && t.id !== 'global';
-              return <label className="row" key={t.id}><b className="grow clip">{t.title}</b><Switch on={above || t.use.includes(p.id)} disabled={above && !t.use.includes(p.id)} label={`${p.title} – ${t.title}`} onChange={on => act('toggle', { target: t.id, item: p.id, on }, L(`“${p.title}” – written`, `«${p.title}» – записано`))} /></label>;
+              const above = everywhere && t.id !== 'global' && !t.flat;
+              return <label className="row" key={t.id}><b className="grow clip">{t.title}</b><Switch on={above || t.use.includes(p.id)} disabled={above && !t.use.includes(p.id)} label={`${p.id} – ${t.title}`} onChange={on => act('toggle', { target: t.id, item: p.id, on }, L(`“${p.id}” – written`, `«${p.id}» – записано`))} /></label>;
             })}
           </div>
         </Section>

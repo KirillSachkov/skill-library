@@ -128,7 +128,7 @@ export function state() {
     allAgents: ALL.filter(id => !AGENTS.includes(id)).map(id => ({ id, title: title(id) })),
     targets,
     skills: [...skills.values()].sort((a, b) => (a.name < b.name ? -1 : 1)),
-    packs: Object.entries(config.packs).map(([id, p]) => ({ id, title: p.title ?? id, when: p.when ?? '', skills: p.skills })),
+    packs: Object.entries(config.packs).map(([id, p]) => ({ id, when: p.when ?? '', skills: p.skills })),
     sources: Object.entries(lock.sources).map(([id, commit]) => ({ id, commit: commit.slice(0, 7), before: lock.before[id]?.slice(0, 7) ?? null, update: updates[id] ?? null })),
     closed: Object.entries(config.closed ?? {}).map(([name, why]) => ({ name, why })),
     trash: trash.list().map(e => ({ id: e.id, name: e.name, at: e.at, copy: Boolean(e.copy), local: Boolean(e.local), target: e.target ?? null })),

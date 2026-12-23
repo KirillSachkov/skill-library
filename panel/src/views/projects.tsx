@@ -5,14 +5,14 @@ import { agentTitle, globalOf, isLibrary, isOver, pendingAt, problems, target } 
 import { SkillRow, useSkillMenu } from '../skill-parts';
 import { useStore } from '../store';
 import type { Row, Target } from '../types';
-import { Btn, Confirm, Empty, Icon, Link, Mark, Menu, Meter, Page, Section, Status, Switch } from '../ui';
+import { Btn, Confirm, Empty, Icon, Link, Mark, Menu, Meter, noLimit, Page, Section, Status, Switch } from '../ui';
 import { Decide } from './sync';
 
 export function Projects() {
   const { s, path, go, open } = useStore();
   const one = target(s, path[1]);
   if (one) return <ProjectPage t={one} />;
-  const packs = (t: Target) => t.use.map(id => s.packs.find(p => p.id === id)?.title).filter(Boolean).join(', ');
+  const packs = (t: Target) => t.use.filter(id => s.packs.some(p => p.id === id)).join(', ');
   const row = (t: Target) => (
     <button className="row hover" key={t.id} onClick={() => go('projects', t.id)}>
       <Mark icon={t.id === 'global' ? 'globe' : 'folder'} />
@@ -48,7 +48,7 @@ function ProjectPage({ t }: { t: Target }) {
     if (fresh.length) groups.push([title, fresh, can]);
   };
   add(L('Live in the project', 'Живут в проекте'), rows(r => r.id!.startsWith(`${t.id}:`) && r.todo !== 'remove'));
-  for (const p of s.packs) add(L(`Pack “${p.title}”`, `Пак «${p.title}»`), rows(r => r.todo !== 'remove' && r.packs.includes(p.title) || t.want.some(w => w.ref === r.id && w.packs[0] === p.id)), true);
+  for (const p of s.packs) add(L(`Pack “${p.id}”`, `Пак «${p.id}»`), rows(r => r.todo !== 'remove' && r.packs.includes(p.id) || t.want.some(w => w.ref === r.id && w.packs[0] === p.id)), true);
   add(L('One by one', 'Отдельно'), rows(r => t.want.some(w => w.ref === r.id)), true);
   add(L('Will leave', 'Уйдут'), rows(r => r.todo === 'remove'));
   add(L('Already in all projects', 'Уже во всех проектах'), rows(r => shared && all.want.some(w => w.ref === r.id)));
@@ -80,10 +80,10 @@ function ProjectPage({ t }: { t: Target }) {
         <aside className="stack">
           {s.packs.length > 0 && <Section title={L('Packs', 'Паки')}><div className="box tight">{s.packs.map(p => {
             const above = shared && all.use.includes(p.id);
-            return <label className="row" key={p.id}><span className="grow"><b className="clip">{p.title}</b>{above && <span className="dim clip">{L('already in all projects', 'уже во всех проектах')}</span>}</span><Switch on={above || t.use.includes(p.id)} disabled={above && !t.use.includes(p.id)} label={p.title} onChange={on => toggle(p.id, `«${p.title}»`, on)} /></label>;
+            return <label className="row" key={p.id}><span className="grow"><b className="clip">{p.id}</b>{above && <span className="dim clip">{L('already in all projects', 'уже во всех проектах')}</span>}</span><Switch on={above || t.use.includes(p.id)} disabled={above && !t.use.includes(p.id)} label={p.id} onChange={on => toggle(p.id, `«${p.id}»`, on)} /></label>;
           })}</div></Section>}
           {t.byAgent.length > 0 && <Section title={L('Descriptions', 'Описания')} side={isOver(t) ? <span className="tag wait">{L('do not fit', 'не помещаются')}</span> : undefined}>
-            <div className="meters">{t.byAgent.map(u => <div key={u.agent}><span>{agentTitle(s, u.agent)}</span><span className="dim nowrap">{num(u.chars)}{u.limit ? L(` of ${num(u.limit)}`, ` из ${num(u.limit)}`) : ''}</span>{u.limit && <Meter use={u} />}</div>)}</div>
+            <div className="meters">{t.byAgent.map(u => <div key={u.agent}><span>{agentTitle(s, u.agent)}</span><span className="dim nowrap">{num(u.chars)}{u.limit ? L(` of ${num(u.limit)}`, ` из ${num(u.limit)}`) : noLimit(u)}</span><Meter use={u} /></div>)}</div>
           </Section>}
         </aside>
       </div>

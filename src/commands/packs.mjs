@@ -10,15 +10,15 @@ import { change } from './targets.mjs';
 export function pack([action, name, ...rest], on) {
   if (!action || action === 'list') {
     const list = Object.entries(config.packs).map(([id, p]) => ({ id, ...p, places: act.packPlaces(id) }));
-    return { data: list, say: () => table(list.map(p => [p.id, p.title ?? '', p.skills.length, p.places.map(titleOf).join(', ') || '–', p.when ?? '']), '') };
+    return { data: list, say: () => table(list.map(p => [p.id, p.skills.length, p.places.map(titleOf).join(', ') || '–', p.when ?? '']), '') };
   }
   if (!name) fail(L(`Name a pack: skl pack ${action} <pack>`, `Назови пак: skl pack ${action} <пак>`));
-  const what = L(`Pack ${config.packs[name]?.title ?? name}`, `Пак ${config.packs[name]?.title ?? name}`);
+  const what = L(`Pack ${name}`, `Пак ${name}`);
   const run = (detail, mutate) => change({ on, what, detail }, mutate);
   const list = L(rest.join(', '), rest.join(', '));
   switch (action) {
     case 'new':
-      return run(L('created', 'создан'), () => act.newPack(name, { title: on.title, when: on.when, skills: rest }));
+      return run(L('created', 'создан'), () => act.newPack(name, { when: on.when, skills: rest }));
     case 'add':
       if (!rest.length) fail(L('Name the skills', 'Назови скиллы'));
       return run(`+ ${list}`, () => act.packAdd(name, rest));

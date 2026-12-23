@@ -155,15 +155,18 @@ test('leaving the program keeps the flat folder of the library', t => {
   equal(fs.realpathSync(path.join(bot, 'wiki')), path.join(w.lib, 'own', 'wiki'));
 });
 
-test('view-only places of earlier versions leave the library, their files stay', t => {
+test('view-only places and titles of earlier versions go, files stay', t => {
   const w = world(t);
   w.ready();
   w.settings.projects.shop = { use: [], manage: false };
   w.settings.shown = { Server: ['server'] };
+  w.settings.projects.hub.title = 'Main';
+  w.settings.packs.dev.title = 'Code';
   w.save();
   w.skl(['sync', '--apply']);
   ok(exists(w.at(w.shop, 'build')));
   match(w.skl(['status', 'shop'], 2), /no target shop/);
   w.skl(['new', 'cover', '--when', 'Makes covers', '--apply']);
   deepEqual([Object.keys(w.json().projects), w.json().shown], [['hub'], undefined]);
+  deepEqual([w.json().projects.hub.title, w.json().packs.dev.title], [undefined, undefined]);
 });

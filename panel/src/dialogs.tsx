@@ -51,7 +51,7 @@ export function usePlacing() {
   return {
     place: (ids: string[], done?: () => void) => open(<Pick title={L('Where to install', 'Куда поставить')} ok={L('Install', 'Поставить')} options={s.targets.map(t => ({ id: t.id, title: t.title, about: t.path ?? '' }))}
       onOk={async targets => (await act('place', { ids, targets }, ids.length === 1 ? nameOf(ids[0]) + L(' – written', ' – записано') : L('Written', 'Записано'))) && done?.()} />),
-    toPack: (ids: string[], done?: () => void) => s.packs.length ? open(<Pick title={L('Into which pack', 'В какой пак')} ok={L('Add', 'Добавить')} options={s.packs.map(p => ({ id: p.id, title: p.title, about: p.when }))}
+    toPack: (ids: string[], done?: () => void) => s.packs.length ? open(<Pick title={L('Into which pack', 'В какой пак')} ok={L('Add', 'Добавить')} options={s.packs.map(p => ({ id: p.id, title: p.id, about: p.when }))}
       onOk={async packs => {
         for (const id of packs) if (!(await act('packSkills', { id, add: ids }, L('Written', 'Записано')))) return;
         done?.();
@@ -59,24 +59,25 @@ export function usePlacing() {
   };
 }
 
-export function PackDialog({ start = [], pack }: { start?: string[]; pack?: { id: string; title: string; when: string } }) {
+export function PackDialog({ start = [], pack }: { start?: string[]; pack?: { id: string; when: string } }) {
   const { s, close, act, go } = useStore();
-  const [title, setTitle] = useState(pack?.title ?? '');
+  const [name, setName] = useState(pack?.id ?? '');
   const [when, setWhen] = useState(pack?.when ?? '');
   const [chosen, setChosen] = useState(new Set(start));
   const [where, setWhere] = useState(new Set<string>());
   const [q, setQ] = useState('');
   const options = useMemo(() => s.skills.filter(isLibrary).map(x => ({ id: x.id, title: x.name, about: x.caption, mono: true })), [s]);
+  const good = /^[a-z0-9][a-z0-9-]*$/.test(name) && (name === pack?.id || !s.packs.some(p => p.id === name));
   const save = async () => {
-    const answer = await act<{ id?: string }>('packSave', { id: pack?.id, title, when, skills: [...chosen], targets: [...where] }, L('Written', 'Записано'));
+    const answer = await act<{ id?: string }>('packSave', { id: pack?.id, name, when, skills: [...chosen], targets: [...where] }, L('Written', 'Записано'));
     if (!answer) return;
     close();
     if (answer.id) go('packs', answer.id);
   };
   return (
-    <Dialog wide={!pack} title={pack ? L('Pack', 'Пак') : L('New pack', 'Новый пак')} foot={<><span className="dim grow">{pack ? '' : skillsText(chosen.size)}</span><Btn kind="plain" onClick={close}>{L('Cancel', 'Отмена')}</Btn><Btn kind="primary" disabled={!title.trim() || !when.trim() || (!pack && !chosen.size)} onClick={save}>{pack ? L('Save', 'Сохранить') : L('Create', 'Создать')}</Btn></>}>
+    <Dialog wide={!pack} title={pack ? L('Pack', 'Пак') : L('New pack', 'Новый пак')} foot={<><span className="dim grow">{pack ? '' : skillsText(chosen.size)}</span><Btn kind="plain" onClick={close}>{L('Cancel', 'Отмена')}</Btn><Btn kind="primary" disabled={!good || !when.trim() || (!pack && !chosen.size)} onClick={save}>{pack ? L('Save', 'Сохранить') : L('Create', 'Создать')}</Btn></>}>
       <div className="fields">
-        <label className="label">{L('Name', 'Название')}<span className="field"><input autoFocus value={title} onChange={e => setTitle(e.target.value)} placeholder={L('Video', 'Видео')} /></span></label>
+        <label className="label">{L('Name: a–z, digits and hyphens', 'Имя: a–z, цифры и дефисы')}<span className="field"><input autoFocus value={name} onChange={e => setName(e.target.value)} placeholder="video" spellCheck={false} /></span></label>
         <label className="label">{L('When it is needed', 'Когда нужен')}<span className="field"><input value={when} onChange={e => setWhen(e.target.value)} placeholder={L('the project makes videos', 'в проекте собирают видео')} /></span></label>
       </div>
       {!pack && <>
@@ -117,7 +118,7 @@ export function AddProject() {
     <Dialog title={L('Add a project', 'Добавить проект')} foot={<><Btn kind="plain" onClick={close}>{L('Cancel', 'Отмена')}</Btn><Btn kind="primary" disabled={!/^([~/]|[a-z]:)/i.test(path.trim())} onClick={save}>{L('Add', 'Добавить')}</Btn></>}>
       <label className="label">{L('Folder', 'Папка')}<span className="field"><input autoFocus value={path} onChange={e => setPath(e.target.value)} placeholder="~/Work/shop" spellCheck={false} /></span></label>
       {shown.length > 0 && !near.some(n => n.short === path) && <div className="box list">{shown.map(n => <button key={n.path} className="row" onClick={() => setPath(n.short)}><span className="mono clip">{n.short}</span></button>)}</div>}
-      {s.packs.length > 0 && <div className="label">{L('Packs', 'Паки')}<div className="chips">{s.packs.map(p => <button key={p.id} className="chip" aria-pressed={packs.has(p.id)} onClick={() => setPacks(toggle(packs, p.id))}>{p.title}</button>)}</div></div>}
+      {s.packs.length > 0 && <div className="label">{L('Packs', 'Паки')}<div className="chips">{s.packs.map(p => <button key={p.id} className="chip" aria-pressed={packs.has(p.id)} onClick={() => setPacks(toggle(packs, p.id))}>{p.id}</button>)}</div></div>}
     </Dialog>
   );
 }

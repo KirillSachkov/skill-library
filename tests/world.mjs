@@ -63,7 +63,7 @@ export function world(t, { library = 'inside' } = {}) {
 
   w.settings = {
     version: 2,
-    packs: { dev: { title: 'Code', when: 'code is written', skills: [`${w.src}@build`] } },
+    packs: { dev: { when: 'code is written', skills: [`${w.src}@build`] } },
     needs: { [`${w.src}@build`]: [`${w.src}@test`] },
     global: [],
     projects: { hub: { remote: 'me/hub', use: ['own/wiki'] }, shop: { remote: 'me/shop', use: ['dev'] } },

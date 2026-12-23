@@ -126,7 +126,9 @@ test('packs, own skills and the trash', async t => {
   const w = world(t);
   const { ask } = await panel(t, w);
   w.skl(['new', 'cover', '--when', 'Makes covers', '--apply']);
-  equal((await ask('packSave', { title: 'Видео', when: 'videos', skills: ['own/cover'], targets: ['hub'] })).id, 'video');
+  await ask('packSave', { name: 'Видео', when: 'videos', skills: ['own/cover'] }, 422);
+  equal((await ask('packSave', { name: 'films', when: 'films', skills: ['own/cover'], targets: ['hub'] })).id, 'films');
+  equal((await ask('packSave', { id: 'films', name: 'video', when: 'videos' })).id, 'video');
   deepEqual(w.use('hub'), ['own/wiki', 'video']);
   await ask('packDelete', { id: 'video', unpack: true });
   deepEqual(w.use('hub'), ['own/wiki', 'own/cover']);

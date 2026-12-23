@@ -172,6 +172,7 @@ section { min-width: 0; }
 .meter { display: block; height: 8px; border-radius: 9px; background: var(--soft); overflow: hidden; }
 .meter i { display: block; height: 100%; border-radius: 9px; background: var(--accent); }
 .meter.over i { background: var(--amber); }
+.meter.free { background: repeating-linear-gradient(115deg, var(--soft) 0 6px, transparent 6px 11px); }
 .meters { display: grid; gap: 14px; }
 .meters > div { display: grid; grid-template-columns: 1fr auto; gap: 5px 12px; font-size: 13px; }
 .meters .meter { grid-column: 1 / -1; }

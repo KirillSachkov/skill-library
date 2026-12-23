@@ -10,7 +10,6 @@ import { remoteOf } from './sources.mjs';
 export function migrate(lib) {
   const old = readJson(path.join(lib, 'skills.json'));
   const lock = readJson(path.join(lib, 'skills.lock.json'), {});
-  const titles = readJson(path.join(lib, 'captions.json'), {}).projects ?? {};
   const parent = path.dirname(lib);
   const names = {};
   const paths = {};
@@ -30,7 +29,6 @@ export function migrate(lib) {
     const remote = githubName(paths[name] && remoteOf(paths[name]));
     const includes = old.workspaces?.[id]?.includes?.filter(i => !old.untouched?.includes(i)).map(i => names[i]);
     projects[name] = {
-      ...(titles[name] && titles[name] !== name && { title: titles[name] }),
       ...(remote && { remote }),
       use,
       ...(includes && { includes }),

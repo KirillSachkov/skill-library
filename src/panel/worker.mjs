@@ -31,6 +31,7 @@ const by = 'panel';
 const skillsText = n => count(n, ['skill', 'skills'], ['скилл', 'скилла', 'скиллов']);
 const quoted = ids => ids.map(id => `«${titleOf(id)}»`).join(', ');
 const target = id => (id === 'global' || cfg.config.projects[id] ? id : fail(`? ${id}`));
+const packName = id => L(`Pack «${id}»`, `Пак «${id}»`);
 const pack = id => (cfg.config.packs[id] ? id : fail(`? ${id}`));
 // "project:skill" is a skill that lives in a project.
 const isHome = id => /^[^/@:]+:[^/@:]+$/.test(id);
@@ -66,7 +67,7 @@ const ACTIONS = {
   // --- Rows
   toggle({ target: id, item, on }) {
     const to = target(id);
-    const name = cfg.config.packs[item] ? L(`Pack «${cfg.config.packs[item].title ?? item}»`, `Пак «${cfg.config.packs[item].title ?? item}»`) : isRef(item.replace(/^-/, '')) ? parse(item.replace(/^-/, '')).name : item.replace(/^-/, '');
+    const name = cfg.config.packs[item] ? packName(item) : isRef(item.replace(/^-/, '')) ? parse(item.replace(/^-/, '')).name : item.replace(/^-/, '');
     write({ what: name, detail: on ? L(`to ${quoted([to])}`, `в ${quoted([to])}`) : L(`from ${quoted([to])}`, `убран из ${quoted([to])}`) }, () => (on ? act.addItem(to, item) : act.dropItem(to, item)));
   },
   place({ ids, targets }) {
@@ -91,27 +92,28 @@ const ACTIONS = {
   },
 
   // --- Packs
-  packSave({ id, title, when, skills, targets = [] }) {
-    if (id) return write({ what: L(`Pack «${title}»`, `Пак «${title}»`), detail: L('described', 'описание') }, () => act.packEdit(pack(id), { title, when }));
-    const latin = title.toLowerCase().replace(/[а-яё]/g, c => 'a b v g d e zh z i y k l m n o p r s t u f h c ch sh sch _ y _ e yu ya'.split(' ')['абвгдежзийклмнопрстуфхцчшщъыьэюя'.indexOf(c === 'ё' ? 'е' : c)]).replace(/_/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'pack';
-    let name = latin;
-    for (let i = 2; cfg.config.packs[name]; i++) name = `${latin}-${i}`;
-    write({ what: L(`Pack «${title}»`, `Пак «${title}»`), detail: L('created', 'создан') }, () => {
-      act.newPack(name, { title, when, skills });
-      targets.forEach(t => act.addItem(target(t), name));
-    });
+  packSave({ id, name, when, skills, targets = [] }) {
+    if (id)
+      write({ what: packName(pack(id)), detail: name === id ? L('described', 'описание') : `→ ${name}` }, () => {
+        if (name !== id) act.packRename(id, name);
+        act.packEdit(name, { when });
+      });
+    else
+      write({ what: packName(name), detail: L('created', 'создан') }, () => {
+        act.newPack(name, { when, skills });
+        targets.forEach(t => act.addItem(target(t), name));
+      });
     return { id: name };
   },
   packSkills({ id, add = [], drop = [] }) {
-    const title = cfg.config.packs[pack(id)].title ?? id;
-    write({ what: names([...add, ...drop]), detail: add.length ? L(`to the pack «${title}»`, `в пак «${title}»`) : L(`from the pack «${title}»`, `убран из пака «${title}»`) }, () => {
+    pack(id);
+    write({ what: names([...add, ...drop]), detail: add.length ? L(`to the pack «${id}»`, `в пак «${id}»`) : L(`from the pack «${id}»`, `убран из пака «${id}»`) }, () => {
       if (add.length) act.packAdd(id, add);
       if (drop.length) act.packDrop(id, drop);
     });
   },
   packDelete({ id, unpack }) {
-    const title = cfg.config.packs[pack(id)].title ?? id;
-    write({ what: L(`Pack «${title}»`, `Пак «${title}»`), detail: L('deleted', 'удалён') }, () => act.packDelete(id, unpack));
+    write({ what: packName(pack(id)), detail: L('deleted', 'удалён') }, () => act.packDelete(id, unpack));
   },
 
   // --- Skills

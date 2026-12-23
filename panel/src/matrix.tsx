@@ -16,7 +16,7 @@ export function Matrix({ groups }: { groups: [string, Skill[]][] }) {
     if (!isLibrary(x)) return lives ? <span className="spot home" title={L(`Lives in ${t.title}`, `Живёт в «${t.title}»`)}><Icon n="folder" /></span> : null;
     const want = wants.get(t.id)!.get(x.id);
     const above = t.id !== 'global' && !t.flat && everywhere.has(x.id);
-    const pack = s.packs.find(p => p.id === want?.packs[0])?.title;
+    const pack = s.packs.find(p => p.id === want?.packs[0])?.id;
     const how = want ? (pack ? L(`pack “${pack}”`, `пак «${pack}»`) : want.by ? L('needed by another skill', 'нужен другому скиллу') : L('installed', 'стоит')) : above ? L('from all projects', 'из «Все проекты»') : L('not installed', 'не стоит');
     const about = `${x.name} – ${t.title}: ${how}`;
     if (above && !want) return <span className="spot above" title={about} />;

@@ -145,12 +145,13 @@ export const known = id => Object.hasOwn(TABLE, id);
 export const canAsk = id => Object.hasOwn(PROBES, id);
 export const folderOf = (id, level) => TABLE[id]?.[level];
 
-// Characters of names and descriptions the agent accepts, or null when it documents no limit.
+// Characters of names and descriptions the agent accepts: chars is null when it is known to have
+// no limit, the whole answer is null when nothing is known. cap cuts each description.
 export function limitOf(id, window) {
   const limit = TABLE[id]?.limit;
   if (!limit) return null;
   const size = id === 'claude-code' && window ? window : limit.window;
-  return { chars: limit.chars ?? Math.round(size * limit.fraction * limit.charsPerToken), cap: limit.cap ?? Infinity };
+  return { chars: limit.chars ?? (limit.fraction ? Math.round(size * limit.fraction * limit.charsPerToken) : null), cap: limit.cap ?? Infinity };
 }
 
 // Other installers create settings folders that hold nothing but skills (.pi/agent/skills) for agents
