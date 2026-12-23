@@ -15,6 +15,7 @@ import { isMinus, isRef, parse, targetId } from '../packs.mjs';
 import { gitNote, label, plan } from '../plan.mjs';
 import { advise, table } from '../print.mjs';
 import { report } from '../report.mjs';
+import { found, sayFound } from './found.mjs';
 import { details } from '../skill-file.mjs';
 import { msg } from '../texts.mjs';
 
@@ -26,7 +27,7 @@ export function status([only], on) {
   return {
     code: on.check && !clean ? 1 : 0,
     get data() {
-      return { ...report(only), clean, ...(here && { notInLibrary: here }) };
+      return { ...report(only), clean, found: found(only), ...(here && { notInLibrary: here }) };
     },
     say() {
       for (const { target: t, exists, rows } of places) {
@@ -48,6 +49,8 @@ export function status([only], on) {
       const absent = places.filter(p => !p.exists && p.target.manage).map(p => label(p.target));
       const rest = absent.length ? L(` Not on this computer: ${absent.join(', ')}.`, ` Нет на этом компьютере: ${absent.join(', ')}.`) : '';
       console.log(`\n${clean ? L('Everything matches the library.', 'Всё совпадает с библиотекой.') + rest : L('There are differences. Plan: skl sync', 'Есть расхождения. План: skl sync')}`);
+      const past = found(only);
+      if (past.length) sayFound(past);
       if (here) console.log(L(`This project is not in the library: ${short(here)}. Add it: skl add ${short(here)} [pack or skill]`, `Этого проекта нет в библиотеке: ${short(here)}. Добавить: skl add ${short(here)} [пак или скилл]`));
     },
   };
@@ -179,7 +182,8 @@ export async function look(only) {
   const places = present
     .filter(t => chosen.has(t.id))
     .map(t => ({ id: t.id, label: t.label, manage: t.manage, root: t === global ? empty : t.root, skills: [...new Map([...seen(global), ...seen(t)].map(s => [s.name, s])).values()] }));
-  return { places, rows: await ask(AGENTS, places) };
+  const mine = new Set(present.flatMap(t => t.skills.filter(s => s.path).map(s => s.name)));
+  return { places, rows: await ask(AGENTS, places, mine) };
 }
 
 const answerText = row => {
@@ -189,8 +193,17 @@ const answerText = row => {
   if (row.manual.length) parts.push(msg.byNameOnly(row.manual.length));
   if (row.missing.length) parts.push(msg.doesNotSee(row.missing.join(', ')));
   if (row.twice.length) parts.push(msg.seesTwice(row.twice.join(', ')));
+  if (row.extra.length) parts.push(msg.ofItsOwn(row.extra.length));
   return parts.join('; ');
 };
+
+// The same built-in skills are seen from every place, so each agent is named once.
+function sayExtra(rows) {
+  const by = AGENTS.map(id => [title(id), [...new Set(rows.filter(r => r.agent === id).flatMap(r => r.extra))].sort().join(', ')]).filter(([, list]) => list);
+  if (!by.length) return;
+  console.log(`\n${L('Built into the agents or from their plugins, not managed here', 'Встроены в агентов или пришли с плагинами, здесь не управляются')}`);
+  table(by);
+}
 
 export async function agents([only, ...rest], on) {
   if (on.all) {
@@ -220,6 +233,7 @@ export async function agents([only, ...rest], on) {
         table(rows.filter(r => r.place === place.id).map(r => [title(r.agent), answerText(r)]));
       }
       if (nobody) return console.log(msg.noAgents());
+      sayExtra(rows);
       const skipped = [...new Set(rows.filter(r => r.absent).map(r => title(r.agent)))];
       console.log(`\n${clean ? msg.agentsSeeAll() + (skipped.length ? msg.notCheckedAgents(skipped.join(', ')) : '') : msg.agentsDiffer()}`);
     },

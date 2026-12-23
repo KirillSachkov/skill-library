@@ -43,6 +43,8 @@ Add, move, update or remove skills in any project with the `skill-library` skill
 
 `skl adopt global <skill>` or `skl adopt <project folder> <skill>` moves a skill into the library and leaves a working copy in place. Do it for the skills the user names.
 
+`skl add <project folder>` connects a project: its own skills are recorded and stay in the project. `skl scan --all` finds projects and skills all over the home folder; run it when the user asks.
+
 ## Another computer
 
 Install the command, then connect the user's repository:

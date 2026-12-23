@@ -239,6 +239,36 @@ section { min-width: 0; }
 .markdown table { border-collapse: collapse; font-size: 13px; }
 .markdown th, .markdown td { text-align: left; vertical-align: top; padding: 7px 14px 7px 0; border-bottom: 1px solid var(--soft); min-width: 90px; }
 
+.names { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; min-width: 0; overflow-wrap: anywhere; }
+.after { margin-top: 8px; font-size: 13px; }
+.breaks, .matrix .part { overflow-wrap: anywhere; }
+.field.where { flex-basis: 220px; }
+
+/* Skills by projects */
+.matrix { overflow: auto; max-height: calc(100dvh - 130px); }
+.matrix table { border-collapse: separate; border-spacing: 0; width: 100%; }
+.matrix th { font-weight: 600; text-align: left; padding: 0; }
+.matrix tr > :first-child { position: sticky; left: 0; z-index: 1; background: var(--card); width: 99%; min-width: 150px; max-width: 260px; }
+.matrix thead th { position: sticky; top: 0; z-index: 2; height: 128px; vertical-align: bottom; background: var(--card); border-bottom: 1px solid var(--soft); }
+.matrix thead tr > :first-child { z-index: 3; }
+.matrix thead button { display: grid; justify-items: center; align-items: end; width: 38px; height: 128px; padding: 8px 0 10px; }
+.matrix thead span { writing-mode: vertical-rl; transform: rotate(180deg); max-height: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.matrix thead button:hover { color: var(--accent); }
+.matrix tbody .line { gap: 10px; width: 100%; height: 32px; padding: 0 12px 0 16px; font-size: 13px; }
+.matrix tbody .line:hover { color: var(--accent); }
+.matrix .part th { padding: 14px 16px 5px; font-weight: 800; background: var(--card); max-width: none; }
+.matrix .part span { position: sticky; left: 16px; }
+.matrix td { padding: 0; width: 38px; border-left: 1px solid color-mix(in srgb, var(--soft) 45%, transparent); }
+.matrix tbody tr:not(.part):hover > * { background: var(--sunk); }
+.spot { display: grid; place-items: center; width: 38px; height: 32px; color: var(--local); }
+.spot::before { content: ''; width: 9px; height: 9px; border-radius: 50%; }
+.spot.home::before { display: none; }
+.spot.home .icon { width: 15px; height: 15px; }
+button.spot::before { border: 1.5px solid transparent; }
+button.spot:hover::before, button.spot:focus-visible::before { border-color: var(--accent); }
+.spot.on::before { background: var(--accent); }
+.spot.above::before { background: var(--soft); }
+
 /* Board */
 .board { position: relative; display: grid; grid-template-columns: minmax(200px, 270px) minmax(48px, 1fr) minmax(0, 330px); align-items: center; padding: 30px; background: radial-gradient(var(--dot) 1.2px, transparent 1.4px) 11px 11px / 22px 22px var(--board); border: 1.5px solid var(--line); border-radius: 20px; box-shadow: 4px 4px 0 var(--shadow); }
 .board > svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }

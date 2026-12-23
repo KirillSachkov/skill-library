@@ -207,7 +207,9 @@ test('agents tells what each client really sees', posix, t => {
   const w = world(t);
   w.ready();
   const say = (claude, codex, code) => (clients(w, claude, codex), w.skl(['agents', 'shop'], code));
-  match(say(['build', 'test'], ['build', 'test', 'pdf:pdf'], 0), /see everything/);
+  const all = say(['build', 'test'], ['build', 'test', 'pdf:pdf'], 0);
+  match(all, /see everything/);
+  match(all, /not managed here\n +Codex +pdf:pdf\n/);
   match(say(['build', 'test'], ['build'], 1), /DOES NOT SEE: test/);
   match(say(['build', 'test'], ['build', 'build', 'test'], 1), /sees twice: build/);
   match(say(['build', 'test'], [], 1), /not checked/);

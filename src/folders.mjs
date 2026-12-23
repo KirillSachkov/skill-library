@@ -2,9 +2,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { folderOf } from './clients.mjs';
-import { AGENTS, config, LIB, lock } from './config.mjs';
+import { AGENTS, config, LIB, lock, saveLock } from './config.mjs';
 import { fail } from './errors.mjs';
-import { brokenLink, hash, inside, real, stat } from './files.mjs';
+import { brokenLink, hash, inside, link, move, real, skillAt, stat } from './files.mjs';
 import { parse } from './packs.mjs';
 import { msg } from './texts.mjs';
 
@@ -67,5 +67,62 @@ export function copy(from, to, name) {
     fs.renameSync(next, to);
   } finally {
     fs.rmSync(next, { recursive: true, force: true });
+  }
+}
+
+// --- A skill that lives in the project itself
+
+// Different skill folders of a target, the shared one first. An agent's folder may be one link to the shared one.
+export function dirsOf(target) {
+  const main = mainFolder(target.root);
+  const others = linkFolders(target).map(f => f.dir).filter(dir => !real(dir) || real(dir) !== real(main));
+  return [main, ...new Set(others)];
+}
+export function unlinkAll(target, name) {
+  for (const p of dirsOf(target).map(dir => path.join(dir, name))) if (stat(p)?.isSymbolicLink()) fs.unlinkSync(p);
+}
+
+// Which version of a project's skill the program copied to the agents' folders, when the project keeps copies there.
+export function copied(id, name, value) {
+  const key = `${id}:${name}`;
+  if (value === undefined) return lock.copied?.[key];
+  lock.copied = { ...lock.copied, [key]: value };
+  if (value === null) delete lock.copied[key];
+}
+
+// How an agent's folder stands to the shared one: 'ok', 'connect' or 'differs'.
+export function connection(target, name, folder) {
+  const [main, at] = [path.join(mainFolder(target.root), name), path.join(folder.dir, name)];
+  if (!skillAt(main)) return 'connect';
+  const isLink = stat(folder.dir)?.isSymbolicLink() || stat(at)?.isSymbolicLink();
+  if (!skillAt(at)) return stat(at) && !brokenLink(at) ? 'differs' : 'connect';
+  if (isLink) return target.copies ? 'connect' : 'ok';
+  const known = copied(target.id, name);
+  const now = hash(at);
+  if (!target.copies) return known && known === now ? 'connect' : 'ok';
+  if (now === hash(main)) return 'ok';
+  return known === now ? 'connect' : 'differs';
+}
+
+// The shared folder holds the files, the agents' folders lead to it or hold copies.
+export function connect(target, name) {
+  const main = path.join(mainFolder(target.root), name);
+  const folders = linkFolders(target).filter(f => f.use);
+  if (!stat(main)) {
+    const from = linkFolders(target).map(f => path.join(f.dir, name)).find(p => skillAt(p) && !stat(p).isSymbolicLink());
+    if (!from) return;
+    move(from, main);
+  }
+  for (const f of folders) {
+    if (connection(target, name, f) !== 'connect') continue;
+    const at = path.join(f.dir, name);
+    if (target.copies && stat(f.dir)?.isSymbolicLink()) fs.unlinkSync(f.dir);
+    if (stat(at)) fs.rmSync(at, { recursive: true });
+    if (target.copies) fs.cpSync(main, at, { recursive: true, verbatimSymlinks: true });
+    else link(main, at);
+  }
+  if (target.copies || copied(target.id, name)) {
+    copied(target.id, name, target.copies ? hash(main) : null);
+    saveLock();
   }
 }

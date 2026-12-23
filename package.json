@@ -1,6 +1,6 @@
 {
   "name": "@kirillsachkov/skill-library",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "One folder with skills for every AI agent, project and computer. A command and a local panel.",
   "keywords": [
     "agent-skills",

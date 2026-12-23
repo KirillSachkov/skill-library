@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { Keys } from './dialogs';
 import { L } from './i18n';
-import { isOver, news, pending, problems, projectsOf } from './model';
+import { isOver, news, pending, problems, projectsOf, strays } from './model';
 import { useStore } from './store';
 import { isDark, setTheme } from './theme';
 import { Icon, IconBtn, type IconName } from './ui';
@@ -27,7 +27,7 @@ export function Shell() {
   const page = path[0] ?? '';
   const Page = PAGES[page] ?? Overview;
 
-  const control = projectsOf(s).filter(t => t.manage && isOver(t)).length + s.skills.filter(x => x.findings.length).length;
+  const control = projectsOf(s).filter(t => t.manage && isOver(t)).length + s.skills.filter(x => x.findings.length).length + strays(s).length;
   const items: [string, IconName, string, number?][] = [
     ['', 'home', L('Overview', 'Обзор')],
     ['skills', 'skill', L('Skills', 'Скиллы'), news(s).length],

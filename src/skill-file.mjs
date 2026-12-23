@@ -16,6 +16,7 @@ const nameIn = head => {
 };
 export const read = dir => fs.readFileSync(path.join(dir, 'SKILL.md'), 'utf8');
 export const declaredName = dir => nameIn(front(read(dir)));
+export const description = dir => describe(front(read(dir)));
 
 // Requirements of agentskills.io; a strict client silently skips a skill that breaks them.
 export function flaws(dir, folder) {

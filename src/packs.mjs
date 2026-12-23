@@ -44,6 +44,8 @@ export function validate() {
       bad(`"${name}" cannot be a project name`, `«${name}» не подходит как имя проекта`);
     if (project.in && (!projects[project.in] || !project.folder || !isInner(project.folder)))
       bad(`${name}: "in" and "folder" must lead inside another project`, `${name}: in и folder должны вести внутрь другого проекта`);
+    if (project.own !== undefined && (!Array.isArray(project.own) || !project.own.every(n => typeof n === 'string')))
+      bad(`${name}: "own" must be a list of skill names`, `${name}: own должен быть списком имён скиллов`);
     const parts = project.includes;
     if (parts === undefined) continue;
     const wrong =
@@ -151,6 +153,7 @@ export function targets(only) {
       includes: project.includes,
       parent: project.in,
       manage: project.manage !== false,
+      copies: project.copies === true,
     })),
   ];
   const id = only && targetId(only);

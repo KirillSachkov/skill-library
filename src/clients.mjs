@@ -168,8 +168,9 @@ export const detected = home =>
   );
 
 // places: [{ id, root, skills: [{ name, manual, seen }] }]: skills must be visible in that folder,
-// seen tells for which agents the skill lies in its place.
-export async function ask(agents, places) {
+// seen tells for which agents the skill lies in its place. An agent's names outside mine are its own:
+// built-in skills and plugins, the library shows them and never changes them.
+export async function ask(agents, places, mine = new Set()) {
   const jobs = agents.flatMap(agent => places.map(place => ({ agent, place })));
   const results = [];
   const worker = async () => {
@@ -182,6 +183,7 @@ export async function ask(agents, places) {
         missing: [],
         twice: [],
         manual: [],
+        extra: [],
         absent: false,
         folders: false,
         error: null,
@@ -211,6 +213,8 @@ export async function ask(agents, places) {
           else (s.manual ? row.manual : row.missing).push(s.name);
           if (times > 1) row.twice.push(s.name);
         }
+        const here = new Set(place.skills.map(s => s.name));
+        row.extra = [...new Set(names)].filter(n => !here.has(n) && !mine.has(n)).sort();
       } catch (e) {
         row.error = e.message;
       }

@@ -8,6 +8,8 @@ export const states = {
   hidden: who => L(`only here, not visible to ${who}`, `только здесь, не виден ${who}`),
   stranger: () => L('not from the library', 'не из библиотеки'),
   original: () => L('library original', 'оригинал библиотеки'),
+  lost: () => L('recorded, but the files are gone', 'записан, но файлов нет'),
+  unconnected: () => L('only here, folders of agents need an update', 'только здесь, обновить папки агентов'),
   twin: () => L('duplicate of a global skill', 'дубль глобального'),
   'twin-early': () => L('the global one is not installed yet', 'глобальный ещё не установлен'),
   'twin-differs': () =>
@@ -116,6 +118,10 @@ export const msg = {
       `keep one, add the other to the project row with a minus: ${minuses}`,
       `оставь один, добавь в строку проекта лишний с минусом: ${minuses}`,
     ),
+  lost: (id, name) =>
+    L(`it may be on another branch; to forget it: skl remove ${id}:${name}`, `он может быть в другой ветке; забыть его: skl remove ${id}:${name}`),
+  oneOfTwo: () =>
+    L('two versions in one project: keep the right one in .agents/skills, delete the other and run sync again', 'в проекте две версии: нужную оставь в .agents/skills, другую удали и повтори sync'),
   bringBack: (name, by) => L(`bring ${name} back or remove ${by}`, `верни ${name} или убери ${by}`),
   deleteMinus: key => L(`delete "-${key}" from the project row`, `удали "-${key}" из строки проекта`),
   fromGlobal: () => L('global', 'глобально'),
@@ -212,6 +218,7 @@ export const msg = {
   byNameOnly: count => L(`by name only ${count}`, `только по имени ${count}`),
   doesNotSee: list => L(`DOES NOT SEE: ${list}`, `НЕ ВИДИТ: ${list}`),
   seesTwice: list => L(`sees twice: ${list}`, `видит дважды: ${list}`),
+  ofItsOwn: count => L(`its own ${count}`, `своих ${count}`),
   noAgents: () =>
     L(
       'No agent could be checked. Check agents in skills.json and PATH.',

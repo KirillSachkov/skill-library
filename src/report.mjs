@@ -39,6 +39,8 @@ export function describe(row) {
     todo: row.todo,
     stop: Boolean(row.stop),
     warn: Boolean(row.warn),
+    local: Boolean(row.local),
+    found: Boolean(row.found),
     path: at ? ([at, ...links.map(l => l.at)].find(skillAt) ?? at) : null,
     seen: Object.fromEntries(AGENTS.map(id => [id, sees(id)])),
   };

@@ -37,7 +37,7 @@ test('a project joins without skills, and status names the one that has not join
   w.skl(['add', w.site]);
   equal(w.use('site'), undefined);
   w.skl(['add', w.site, '--apply']);
-  deepEqual(w.json().projects.site, { remote: 'me/site', use: [] });
+  deepEqual(w.json().projects.site, { remote: 'me/site', use: [], own: ['answers'] });
   match(read(path.join(w.at(w.site, 'answers'), 'SKILL.md')), /v1/);
   equal(JSON.parse(status(inside).stdout).notInLibrary, undefined);
   match(w.skl(['add', 'site'], 2), /Name a target and skills/);

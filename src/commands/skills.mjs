@@ -5,14 +5,15 @@ import path from 'node:path';
 import * as act from '../actions.mjs';
 import { titleOf } from '../apply.mjs';
 import * as catalog from '../catalog.mjs';
-import { lock, rootOf, saveLock, short, USER } from '../config.mjs';
+import { config, lock, rootOf, saveLock, short, USER } from '../config.mjs';
 import { fail } from '../errors.mjs';
 import { hash, skillAt, stat } from '../files.mjs';
 import { ownDir } from '../folders.mjs';
 import * as install from '../install.mjs';
+import * as locals from '../locals.mjs';
 import { decide, exclusive } from '../journal.mjs';
 import { count, L } from '../lang.mjs';
-import { isRef, parse, targetId } from '../packs.mjs';
+import { isRef, parse, targetId, targets } from '../packs.mjs';
 import { table } from '../print.mjs';
 import * as scan from '../scan.mjs';
 import { withNotices } from '../sources.mjs';
@@ -22,6 +23,9 @@ import { change } from './targets.mjs';
 
 const skillsText = n => count(n, ['skill', 'skills'], ['скилл', 'скилла', 'скиллов']);
 const again = () => L('Repeat with --apply', 'Повтори с --apply');
+// A skill that lives in a project: "project:skill", or its name when the library has none like it.
+const inProject = item => (item && !act.known().some(ref => ref === item || parse(ref).name === item) ? locals.find(item) : null);
+const alone = (on, it, detail, work) => change({ on: { ...on, now: false }, what: it.name, detail, undo: false }, work);
 const preview = (data, text) => ({ data, say: () => console.log(`${text}\n${again()}`) });
 
 export async function find(words) {
@@ -103,6 +107,7 @@ function createIn(name, on) {
 }
 
 export function adopt([only, name], on) {
+  if (only && !name) return adoptFolder(only, on);
   const id = only && targetId(only);
   if (!id || !name) fail(L('Name a project and its skill: skl adopt <project> <skill>', 'Назови проект и его скилл: skl adopt <проект> <скилл>'));
   const from = act.local(id, name);
@@ -122,7 +127,30 @@ export function adopt([only, name], on) {
   return { ...answer, data: { ...data, ...answer.data }, say: () => (answer.say(), say()) };
 }
 
+// A skill found anywhere on the computer. Its folder stays as it was.
+function adoptFolder(folder, on) {
+  const { from, name } = act.outside(folder);
+  const left = act.leftBehind(from, name);
+  const findings = scan.open(`own/${name}`, from);
+  const about = () => {
+    if (left.length) console.log(L(`Other files of the folder are not taken: ${left.slice(0, 5).join(', ')}${left.length > 5 ? ` and ${left.length - 5} more` : ''}`, `Остальные файлы папки не берутся: ${left.slice(0, 5).join(', ')}${left.length > 5 ? ` и ещё ${left.length - 5}` : ''}`));
+    sayFindings(findings);
+  };
+  const data = { name, from, left, findings };
+  if (!on.apply) return { data, say: () => (console.log(L(`${short(from)} → own/${name}, the folder stays`, `${short(from)} → own/${name}, папка останется`)), about(), console.log(again())) };
+  exclusive(() => decide({ what: name, detail: L('to the library', 'в библиотеку'), undo: false }, () => act.takeFolder(from, name)));
+  return { data, say: () => (about(), console.log(L(`In the library. Install it: skl add <target> own/${name}`, `В библиотеке. Поставить: skl add <цель> own/${name}`))) };
+}
+
+const sayMentions = list => list.length && console.log(`${L('The old name is still mentioned:', 'Старое имя ещё упомянуто:')}\n${list.map(m => `  ${m}`).join('\n')}`);
 export function rename([from, to], on) {
+  const it = to && inProject(from);
+  if (it) {
+    if (!act.goodName(to)) fail(`${to}: ${msg.badName()}`);
+    if (!on.apply) return preview({ ...it, to }, L(`${locals.refOf(it)} → ${to} in the project`, `${locals.refOf(it)} → ${to} в проекте`));
+    const answer = alone(on, it, `→ ${to}`, () => locals.rename(it, to));
+    return { data: { ...it, to, mentions: answer.result }, say: () => (console.log(`${titleOf(it.id)}: ${it.name} → ${to}`), sayMentions(answer.result)) };
+  }
   if (!from || !to) fail(L('Name both: skl rename <old> <new>', 'Назови оба: skl rename <старое> <новое>'));
   if (!skillAt(ownDir(from))) fail(msg.noOwn(from));
   if (!act.goodName(to)) fail(`${to}: ${msg.badName()}`);
@@ -133,12 +161,19 @@ export function rename([from, to], on) {
     data: { ...answer.data, mentions: answer.result },
     say() {
       answer.say();
-      if (answer.result.length) console.log(`${L('The old name is still mentioned:', 'Старое имя ещё упомянуто:')}\n${answer.result.map(m => `  ${m}`).join('\n')}`);
+      sayMentions(answer.result);
     },
   };
 }
 
 export function remove([item], on) {
+  const it = inProject(item);
+  if (it) {
+    const text = it.lost ? L('Its record leaves the library, there are no files', 'Уйдёт запись о нём, файлов нет') : L(`It leaves ${titleOf(it.id)}: ${short(locals.dirOf(it))}\nIt waits in the trash for ${trash.DAYS} days`, `Уйдёт из «${titleOf(it.id)}»: ${short(locals.dirOf(it))}\nВ корзине он лежит ${trash.DAYS} дней`);
+    if (!on.apply) return preview(it, text);
+    alone(on, it, it.lost ? L('forgotten', 'забыт') : L(`from ${titleOf(it.id)} to the trash`, `из ${titleOf(it.id)} в корзину`), () => locals.remove(it));
+    return { data: it, say: () => console.log(it.lost ? L('Forgotten', 'Забыт') : L(`In the trash. Back: skl restore ${it.name}`, `В корзине. Вернуть: skl restore ${it.name}`)) };
+  }
   const ref = act.skillRef(item ?? fail(L('Name a skill: skl remove <skill>', 'Назови скилл: skl remove <скилл>')));
   const places = act.where(ref);
   const needed = act.neededBy(ref);
@@ -154,9 +189,14 @@ export function remove([item], on) {
 export function restore([item], on) {
   if (!item) {
     const list = trash.list();
-    return { data: list, say: () => (table(list.map(e => [e.name, e.copy ? L(`copy from ${titleOf(e.target)}`, `копия из ${titleOf(e.target)}`) : (e.ref ?? ''), e.at.slice(0, 10)]), ''), list.length || console.log(L('The trash is empty', 'Корзина пуста'))) };
+    return { data: list, say: () => (table(list.map(e => [e.name, e.copy ? L(`copy from ${titleOf(e.target)}`, `копия из ${titleOf(e.target)}`) : e.local ? titleOf(e.target) : (e.ref ?? ''), e.at.slice(0, 10)]), ''), list.length || console.log(L('The trash is empty', 'Корзина пуста'))) };
   }
   const entry = trash.find(item);
+  if (entry.local) {
+    if (!on.apply) return preview(entry, L(`${entry.name} will return to ${titleOf(entry.target)}`, `${entry.name} вернётся в «${titleOf(entry.target)}»`));
+    alone(on, entry, L('from the trash', 'из корзины'), () => act.restoreSkill(entry.id));
+    return { data: entry, say: () => console.log(L(`Back in ${titleOf(entry.target)}`, `Снова в «${titleOf(entry.target)}»`)) };
+  }
   if (!on.apply) return preview(entry, L(`${entry.name} will return with its projects and packs`, `${entry.name} вернётся вместе с проектами и паками`));
   return change({ on, what: entry.name, detail: L('from the trash', 'из корзины'), undo: false }, () => act.restoreSkill(entry.id));
 }
@@ -164,20 +204,32 @@ export function restore([item], on) {
 export function mode(args, on) {
   const to = args.at(-1);
   if (args.length < 2 || !['auto', 'name'].includes(to)) fail(L('skl mode <skill>... auto | name', 'skl mode <скилл>... auto | name'));
-  const refs = args.slice(0, -1).map(act.skillRef);
+  const mine = args.slice(0, -1).map(inProject);
+  const refs = args.slice(0, -1).filter((_, i) => !mine[i]).map(act.skillRef);
+  const own = mine.filter(Boolean);
+  const all = [...refs, ...own.map(locals.refOf)];
   const text = to === 'name' ? L('by name only', 'только по имени') : L('the agent chooses it', 'агент выбирает сам');
   if (!on.apply) {
     const needed = refs.filter(ref => to === 'name' && act.neededBy(ref).length);
-    return preview({ refs, mode: to }, `${refs.join(', ')}: ${text}${needed.length ? `\n${L(`Other skills call ${needed.join(', ')}, and an agent may not find it`, `Другие скиллы вызывают ${needed.join(', ')}, и агент может его не найти`)}` : ''}`);
+    return preview({ refs: all, mode: to }, `${all.join(', ')}: ${text}${needed.length ? `\n${L(`Other skills call ${needed.join(', ')}, and an agent may not find it`, `Другие скиллы вызывают ${needed.join(', ')}, и агент может его не найти`)}` : ''}`);
   }
   // A changed mode changes the copies everywhere, also where the row stays the same.
   const names = new Set(refs.map(ref => parse(ref).name));
-  return change({ on, what: [...names].join(', '), detail: text, goal: undefined, names }, () => refs.forEach(ref => act.setMode(ref, to === 'name')));
+  return change({ on, what: [...names, ...own.map(i => i.name)].join(', '), detail: text, goal: undefined, names, undo: own.length ? false : undefined }, () => {
+    refs.forEach(ref => act.setMode(ref, to === 'name'));
+    own.forEach(i => locals.setMode(i, to === 'name'));
+  });
 }
 
 export function check(items, on) {
-  const refs = items.length ? items.map(i => (isRef(i) ? i : act.skillRef(i))) : act.known();
+  const own = items.length ? items.map(inProject).filter(Boolean) : allLocals();
+  const refs = items.length ? items.filter(i => !inProject(i)).map(i => (isRef(i) ? i : act.skillRef(i))) : act.known();
   const results = [];
+  for (const it of own.filter(i => !i.lost)) {
+    const ref = locals.refOf(it);
+    const dir = locals.dirOf(it);
+    results.push({ ref, hash: hash(dir), findings: scan.scan(ref, dir).map(f => ({ ...f, accepted: scan.isAccepted(f) })) });
+  }
   for (const ref of refs) {
     const skill = parse(ref);
     try {
@@ -203,4 +255,32 @@ export function check(items, on) {
       if (on.accept && open.length) console.log(L('Accepted until the files change', 'Принято, пока файлы не изменятся'));
     },
   };
+}
+const allLocals = () => targets().filter(t => t.manage).flatMap(t => locals.localsOf(t.id).map(r => ({ id: t.id, name: r.name })));
+
+// project:skill → another project, own/skill → the project that becomes its home, project:skill → library.
+export function moveSkill([item, to], on) {
+  if (!item || !to) fail(L('skl move <project:skill> <project>, skl move own/<skill> <project>', 'skl move <проект:скилл> <проект>, skl move own/<скилл> <проект>'));
+  const it = inProject(item);
+  if (to === 'library') {
+    if (!it) fail(L(`${item} is already in the library`, `${item} уже в библиотеке`));
+    return adopt([it.id, it.name], on);
+  }
+  const id = targetId(to) ?? fail(msg.noTarget(to, targets().map(t => t.id).join(', ')));
+  if (id === 'global') fail(L('For every project the skill goes through the library: skl adopt, then skl add global', 'Для всех проектов скилл идёт через библиотеку: skl adopt, затем skl add global'));
+  if (it) {
+    if (!on.apply) return preview({ ...it, to: id }, L(`${it.name} leaves ${titleOf(it.id)} and will live in ${titleOf(id)}`, `${it.name} уйдёт из «${titleOf(it.id)}» и будет жить в «${titleOf(id)}»`));
+    alone(on, it, L(`from ${titleOf(it.id)} to ${titleOf(id)}`, `из ${titleOf(it.id)} в ${titleOf(id)}`), () => locals.moveTo(it, id));
+    return { data: { ...it, to: id }, say: () => console.log(L(`Now lives in ${titleOf(id)}. Commit both projects`, `Теперь живёт в «${titleOf(id)}». Закоммить оба проекта`)) };
+  }
+  const ref = act.skillRef(item);
+  const { own, name } = parse(ref);
+  if (!own) fail(L(`${ref} belongs to its author. To change it for one project, edit the copy there: skl settle ${id} ${name} --keep-mine`, `${ref} ведёт его автор. Чтобы изменить для одного проекта, правь копию там: skl settle ${id} ${name} --keep-mine`));
+  const others = act.where(ref).filter(t => t !== id);
+  const packs = Object.keys(config.packs).filter(p => config.packs[p].skills.includes(ref));
+  if (others.length || packs.length)
+    fail(L(`${name} is also used in: ${[...others.map(titleOf), ...packs].join(', ')}. Take it away there first`, `${name} нужен ещё в: ${[...others.map(titleOf), ...packs].join(', ')}. Сначала убери его оттуда`));
+  if (!on.apply) return preview({ ref, to: id }, L(`${ref} leaves the library and will live in ${titleOf(id)}`, `${ref} уйдёт из библиотеки и будет жить в «${titleOf(id)}»`));
+  alone(on, { name }, L(`from the library to ${titleOf(id)}`, `из библиотеки в ${titleOf(id)}`), () => act.settleIn(ref, id));
+  return { data: { ref, to: id }, say: () => console.log(L(`Now lives in ${titleOf(id)}`, `Теперь живёт в «${titleOf(id)}»`)) };
 }

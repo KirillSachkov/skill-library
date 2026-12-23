@@ -19,15 +19,15 @@ const Places = ({ value, onChange, list }: { value: Set<string>; onChange: (v: S
 );
 
 export type Option = { id: string; title: string; about?: string; mono?: boolean };
-export function Pick({ title, options, ok, onOk, start = [] }: { title: string; options: Option[]; ok: string; onOk: (ids: string[]) => void; start?: string[] }) {
+export function Pick({ title, options, ok, onOk, start = [], one }: { title: string; options: Option[]; ok: string; onOk: (ids: string[]) => void; start?: string[]; one?: boolean }) {
   const { close } = useStore();
   const [chosen, setChosen] = useState(new Set(start));
   const [q, setQ] = useState('');
   const list = options.filter(o => `${o.title} ${o.about ?? ''}`.toLowerCase().includes(q.toLowerCase()));
   return (
-    <Dialog title={title} foot={<><span className="dim grow">{chosen.size ? L(`Chosen: ${chosen.size}`, `Выбрано: ${chosen.size}`) : ''}</span><Btn kind="plain" onClick={close}>{L('Cancel', 'Отмена')}</Btn><Btn kind="primary" disabled={!chosen.size} onClick={() => (close(), onOk([...chosen]))}>{ok}</Btn></>}>
+    <Dialog title={title} foot={<><span className="dim grow">{chosen.size && !one ? L(`Chosen: ${chosen.size}`, `Выбрано: ${chosen.size}`) : ''}</span><Btn kind="plain" onClick={close}>{L('Cancel', 'Отмена')}</Btn><Btn kind="primary" disabled={!chosen.size} onClick={() => (close(), onOk([...chosen]))}>{ok}</Btn></>}>
       {options.length > 7 && <Search value={q} onChange={setQ} placeholder={L('Find', 'Найти')} focus />}
-      <Options list={list} chosen={chosen} onChange={setChosen} />
+      <Options list={list} chosen={chosen} onChange={next => setChosen(one ? new Set([...next].filter(id => !chosen.has(id))) : next)} />
     </Dialog>
   );
 }
@@ -204,11 +204,11 @@ export function NewSkill() {
     </Dialog>
   );
 }
-export function Rename({ name }: { name: string }) {
+export function Rename({ id, name }: { id: string; name: string }) {
   const { close, act, go } = useStore();
   const [to, setTo] = useState(name);
   const save = async () => {
-    const answer = await act<{ id: string; mentions: string[] }>('rename', { from: name, to }, r => r.mentions.length ? L(`Renamed. The old name is still in: ${r.mentions.join(', ')}`, `Переименован. Старое имя осталось в: ${r.mentions.join(', ')}`) : L('Renamed', 'Переименован'));
+    const answer = await act<{ id: string; mentions: string[] }>('rename', { from: id, to }, r => r.mentions.length ? L(`Renamed. The old name is still in: ${r.mentions.join(', ')}`, `Переименован. Старое имя осталось в: ${r.mentions.join(', ')}`) : L('Renamed', 'Переименован'));
     if (answer) (close(), go('skill', answer.id));
   };
   return (

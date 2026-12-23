@@ -222,3 +222,48 @@ test('a leftover copy from the library goes to the trash', async t => {
   ok(!exists(w.at(w.site, 'build')));
   equal((await ask('state')).trash.length, 1);
 });
+
+test('skills past the library: leave, move, rename, delete, and a search on the disk', async t => {
+  const w = world(t);
+  w.ready();
+  w.skl(['add', w.site, '--apply']);
+  for (const name of ['deploy', 'audit']) skill(w.at(w.shop, name));
+  skill(path.join(w.root, 'notes', 'letters'), 'write letters');
+  const { ask } = await panel(t, w);
+  const strays = s => s.skills.filter(x => x.found).map(x => x.id).sort();
+  const ownOf = id => w.json().projects[id].own;
+  deepEqual(strays(await ask('state')), ['shop:audit', 'shop:deploy']);
+
+  await ask('keep', { target: 'shop', names: ['audit', 'deploy'] });
+  const s = await ask('state');
+  deepEqual([strays(s), ownOf('shop')], [[], ['audit', 'deploy']]);
+  // A recorded skill is shown to every agent by the next sync, not before the person agrees.
+  await ask('sync', { rows: waiting(s) });
+  match(w.installed(w.shop, 'deploy'), /name: deploy/);
+
+  await ask('mode', { ids: ['shop:deploy'], byName: true });
+  ok((await ask('state')).skills.find(x => x.id === 'shop:deploy').byName);
+  equal((await ask('move', { id: 'shop:deploy', to: 'site' })).id, 'site:deploy');
+  equal((await ask('rename', { from: 'site:deploy', to: 'release' })).id, 'site:release');
+  await ask('rename', { from: 'site:release', to: '../x' }, 422);
+  match(w.installed(w.site, 'release'), /name: release/);
+  deepEqual([ownOf('shop'), ownOf('site')], [['audit'], ['release']]);
+
+  await ask('remove', { id: 'site:release' });
+  ok(!exists(w.at(w.site, 'release')));
+  const { trash } = await ask('state');
+  ok(trash[0].local);
+  await ask('restore', { id: trash[0].id });
+  match(w.installed(w.site, 'release'), /name: release/);
+
+  await ask('files', { target: 'site', copies: true });
+  await ask('sync', { rows: waiting(await ask('state')) });
+  ok(!fs.lstatSync(w.claude(w.site, 'release')).isSymbolicLink());
+
+  const found = await ask('search', { folder: w.root });
+  deepEqual(found.loose.map(x => x.name), ['letters']);
+  await ask('search', { folder: path.join(w.root, 'nowhere') }, 422);
+  equal((await ask('take', { path: found.loose[0].places[0].path })).id, 'own/letters');
+  ok(exists(path.join(w.lib, 'own/letters/SKILL.md')) && exists(path.join(w.root, 'notes/letters/SKILL.md')));
+  equal((await ask('search', { folder: w.root })).loose[0].have, true);
+});

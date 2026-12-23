@@ -13,6 +13,7 @@ Without a library, skills multiply: a copy in every project, another in every ag
 - **One source.** Your own skills live in one folder. Fix a skill there, and every agent gets the new text.
 - **The right skills in the right place.** Some stand in all projects, others only where they are needed. A pack installs a set with one switch.
 - **Nothing changes behind your back.** Every command shows a plan first. A copy edited by hand is never overwritten silently.
+- **Everything in sight.** The library shows skills that live in your projects and the ones that appeared past it. Project files stay ordinary files.
 - **Someone's skills under control.** The exact version is recorded, a new one shows its changes before you accept it, and a check looks for common tricks.
 - **Works for you or for your agent.** Ask in plain words, use the command, or open the panel.
 
@@ -62,7 +63,8 @@ skl new deploy --when "Deploys the shop" --in ~/work/shop --apply        # lives
 skl add ~/work/site                              # a new project, without skills yet
 skl pack new code --title Code --when "the project holds code" tdd code-review --apply
 skl add shop code --apply
-skl status                                       # what stands where
+skl status                                       # what stands where, and what appeared past the library
+skl scan ~/work                                  # look for skills in a folder; --all looks everywhere
 skl update                                       # new versions with their changes
 skl undo                                         # take the last decision back
 ```
@@ -84,9 +86,17 @@ your library (a folder in Git)
 
 - **Global or in a project.** Agents see a global skill in every folder. A project skill takes no attention elsewhere.
 - **Copies in projects are real files.** A teammate without the library gets them with the repository.
-- **Skills that only one project needs** live in that project and travel with its Git. `skl new --in` creates one that every connected agent sees. The library shows them and leaves them alone.
+- **Skills that only one project needs** live in that project and travel with its Git. `skl new --in` creates one that every connected agent sees. The library knows them: `skl rename`, `move`, `mode`, `remove` and `restore` work with `project:skill`.
 - **You choose the place.** One project, several, everywhere or a pack: when you do not say, the agent asks.
 - **By name only.** `skl mode <skill> name` hides a skill's description from the agent until you call it. The panel shows how much of the limit descriptions take, and `skl status` warns when they do not fit.
+
+### What the library watches
+
+1. **The agents.** `skl agents` asks each one what it really sees, its built-in skills and plugins included.
+2. **Connected projects and the agents' own folders.** A skill that appeared there past the library is listed as found in `skl status` and in the panel. You decide: leave it where it is (`skl keep`), take it into the library (`skl adopt`) or delete it (`skl remove`).
+3. **The whole disk, when you ask.** `skl scan <folder>`, `skl scan --all` or the button in the panel finds projects and forgotten skills. It reads names only, and skips packages, caches and folders of programs.
+
+The project itself needs none of this. Its skills are files in its own Git, and a colleague without the library sees the same skills. When colleagues use Windows, where Git may not write links, `skl files <project> copies` puts files into every agent's folder.
 
 ### Agents
 

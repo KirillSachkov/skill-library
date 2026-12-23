@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { Board } from '../board';
 import { Install } from '../dialogs';
 import { ago, changes, L, skills } from '../i18n';
-import { agentTitle, isOver, nameOf, news, pending, problems, projectsOf } from '../model';
+import { agentTitle, isOver, nameOf, news, pending, problems, projectsOf, strays, target } from '../model';
 import { useStore } from '../store';
 import { Btn, Icon, Link, Mark, Page, Section, type IconName } from '../ui';
 
@@ -12,6 +12,7 @@ export function Overview() {
   const stuck = problems(s);
   const over = projectsOf(s).filter(t => t.manage && isOver(t));
   const found = s.skills.filter(x => x.findings.length);
+  const stray = strays(s);
   const git = s.library.git;
   const last = s.log.find(e => e.what === 'Синхронизация' || e.what === 'Sync');
   const list: { icon: IconName; title: string; about: string; action: ReactNode }[] = [];
@@ -19,6 +20,7 @@ export function Overview() {
   const names = (l: string[]) => [...new Set(l)].join(', ');
 
   if (stuck.length) add('alert', L(`Need a decision: ${stuck.length}`, `Нужно решение: ${stuck.length}`), names(stuck.map(p => `${p.row.name} – ${p.target.title}`)), <Btn kind="small" onClick={() => go('sync')}>{L('Decide', 'Решить')}</Btn>);
+  if (stray.length) add('find', L(`Found past the library: ${skills(stray.length)}`, `Найдено мимо библиотеки: ${skills(stray.length)}`), names(stray.map(x => target(s, x.project!)?.title ?? x.project!)), <Btn kind="small" onClick={() => go('control', 'found')}>{L('Decide', 'Решить')}</Btn>);
   if (waiting.length) add('sync', L(`${changes(waiting.length)} waiting`, `Ждут ${changes(waiting.length)}`), names(waiting.map(p => p.target.title)), <Btn kind="small" onClick={() => go('sync')}>{L('Look', 'Посмотреть')}</Btn>);
   for (const u of news(s)) add('up', L('New version', 'Новая версия'), `${u.id.replace(/^\w+:\/\//, '')} · ${u.update!.skills.map(x => x.name).join(', ')}`, <Btn kind="small" onClick={() => go('skills', 'updates')}>{L('Look', 'Посмотреть')}</Btn>);
   if (over.length) add('gauge', L('Descriptions do not fit', 'Описания не помещаются'), over.map(t => `${t.title} – ${agentTitle(s, t.chars.agent)}`).join(', '), <Btn kind="small" onClick={() => go('control')}>{L('Look', 'Разобрать')}</Btn>);

@@ -57,6 +57,7 @@ export function state() {
       manage: t.manage,
       parent: t.parent ?? null,
       includes: t.includes ?? null,
+      copies: Boolean(t.copies),
       use: t.items,
       want: [...t.want.values()].map(s => ({ ref: s.ref, packs: [...s.packs], by: s.by })),
       git: git && { branch: git.branch, dirty: git.dirty.length },
@@ -97,7 +98,7 @@ export function state() {
   }
   for (const t of targets)
     for (const row of t.rows)
-      if (row.id && row.id === localId(t.id, row.name) && !row.todo) add(row.id, row.name, 'project', row.dir, { project: t.id, byName: false });
+      if (row.id && row.id === localId(t.id, row.name) && (row.local || !row.todo)) add(row.id, row.name, 'project', row.dir, { project: t.id, found: row.found });
   for (const [group, folders] of Object.entries(config.shown ?? {})) targets.push(shownOnly(group, folders, add));
   for (const s of skills.values()) s.byName ??= Boolean(s.manual.claude);
 
@@ -128,7 +129,7 @@ export function state() {
     packs: Object.entries(config.packs).map(([id, p]) => ({ id, title: p.title ?? id, when: p.when ?? '', skills: p.skills })),
     sources: Object.entries(lock.sources).map(([id, commit]) => ({ id, commit: commit.slice(0, 7), before: lock.before[id]?.slice(0, 7) ?? null, update: updates[id] ?? null })),
     closed: Object.entries(config.closed ?? {}).map(([name, why]) => ({ name, why })),
-    trash: trash.list().map(e => ({ id: e.id, name: e.name, at: e.at, copy: Boolean(e.copy), target: e.target ?? null })),
+    trash: trash.list().map(e => ({ id: e.id, name: e.name, at: e.at, copy: Boolean(e.copy), local: Boolean(e.local), target: e.target ?? null })),
     trashDays: trash.DAYS,
     log: log.map(({ id, at, what, detail, undone, changes, undo, library }) => ({ id, at, what, detail, undone: Boolean(undone), canUndo: canUndo({ undone, changes, undo, library }) })),
     rules: Object.values(RULES).map(([level, text]) => ({ level, title: text() })),

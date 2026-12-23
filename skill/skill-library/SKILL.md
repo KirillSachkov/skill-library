@@ -5,9 +5,9 @@ description: Manage agent skills in any project or globally with the skl command
 
 # Skill library
 
-One library decides which skill stands where, and `skl` places the copies. It works from any folder. When the command is missing, ask the user to install it: https://github.com/KirillSachkov/skill-library.
+One library knows every skill of the agents and connected projects, and `skl` places, moves and deletes them. It works from any folder. When the command is missing, ask the user to install it: https://github.com/KirillSachkov/skill-library.
 
-1. **Look.** `skl status --json` shows the library folder, targets, skills and differences; `skl status <project>` is shorter. Read `RULES.md` in the library folder when it exists: it holds this user's own rules.
+1. **Look.** `skl status --json` shows the library folder, targets, skills and differences; `skl status <project>` is shorter. Read `RULES.md` in the library folder when it exists: it holds this user's own rules. Skills listed as found appeared past the library: name them to the user and ask what to do with each (the second table), when the request is about them or about the state of skills.
 2. **Place.** The user chooses where a skill goes: this project, several projects, everywhere, or a pack. The place is named only when the user's own words name it (“here”, “everywhere”, a project, a pack). Otherwise ask that one question first, with your recommendation, and end your turn there: write no files until the answer comes. A skill that plainly fits one project is still a question, because the user may want it elsewhere too.
 3. **Plan.** Run the command from the table without `--apply`. It prints the plan and writes nothing.
 4. **Agree.** Show the plan. A request that already names the skill and the place is the agreement, unless the plan touches more than was asked.
@@ -27,7 +27,11 @@ Done when `skl status --check` passes for the changed targets, or every remainin
 | Add a project to the library | `skl add <folder>`, or at once with packs and skills: `skl add <folder> <pack>` |
 | Take away, move to projects | `skl drop <target> <skill>`, `skl drop global <skill> --to a,b` |
 | Someone's skill | `skl find <words>`, `skl get <owner/repo@name>`, then `add` |
+| A found skill stays in its project, under control | `skl keep <project> [skill]` |
 | Take a project's skill into the library, to use it elsewhere | `skl adopt <project> <skill>` |
+| A skill of one project moves to another | `skl move <project>:<skill> <other project>`; your own unused elsewhere: `skl move own/<skill> <project>` |
+| Find skills on the disk, only when the user asks | `skl scan <folder>`, the home folder `skl scan --all`; then `skl add <project folder>` or `skl adopt <skill folder>` |
+| Agents' folders in a project hold files, for colleagues on Windows | `skl files <project> copies`, back with `links` |
 | Rename, delete | `skl rename`, `skl remove`, back with `skl restore` |
 | Sets of skills | `skl pack new, add, drop, edit, rename, delete` |
 | New versions | `skl update`, `skl update --apply`, then `skl sync` |
@@ -36,7 +40,7 @@ Done when `skl status --check` passes for the changed targets, or every remainin
 | Undo | `skl undo`, then `skl sync` |
 | Show everything to the user | `skl ui` |
 
-A target is `global`, a project name or the path to a project folder. `skl help` lists the rest.
+A target is `global`, a project name or the path to a project folder. A skill that lives in a project is `<project>:<skill>`; `rename`, `remove`, `restore`, `mode` and `check` take it too. `skl help` lists the rest.
 
 - Read someone's skill whole, scripts included, in the folder that `skl get` prints before you install it. The built-in check knows only common tricks. Pass `--accept` only after the user has seen the finding.
-- Edit your user's own skill in `own/<name>` of the library, then run `skl sync`. A copy in a project is replaced by the next sync. A skill that `status` calls the project's own is edited in the project.
+- Edit your user's own skill in `own/<name>` of the library, then run `skl sync`. A copy in a project is replaced by the next sync. A skill that `status` calls the project's own is edited right in the project and committed there; it is created, renamed, moved and deleted with `skl`.

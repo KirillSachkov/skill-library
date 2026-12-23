@@ -3,9 +3,9 @@
 // stop – the person must decide, warn – worth a look, advice – what to do.
 import path from 'node:path';
 import { title } from './clients.mjs';
-import { AGENTS, holdsLibrary, LIB, lock } from './config.mjs';
+import { AGENTS, config, device, holdsLibrary, LIB, lock } from './config.mjs';
 import { brokenLink, hash, inside, names, real, skillAt, stat } from './files.mjs';
-import { leadsToLibrary, linkFolders, mainFolder, ownDir, removable } from './folders.mjs';
+import { connect, connection, leadsToLibrary, linkFolders, mainFolder, ownDir, removable } from './folders.mjs';
 import { GLOBAL } from './packs.mjs';
 import { flaws } from './skill-file.mjs';
 import { authored, current, knowPlain } from './sources.mjs';
@@ -26,6 +26,9 @@ export function inspect(target) {
     return row;
   });
   rows.push(...uselessMinuses(place));
+  const present = new Set(rows.map(r => r.name));
+  for (const name of place.recorded ?? [])
+    if (!present.has(name)) rows.push(mark({ name, todo: null, advice: msg.lost(target.id, name) }, 'lost'));
   if (place.sources.missing) rows.push(mark({ name: place.sources.missing, todo: null, warn: true }, 'part-absent'));
   return rows.sort((a, b) => (a.name < b.name ? -1 : 1));
 }
@@ -46,6 +49,8 @@ function survey(target) {
     wanted,
     isGlobal: target.id === 'global',
     placed: lock.placed[target.id] ?? [],
+    // Skills of the project's own that the library knows about.
+    recorded: target.id === 'global' ? null : (config.projects[target.id].own ?? []),
     insideLibrary: dirs.some(d => real(d) && inside(real(d), LIB)),
     names: [...new Set([...sources.keys(), ...wanted.keys(), ...target.rivals.keys(), ...dirs.flatMap(names)])],
   };
@@ -53,13 +58,16 @@ function survey(target) {
 
 function blank(name, { target, main, folders, wanted, isGlobal }) {
   const skill = wanted.get(name);
+  const isLink = Boolean(skill?.own && (isGlobal || holdsLibrary(target.root)));
   return {
     name,
     skill,
     at: path.join(main, name),
     links: folders.map(f => ({ ...f, at: path.join(f.dir, name) })),
     // Your own skill is a link to the original globally and in the project that holds the library, elsewhere a copy.
-    isLink: Boolean(skill?.own && (isGlobal || holdsLibrary(target.root))),
+    isLink,
+    // For colleagues whose Git writes no links: every agent's folder holds files.
+    copies: Boolean(target.copies) && !isLink,
     code: '',
     state: '',
     todo: null,
@@ -140,13 +148,29 @@ function compareTwin(skill, there) {
 }
 
 function nameStranger(row, place, there, safe, managed) {
+  // A recorded skill is the project's own even when its files once came from the library.
+  const recorded = place.recorded?.includes(row.name);
+  const known = !recorded && there.length && safe && !there.every(brokenLink);
+  if (!managed && (authored(place.target.root, row.name) || !known)) own(row, place);
   if (!managed && authored(place.target.root, row.name)) return mark(row, 'original');
-  const known = there.length && safe && !there.every(brokenLink);
   if (!managed && known) return mark(row, 'unlisted', null, { warn: true });
   if (place.isGlobal) return mark(row, 'stranger');
   const blind = AGENTS.filter(id => !skillAt(row.links.find(l => l.agent === id)?.at ?? row.at));
+  if (row.local && !row.found && place.target.manage) {
+    const states = row.links.filter(l => l.use).map(l => [l, connection(place.target, row.name, l)]);
+    const other = states.find(([, s]) => s === 'differs');
+    if (other) return mark(row, 'client-differs', title(other[0].agent), { stop: true, advice: msg.oneOfTwo() });
+    // Recorded skills are shown to every connected agent by sync.
+    if (blind.length || states.some(([, s]) => s === 'connect'))
+      return mark(row, blind.length ? 'hidden' : 'unconnected', blind.map(title).join(', '), { todo: 'install', write: () => connect(place.target, row.name) });
+  }
   if (blind.length) return mark(row, 'hidden', blind.map(title).join(', '));
   return mark(row, 'local');
+}
+// The skill belongs to this place, not to the library. found: nobody has decided about it yet.
+function own(row, place) {
+  row.local = true;
+  row.found = place.target.manage && !(place.isGlobal ? device.kept : place.recorded)?.includes(row.name);
 }
 
 // --- The skill is on the list
@@ -171,7 +195,9 @@ function compare(row, there) {
   const install = { todo: 'install' };
   if (there.some(brokenLink)) return mark(row, 'broken-link', null, install);
   if (!there.every(good)) return mark(row, there.every(fresh) ? 'other-link' : 'old', null, install);
-  const connected = row.links.every(l => !l.use || real(l.at) === real(row.at));
+  const isLink = l => stat(l.dir)?.isSymbolicLink() || stat(l.at)?.isSymbolicLink();
+  const joined = l => (row.copies ? stat(l.at) && !isLink(l) && fresh(l.at) : real(l.at) === real(row.at));
+  const connected = row.links.every(l => !l.use || joined(l));
   if (!stat(row.at) || !connected) return mark(row, 'partial', null, install);
 
   const bad = flaws(real(row.at), row.name);

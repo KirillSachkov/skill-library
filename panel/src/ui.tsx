@@ -28,6 +28,7 @@ const PATHS = {
   find: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M16 16l5 5',
   grid: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
   list: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01',
+  table: 'M4 5h16v14H4zM4 10h16M4 14.500h16M10 5v14',
   ok: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M8 12l3 3 5-6',
   alert: 'M12 4l9 16H3zM12 10v4M12 17h.01',
   trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',

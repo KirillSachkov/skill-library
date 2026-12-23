@@ -1,7 +1,8 @@
 import { L, num, skills as skillsText } from '../i18n';
-import { agentTitle, isLibrary, isOld, isOver, places } from '../model';
+import { agentTitle, isLibrary, isOld, isOver, places, strays } from '../model';
 import { SkillRow } from '../skill-parts';
 import { useStore } from '../store';
+import { FoundPage } from './found';
 import { Btn, Empty, FindingRow, Link, Meter, Page, Section, Segment, Tabs } from '../ui';
 
 export const Window = () => {
@@ -12,11 +13,11 @@ export const Window = () => {
 export function Control() {
   const { s, path, go } = useStore();
   const found = s.skills.filter(x => x.findings.length);
-  const tab = path[1] === 'check' ? 'check' : 'context';
+  const tab = path[1] === 'check' || path[1] === 'found' ? path[1] : 'context';
   return (
     <Page title={L('Control', 'Контроль')}>
-      <Tabs value={tab} onChange={t => go(...(t === 'check' ? ['control', 'check'] : ['control']))} items={[['context', L('Context', 'Контекст'), s.targets.filter(t => t.manage && isOver(t)).length], ['check', L('Check', 'Проверка'), found.length]]} />
-      {tab === 'context' ? <Context /> : <Findings />}
+      <Tabs value={tab} onChange={t => go(...(t === 'context' ? ['control'] : ['control', t]))} items={[['context', L('Context', 'Контекст'), s.targets.filter(t => t.manage && isOver(t)).length], ['check', L('Check', 'Проверка'), found.length], ['found', L('Found', 'Найдено'), strays(s).length]]} />
+      {tab === 'context' ? <Context /> : tab === 'check' ? <Findings /> : <FoundPage />}
     </Page>
   );
 }

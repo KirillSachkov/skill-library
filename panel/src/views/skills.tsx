@@ -2,14 +2,16 @@ import { useMemo, useState } from 'react';
 import { Install, NewSkill, PackDialog, usePlacing } from '../dialogs';
 import { ago, L, skills as skillsText } from '../i18n';
 import { isForeign, isLibrary, isOld, news, places, sourceName, target, updates } from '../model';
+import { Matrix } from '../matrix';
 import { SkillCard, SkillRow, useSkillMenu, Where } from '../skill-parts';
 import { useStore } from '../store';
 import type { Skill, Update } from '../types';
 import { Btn, Chips, Confirm, Empty, FindingRow, Icon, IconBtn, Link, Menu, Page, Search, Segment, Tabs } from '../ui';
 
 type Kind = 'all' | 'own' | 'foreign' | 'local' | 'name' | 'old';
+type View = 'cards' | 'list' | 'table';
 // The filters stay as they were when the person comes back to the list.
-const kept = { q: '', place: '', view: (localStorage.getItem('skl-view') ?? 'cards') as 'cards' | 'list' };
+const kept = { q: '', place: '', view: (localStorage.getItem('skl-view') ?? 'cards') as View };
 
 export function Skills() {
   const { s, path, go, open } = useStore();
@@ -37,12 +39,12 @@ function All({ kind, set, selected, setSelected }: { kind: Kind; set: (c: Partia
   const at = useMemo(() => new Map(s.skills.map(x => [x.id, places(s, x.id).map(t => t.id)])), [s]);
   const here = (x: Skill) => !place || (place === '-' ? isLibrary(x) && !at.get(x.id)!.length : at.get(x.id)!.includes(place));
   const is: Record<Kind, (x: Skill) => boolean> = {
-    all: x => Boolean(place) || isLibrary(x),
+    all: x => Boolean(place) || view === 'table' || isLibrary(x),
     own: x => x.source === 'own', foreign: isForeign, local: x => !isLibrary(x), name: x => x.byName, old: x => isOld(s, x),
   };
   const inPlace = s.skills.filter(here);
   const list = inPlace.filter(is[kind]).filter(x => `${x.name} ${x.caption} ${x.description}`.toLowerCase().includes(q.trim().toLowerCase()));
-  const chips = ([['all', place ? L('All', 'Все') : L('In the library', 'В библиотеке')], ['own', L('Mine', 'Свои')], ['foreign', L('From others', 'Чужие')], ['local', L('Only in projects', 'Только в проектах')], ['name', L('By name', 'По имени')], ['old', L('Not opened lately', 'Давно не открывали')]] as [Kind, string][])
+  const chips = ([['all', place || view === 'table' ? L('All', 'Все') : L('In the library', 'В библиотеке')], ['own', L('Mine', 'Свои')], ['foreign', L('From others', 'Чужие')], ['local', L('Only in projects', 'Только в проектах')], ['name', L('By name', 'По имени')], ['old', L('Not opened lately', 'Давно не открывали')]] as [Kind, string][])
     .map(([k, text]): [Kind, string, number] => [k, text, inPlace.filter(is[k]).length])
     .filter(([k, , n]) => n || k === 'all' || k === kind);
 
@@ -58,7 +60,7 @@ function All({ kind, set, selected, setSelected }: { kind: Kind; set: (c: Partia
   const mine = chosen.filter(isLibrary).map(x => x.id);
 
   const spots: [string, string, number][] = [
-    ['', L('Anywhere', 'Любые'), s.skills.filter(isLibrary).length],
+    ['', L('Anywhere', 'Любые'), (view === 'table' ? s.skills : s.skills.filter(isLibrary)).length],
     ...s.targets.map((t): [string, string, number] => [t.id, t.title, s.skills.filter(x => at.get(x.id)!.includes(t.id)).length]),
     ['-', L('Not installed', 'Нигде не стоят'), s.skills.filter(x => isLibrary(x) && !at.get(x.id)!.length).length],
   ];
@@ -70,10 +72,11 @@ function All({ kind, set, selected, setSelected }: { kind: Kind; set: (c: Partia
       <div className="found">
         <div className="line" id="find">
           <Search value={q} onChange={v => set({ q: v })} placeholder={L('Find a skill', 'Найти скилл')} hint="/" />
-          <Segment label={L('View', 'Вид')} value={view} onChange={v => (localStorage.setItem('skl-view', v), set({ view: v }))} items={[['cards', <Icon n="grid" />, L('Cards', 'Карточками')], ['list', <Icon n="list" />, L('List', 'Списком')]]} />
+          <Segment label={L('View', 'Вид')} value={view} onChange={v => (localStorage.setItem('skl-view', v), set({ view: v }))} items={[['cards', <Icon n="grid" />, L('Cards', 'Карточками')], ['list', <Icon n="list" />, L('List', 'Списком')], ['table', <Icon n="table" />, L('Skills by projects', 'Скиллы по проектам')]]} />
         </div>
         <Chips items={chips} value={kind} onChange={k => go(...(k === 'all' ? ['skills'] : ['skills', 'all', k]))} />
-        {groups.map(([source, x]) => (
+        {view === 'table' && list.length > 0 && <Matrix groups={groups} />}
+        {view !== 'table' && groups.map(([source, x]) => (
           <section key={source}>
             <div className="section-head">
               <h2 className={source.includes('/') ? 'mono' : ''}>{sourceName(source)}</h2><span className="dim">{x.length}</span>
@@ -159,7 +162,7 @@ function Trash() {
   return (
     <div className="box">
       {s.trash.map(x => (
-        <div className="row" key={x.id}><div className="grow"><b className="mono clip">{x.name}</b><span className="dim">{x.copy ? L(`copy from ${target(s, x.target ?? '')?.title ?? x.target ?? ''}`, `копия из «${target(s, x.target ?? '')?.title ?? x.target ?? ''}»`) : L('skill', 'скилл')}, {ago(x.at)}</span></div>
+        <div className="row" key={x.id}><div className="grow"><b className="mono clip">{x.name}</b><span className="dim">{x.copy ? L(`copy from ${target(s, x.target ?? '')?.title ?? x.target ?? ''}`, `копия из «${target(s, x.target ?? '')?.title ?? x.target ?? ''}»`) : x.local ? L(`skill of ${target(s, x.target ?? '')?.title ?? x.target ?? ''}`, `скилл из «${target(s, x.target ?? '')?.title ?? x.target ?? ''}»`) : L('skill', 'скилл')}, {ago(x.at)}</span></div>
           <Btn kind="small" onClick={() => act<{ name: string; to: string | null }>('restore', { id: x.id }, r => (r.to ? L(`Restored to ${r.to}`, `Возвращён в ${r.to}`) : L(`${r.name} – restored`, `${r.name} – возвращён`)))}>{L('Restore', 'Вернуть')}</Btn></div>
       ))}
       <div className="row dim">{L(`Kept for ${s.trashDays} days: ${skillsText(s.trash.length)}`, `Хранятся ${s.trashDays} дней: ${skillsText(s.trash.length)}`)}</div>

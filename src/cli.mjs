@@ -1,5 +1,6 @@
 // The command line: names, options and their help live in one table.
 import * as library from './commands/library.mjs';
+import * as found from './commands/found.mjs';
 import { pack } from './commands/packs.mjs';
 import * as skills from './commands/skills.mjs';
 import * as targets from './commands/targets.mjs';
@@ -28,13 +29,17 @@ const COMMANDS = {
   settle: { run: targets.settle, options: { ...ON, 'take-library': true, 'keep-mine': true, keep: 'reference' }, use: '<target> <skill>', about: () => L('choose between two versions', 'выбрать одну из двух версий') },
   forget: { run: targets.forget, options: { ...ON, remove: true }, use: '<project>', about: () => L('stop managing a project', 'снять проект с управления') },
   agents: { run: targets.agents, options: { ...ON, all: true }, use: '[target] | add|drop <agent>', about: () => L('ask the agents what they see', 'спросить агентов, что они видят') },
+  scan: { run: found.scan, options: { all: true }, use: '[folder]', about: () => L('find skills past the library; a folder or --all looks deeper', 'найти скиллы мимо библиотеки; папка или --all – искать глубже') },
+  keep: { run: found.keep, options: ON, use: '<target> [skill]...', about: () => L('a found skill stays where it is, under control', 'найденный скилл остаётся на месте, под управлением') },
+  files: { run: found.filesOf, options: ON, use: '<project> links|copies', about: () => L('links or copies for agents; copies suit Windows', 'ссылки или копии для агентов; копии – для Windows') },
   find: { run: skills.find, free: true, options: {}, use: '<words>', about: () => L('search the skills.sh catalogue', 'искать в каталоге skills.sh') },
   get: { run: skills.get, options: { accept: true }, use: '<skill|repository>...', about: () => L('download, check and read before installing', 'скачать, проверить и прочитать до установки') },
   new: { run: skills.create, options: { ...ON, when: 'text', in: 'project' }, use: '<name>', about: () => L('create your own skill; --in keeps it in one project', 'создать свой скилл; --in – только в одном проекте') },
-  adopt: { run: skills.adopt, options: ON, use: '<project> <skill>', about: () => L("take a project's skill into the library", 'забрать скилл проекта в библиотеку') },
-  rename: { run: skills.rename, options: ON, use: '<old> <new>', about: () => L('rename your own skill everywhere', 'переименовать свой скилл везде') },
+  adopt: { run: skills.adopt, options: ON, use: '<project> <skill> | <folder>', about: () => L('take a skill of a project or a folder into the library', 'забрать в библиотеку скилл проекта или папки') },
+  move: { run: skills.moveSkill, options: ON, use: '<skill> <project|library>', about: () => L('a skill of one project gets another home', 'скилл одного проекта переезжает') },
+  rename: { run: skills.rename, options: ON, use: '<old> <new>', about: () => L('rename your own or a project’s skill', 'переименовать свой скилл или скилл проекта') },
   mode: { run: skills.mode, options: ON, use: '<skill>... auto|name', about: () => L('the agent chooses it or waits for its name', 'агент выбирает сам или только по имени') },
-  remove: { run: skills.remove, options: ON, use: '<skill>', about: () => L('delete from the library into the trash', 'удалить из библиотеки в корзину') },
+  remove: { run: skills.remove, options: ON, use: '<skill>', about: () => L('delete into the trash', 'удалить в корзину') },
   restore: { run: skills.restore, options: ON, use: '[skill]', about: () => L('the trash and the way back from it', 'корзина и возврат из неё') },
   check: { run: skills.check, options: { accept: true }, use: '[skill]...', about: () => L('look for dangerous places', 'искать опасные места') },
   update: { run: update, options: { ...ON, back: true, skip: true }, use: '[source]', about: () => L('new versions from authors', 'новые версии у авторов') },
@@ -47,7 +52,7 @@ const COMMANDS = {
 const COMMON = { json: true, library: 'folder', help: true };
 
 function help() {
-  const groups = [['init', 'connect', 'use', 'locate', 'leave'], ['ui', 'status', 'sync', 'add', 'drop', 'settle', 'forget', 'agents'], ['find', 'get', 'new', 'adopt', 'rename', 'mode', 'remove', 'restore', 'check', 'update', 'pack'], ['pull', 'save', 'log', 'undo']];
+  const groups = [['init', 'connect', 'use', 'locate', 'leave'], ['ui', 'status', 'sync', 'add', 'drop', 'settle', 'files', 'forget', 'agents'], ['scan', 'keep', 'find', 'get', 'new', 'adopt', 'move', 'rename', 'mode', 'remove', 'restore', 'check', 'update', 'pack'], ['pull', 'save', 'log', 'undo']];
   const width = 58;
   const lines = groups.map(g => g.map(n => `  ${`skl ${n} ${COMMANDS[n].use}`.trim().padEnd(width)} ${COMMANDS[n].about()}`).join('\n'));
   return `${L('Skill Library – one folder with skills for every agent, project and computer.', 'Skill Library – одна папка со скиллами для всех агентов, проектов и компьютеров.')}
@@ -56,10 +61,10 @@ ${lines.join('\n\n')}
 
 ${L(
     `Commands that write show the plan first; repeat with --apply to carry it out. --json answers for programs, --library <folder> takes another library.
-Target: global, a project name or a folder. Skill: own/name, owner/repo@name or a unique name. A minus excludes a skill from the project's packs: -name.
+Target: global, a project name or a folder. Skill: own/name, owner/repo@name, project:name or a unique name. A minus excludes a skill from the project's packs: -name.
 Exit code: 0 – done, 1 – there is a difference or a decision to make, 2 – error.`,
     `Команды, которые что-то пишут, сначала показывают план; выполнить – повторить с --apply. --json – ответ для программ, --library <папка> – другая библиотека.
-Цель: global, имя проекта или папка. Скилл: own/имя, владелец/репозиторий@имя или просто имя, если оно одно. Минус исключает скилл из паков проекта: -имя.
+Цель: global, имя проекта или папка. Скилл: own/имя, владелец/репозиторий@имя, проект:имя или просто имя, если оно одно. Минус исключает скилл из паков проекта: -имя.
 Код ответа: 0 – готово, 1 – есть расхождение или нужно решение, 2 – ошибка.`,
   )}`;
 }

@@ -1,8 +1,8 @@
 // A skill in lists: its card, its row and what can be done with it.
 import type { ReactNode } from 'react';
 import { L, projects } from './i18n';
-import { isGlobal, isLibrary, places, target } from './model';
-import { Rename, usePlacing } from './dialogs';
+import { isGlobal, isLibrary, managed, places, target } from './model';
+import { Pick, Rename, usePlacing } from './dialogs';
 import { useStore } from './store';
 import type { Skill } from './types';
 import { Check, Confirm, Dot, Menu, type MenuItem } from './ui';
@@ -12,20 +12,35 @@ export function useSkillMenu() {
   const { place, toPack } = usePlacing();
   return (x: Skill): MenuItem[] => {
     const at = places(s, x.id);
+    const here = path[0] === 'skill';
     if (!isLibrary(x)) {
       const home = target(s, x.project!);
+      const first: MenuItem = here ? { icon: 'edit', text: L('Open the folder', 'Открыть папку'), run: () => act('open', { skill: x.id }) } : { icon: 'skill', text: L('Open', 'Открыть'), run: () => go('skill', x.id) };
+      if (!home?.manage || home.shown) return [first, { icon: 'folder', text: L('Its project', 'Проект скилла'), run: () => go('projects', x.project!) }];
       return [
-        { icon: 'skill', text: L('Open', 'Открыть'), run: () => go('skill', x.id) },
-        home?.manage && !home.shown ? { icon: 'up', text: L('Move to the library', 'Перенести в библиотеку'), run: () => adopt(x) } : { icon: 'folder', text: L('Its project', 'Проект скилла'), run: () => go('projects', x.project!) },
+        first,
+        ...(x.found ? [{ icon: 'ok' as const, text: L('Leave it here', 'Оставить здесь'), run: () => act('keep', { target: x.project, names: [x.name] }, L(`${x.name} – stays`, `${x.name} – остаётся`)) }] : []),
+        { icon: 'up', text: L('Move to the library', 'Перенести в библиотеку'), run: () => adopt(x) },
+        { icon: 'folder', text: L('Move to another project', 'Перенести в другой проект'), run: () => moveAway(x) },
+        { icon: 'name', text: x.byName ? L('Let the agent choose it', 'Пусть агент выбирает сам') : L('By name only', 'Только по имени'), run: () => act('mode', { ids: [x.id], byName: !x.byName }, L('Written', 'Записано')) },
+        { icon: 'edit', text: L('Rename', 'Переименовать'), run: () => open(<Rename id={x.id} name={x.name} />) },
+        null,
+        {
+          icon: 'trash', danger: true, text: L('Delete', 'Удалить'),
+          run: () => open(
+            <Confirm title={L(`Delete ${x.name}?`, `Удалить ${x.name}?`)} ok={L('Delete', 'Удалить')} danger onOk={async () => (await act('remove', { id: x.id }, L(`${x.name} – in the trash`, `${x.name} – в корзине`))) && here && go('skills')}>
+              <p>{L(`It will leave “${home.title}”. It can be restored from the trash for ${s.trashDays} days.`, `Уйдёт из «${home.title}». Из корзины его можно вернуть ${s.trashDays} дней.`)}</p>
+            </Confirm>,
+          ),
+        },
       ];
     }
-    const here = path[0] === 'skill';
     return [
       here ? { icon: 'edit', text: L('Open the folder', 'Открыть папку'), run: () => act('open', { skill: x.id }) } : { icon: 'skill', text: L('Open', 'Открыть'), run: () => go('skill', x.id) },
       { icon: 'plus', text: L('Install', 'Поставить'), run: () => place([x.id]) },
       { icon: 'pack', text: L('Add to a pack', 'Добавить в пак'), run: () => toPack([x.id]) },
       { icon: 'name', text: x.byName ? L('Let the agent choose it', 'Пусть агент выбирает сам') : L('By name only', 'Только по имени'), run: () => act('mode', { ids: [x.id], byName: !x.byName }, L('Written', 'Записано')) },
-      ...(x.source === 'own' ? [{ icon: 'edit' as const, text: L('Rename', 'Переименовать'), run: () => open(<Rename name={x.name} />) }] : []),
+      ...(x.source === 'own' ? [{ icon: 'edit' as const, text: L('Rename', 'Переименовать'), run: () => open(<Rename id={x.name} name={x.name} />) }] : []),
       null,
       ...(at.length ? [{ icon: 'x' as const, text: L('Take away everywhere', 'Убрать отовсюду'), run: () => act('dropAll', { id: x.id }, L(`${x.name} – taken away everywhere`, `${x.name} – убран отовсюду`)) }] : []),
       {
@@ -41,6 +56,14 @@ export function useSkillMenu() {
     ];
   };
 
+  function moveAway(x: Skill) {
+    const options = managed(s).filter(t => t.id !== 'global' && t.id !== x.project && t.exists).map(t => ({ id: t.id, title: t.title, about: t.path ?? '' }));
+    open(<Pick one title={L(`Where will ${x.name} live?`, `Где будет жить ${x.name}?`)} ok={L('Move', 'Перенести')} options={options}
+      onOk={async ([to]) => {
+        const answer = await act<{ id: string }>('move', { id: x.id, to }, L(`${x.name} – moved, commit both projects`, `${x.name} – перенесён, закоммить оба проекта`));
+        if (answer && path[0] === 'skill') go('skill', answer.id);
+      }} />);
+  }
   async function adopt(x: Skill) {
     const answer = await act<{ id: string; outward?: unknown[] }>('adopt', { target: x.project, name: x.name }, r => (r.outward?.length ? L(`${x.name} – in the library, but it refers to files outside its folder`, `${x.name} – в библиотеке, но ссылается на файлы вне своей папки`) : L(`${x.name} – in the library`, `${x.name} – в библиотеке`)));
     if (answer) go('skill', answer.id);

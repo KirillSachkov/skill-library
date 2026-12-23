@@ -30,6 +30,8 @@ export const problems = (s: State): Problem[] =>
 export const places = (s: State, id: string) => s.targets.filter(t => t.want.some(w => w.ref === id) || t.rows.some(r => r.id === id && r.id.startsWith(`${t.id}:`)));
 export const isGlobal = (s: State, id: string) => globalOf(s).want.some(w => w.ref === id);
 export const packPlaces = (s: State, pack: string) => s.targets.filter(t => t.use.includes(pack));
+// Skills in agents' folders and projects that nobody has decided about.
+export const strays = (s: State) => s.skills.filter(x => x.found);
 export const updates = (s: State) => s.sources.filter(x => x.update);
 // A version that changes nothing here does not ask for attention.
 export const news = (s: State) => updates(s).filter(x => x.update!.skills.length);

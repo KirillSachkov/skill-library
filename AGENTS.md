@@ -2,10 +2,10 @@
 
 The `skl` command and its local panel. The command has no runtime dependencies: plain ES modules for Node 20+, on macOS, Linux and Windows.
 
-- `src/commands/` parses arguments and prints. `src/actions.mjs` changes `skills.json` and the lock. `src/plan.mjs` with `src/inspect.mjs` compares folders with them. Only `src/apply.mjs` with `src/folders.mjs` touches skill folders.
+- `src/commands/` parses arguments and prints. `src/actions.mjs` changes `skills.json` and the lock. `src/plan.mjs` with `src/inspect.mjs` compares folders with them. Library skills are placed only by `src/apply.mjs` with `src/folders.mjs`. Skills that live in a project are moved by `src/locals.mjs`; `src/search.mjs` reads the disk and changes nothing.
 - Every change of the library goes through `decide()` in `src/journal.mjs`: it is written whole or not at all and can be undone.
 - Every command that writes shows a plan without `--apply`. A copy that the program did not install is never replaced without a decision of the person.
-- `src/panel/server.mjs` accepts named actions with a key and runs each in a process of its own, `worker.mjs`. The panel sends no paths or commands to run.
+- `src/panel/server.mjs` accepts named actions with a key and runs each in a process of its own, `worker.mjs`. The panel sends no commands, and a folder path only where the person names or picks the folder.
 - `panel/` is React; `npm run build` writes `web/`, which is committed so that the package installs from Git. Commit it together with the source.
 - All texts exist in English and Russian side by side: `L('…', '…')`. Keep both.
 - Agent folders live in `src/agents.json`.

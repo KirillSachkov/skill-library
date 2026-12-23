@@ -92,7 +92,7 @@ export function carryOut(target, row) {
   saveLock();
 }
 
-function install({ name, skill, at, links, isLink }) {
+function install({ name, skill, at, links, isLink, copies }) {
   const from = sourceDir(skill);
   const value = hash(from);
   remember(skill, value);
@@ -103,7 +103,14 @@ function install({ name, skill, at, links, isLink }) {
   };
   if (isLink) connect(from, at);
   else if (!stat(at)?.isDirectory() || hash(at) !== value) copy(from, at, name);
-  for (const l of links) if (l.use) connect(at, l.at);
+  for (const l of links) {
+    if (!l.use) continue;
+    if (!copies) connect(at, l.at);
+    else {
+      if (stat(l.dir)?.isSymbolicLink()) fs.unlinkSync(l.dir);
+      if (stat(l.at)?.isSymbolicLink() || !stat(l.at) || hash(l.at) !== value) copy(from, l.at, name);
+    }
+  }
 }
 
 // What is not committed in the skill folders and which branch the project is on: sync writes to someone's repository.

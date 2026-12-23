@@ -4,13 +4,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { config, device, holdsLibrary, LIB, lock, rootOf, USER } from './config.mjs';
 import { fail } from './errors.mjs';
-import { files, hash, link, move, real, skillAt, stat } from './files.mjs';
-import { linkFolders, mainFolder, ownDir } from './folders.mjs';
+import { files, hash, move, real, skillAt, stat } from './files.mjs';
+import { connect, linkFolders, mainFolder, ownDir } from './folders.mjs';
 import { inUse, ownNames } from './journal.mjs';
 import { L } from './lang.mjs';
+import * as locals from './locals.mjs';
 import { expand, isMinus, isRef, parse, targetId, targets } from './packs.mjs';
 import { accept, open } from './scan.mjs';
-import { details, flaws, rename as renameFile, setManual } from './skill-file.mjs';
+import { declaredName, details, flaws, rename as renameFile, setManual } from './skill-file.mjs';
 import { current, isManual, remember, remoteOf, sourceDir } from './sources.mjs';
 import { msg } from './texts.mjs';
 import * as trash from './trash.mjs';
@@ -117,9 +118,12 @@ export function newProject(folder, wanted) {
   else {
     const parent = targetId(top) ?? newProject(top);
     config.projects[name] = { in: parent, folder: path.relative(top, root).split(path.sep).join('/'), use: [] };
+    locals.keep(name, locals.foundIn(name));
     return name;
   }
   device.projects = { ...device.projects, [name]: root };
+  // What already lives in the project is taken under control with it.
+  locals.keep(name, locals.foundIn(name));
   return name;
 }
 function freeName(base) {
@@ -136,6 +140,7 @@ export function forgetProject(id) {
   if (inner) fail(L(`${inner[0]} depends on ${id}`, `От ${id} зависит ${inner[0]}`));
   delete config.projects[id];
   delete lock.placed[id];
+  for (const key of Object.keys(lock.copied ?? {})) if (key.startsWith(`${id}:`)) delete lock.copied[key];
   if (device.projects) delete device.projects[id];
 }
 
@@ -207,7 +212,7 @@ const checkFree = name => {
 
 // In the library, or in the one project that needs it: there the skill stays the project's own.
 export function newSkill(name, description, project) {
-  if (project) checkFreeIn(project, name);
+  if (project) takeName(project, name);
   else checkFree(name);
   if (!description?.trim())
     fail(L('Say when the agent should take it: --when "…"', 'Скажи, когда агенту его брать: --when "…"'));
@@ -215,11 +220,13 @@ export function newSkill(name, description, project) {
   const at = project ? path.join(mainFolder(rootOf(project)), name) : ownDir(name);
   fs.mkdirSync(at, { recursive: true });
   fs.writeFileSync(path.join(at, 'SKILL.md'), `---\nname: ${name}\ndescription: ${text}\n---\n\n# ${name}\n\n`);
-  // Agents with a folder of their own see it through a link.
-  if (project) for (const f of linkFolders(targets(project)[0])) if (f.use && !stat(path.join(f.dir, name))) link(at, path.join(f.dir, name));
+  if (project) {
+    locals.keep(project, [name]);
+    connect(targets(project)[0], name);
+  }
   return at;
 }
-function checkFreeIn(id, name) {
+export function takeName(id, name) {
   if (!goodName(name)) fail(`${name}: ${msg.badName()}`);
   const target = targets(managed(id))[0];
   if (!target.root || !stat(target.root)) fail(msg.projectAbsent());
@@ -229,10 +236,24 @@ function checkFreeIn(id, name) {
     fail(L(`${name} already comes to this project from the library. Choose another name`, `${name} уже приходит в этот проект из библиотеки. Выбери другое имя`));
 }
 
+// A skill anywhere on the computer and the name it will have in the library.
+export function outside(folder) {
+  const from = path.resolve(folder.replace(/^~(?=[\\/])/, USER));
+  if (!skillAt(from)) fail(L(`No SKILL.md in ${folder}. A skill of a project: skl adopt <project> <skill>`, `В ${folder} нет SKILL.md. Скилл проекта: skl adopt <проект> <скилл>`));
+  const name = [declaredName(from), path.basename(from)].find(n => n && goodName(n)) ?? fail(`${path.basename(from)}: ${msg.badName()}`);
+  return { from, name };
+}
+
+const SKILL_PARTS = new Set(['SKILL.md', 'scripts', 'references', 'assets', 'agents', 'LICENSE', 'LICENSE.txt', 'LICENSE.md']);
+export const leftBehind = (from, name) => (path.basename(from) === name ? [] : fs.readdirSync(from).filter(n => !SKILL_PARTS.has(n) && !n.startsWith('.')));
 // A skill folder from outside becomes your own skill.
 export function takeFolder(from, name) {
   checkFree(name);
-  fs.cpSync(real(from), ownDir(name), { recursive: true, verbatimSymlinks: true, filter: f => path.basename(f) !== '.git' });
+  // A SKILL.md may lie among a person's other files: then only the parts of a skill go with it.
+  const loose = path.basename(from) !== name;
+  const base = real(from);
+  const filter = f => path.basename(f) !== '.git' && (!loose || f === base || SKILL_PARTS.has(path.relative(base, f).split(path.sep)[0]));
+  fs.cpSync(base, ownDir(name), { recursive: true, verbatimSymlinks: true, filter });
   return ownDir(name);
 }
 
@@ -275,6 +296,7 @@ export function adopt(id, name) {
   remember(parse(ref), hash(at));
   setRow(id, [...row(id).filter(i => i !== `-${name}`), ref]);
   lock.placed[id] = [...new Set([...(lock.placed[id] ?? []), name])].sort();
+  locals.forget({ id, name });
   return at;
 }
 
@@ -343,6 +365,7 @@ export function removeSkill(ref) {
 
 export function restoreSkill(key) {
   const entry = trash.find(key);
+  if (entry.local) return locals.restore(entry);
   if (entry.copy) return restoreCopy(entry);
   const { ref, name } = entry;
   if (entry.folder) {
@@ -408,6 +431,7 @@ export function settle(id, name, keep) {
     return;
   }
   // Someone's skill edited in place becomes the project's own; the shared one is excluded here.
+  if (id !== 'global') locals.keep(id, [name]);
   if (skill) setRow(id, [...row(id).filter(i => i !== skill.ref), ...(expand(row(id).filter(i => i !== skill.ref)).skills.has(skill.ref) ? [`-${name}`] : [])]);
   lock.placed[id] = (lock.placed[id] ?? []).filter(n => n !== name);
 }
@@ -415,4 +439,13 @@ export function packEdit(name, { title, when }) {
   const p = pack(name);
   if (title?.trim()) p.title = title.trim();
   if (when?.trim()) p.when = when.trim();
+}
+
+// Your own skill leaves the library for the one project that needs it.
+export function settleIn(ref, id) {
+  const { name } = parse(ref);
+  locals.settleIn(name, id);
+  removeSkill(ref);
+  locals.keep(id, [name]);
+  connect(targets(id)[0], name);
 }

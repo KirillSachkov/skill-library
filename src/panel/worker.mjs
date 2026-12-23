@@ -14,12 +14,16 @@ import { files, onPath, real } from '../files.mjs';
 import * as install from '../install.mjs';
 import { decide, exclusive, record, undo } from '../journal.mjs';
 import { count, L, setLang } from '../lang.mjs';
+import * as locals from '../locals.mjs';
+import { search } from '../search.mjs';
+import { filesMode } from '../commands/found.mjs';
 import { lastOpened } from '../last-opened.mjs';
 import * as repo from '../library-git.mjs';
 import { isRef, parse, targetId, validate } from '../packs.mjs';
 import { plan, print } from '../plan.mjs';
 import { accept as acceptFindings, scan } from '../scan.mjs';
 import { read } from '../skill-file.mjs';
+import { msg } from '../texts.mjs';
 import * as updates from '../updates.mjs';
 import { openOutside } from './server.mjs';
 import { folderOfSkill, state } from './state.mjs';
@@ -29,7 +33,10 @@ const skillsText = n => count(n, ['skill', 'skills'], ['скилл', 'скилл
 const quoted = ids => ids.map(id => `«${titleOf(id)}»`).join(', ');
 const target = id => (id === 'global' || cfg.config.projects[id] ? id : fail(`? ${id}`));
 const pack = id => (cfg.config.packs[id] ? id : fail(`? ${id}`));
-const names = ids => (ids.length === 1 ? parse(ids[0]).name : skillsText(ids.length));
+// "project:skill" is a skill that lives in a project.
+const isHome = id => /^[^/@:]+:[^/@:]+$/.test(id);
+const home = id => (isHome(id) ? locals.find(id) : null);
+const names = ids => (ids.length === 1 ? (isHome(ids[0]) ? ids[0].split(':')[1] : parse(ids[0]).name) : skillsText(ids.length));
 
 // The decision is written at once; folders wait for sync.
 function write(about, mutate, agree) {
@@ -40,7 +47,7 @@ function write(about, mutate, agree) {
       act.checkNew(had, agree);
       return value;
     });
-    if (cfg.device.projects) cfg.saveDevice();
+    if (cfg.device.projects || cfg.device.kept) cfg.saveDevice();
     return result ?? {};
   });
 }
@@ -70,7 +77,7 @@ const ACTIONS = {
     write({ what: parse(id).name, detail: L('taken away everywhere', 'убран отовсюду') }, () => act.where(id).forEach(t => act.dropItem(t, id)));
   },
   mode({ ids, byName }) {
-    write({ what: names(ids), detail: byName ? L('by name only', 'только по имени') : L('the agent chooses it', 'агент выбирает сам') }, () => ids.forEach(id => act.setMode(act.skillRef(id), byName)));
+    write({ what: names(ids), detail: byName ? L('by name only', 'только по имени') : L('the agent chooses it', 'агент выбирает сам') }, () => ids.forEach(id => (home(id) ? locals.setMode(home(id), byName) : act.setMode(act.skillRef(id), byName))));
   },
   settle({ target: id, name, keep }) {
     write({ what: name, detail: L(`settled in ${quoted([id])}`, `выбор в ${quoted([id])}`), undo: false }, () => act.settle(target(id), name, keep));
@@ -113,10 +120,37 @@ const ACTIONS = {
     return { id: `own/${name}`, outward: lines };
   },
   rename({ from, to }) {
+    const it = home(from);
+    if (it) {
+      if (!act.goodName(to)) fail(`${to}: ${msg.badName()}`);
+      const mentions = write({ what: it.name, detail: `→ ${to}`, undo: false }, () => locals.rename(it, to));
+      return { id: locals.refOf({ ...it, name: to }), mentions };
+    }
     const mentions = write({ what: from, detail: `→ ${to}`, undo: false }, () => act.rename(from, to));
     return { id: `own/${to}`, mentions };
   },
+  // Skills that live in a project
+  keep({ target: id, names: list }) {
+    write({ what: names(list.map(n => `own/${n}`)), detail: L(`stay in ${quoted([id])}`, `остаются в ${quoted([id])}`), undo: id !== 'global' }, () => locals.keep(target(id), list.filter(n => locals.foundIn(id).includes(n))));
+  },
+  move({ id, to }) {
+    const it = home(id) ?? fail(`? ${id}`);
+    write({ what: it.name, detail: L(`from ${quoted([it.id])} to ${quoted([to])}`, `из ${quoted([it.id])} в ${quoted([to])}`), undo: false }, () => locals.moveTo(it, target(to)));
+    return { id: locals.refOf({ id: to, name: it.name }) };
+  },
+  files({ target: id, copies }) {
+    write({ what: titleOf(target(id)), detail: copies ? L('files in every agent folder', 'файлы в папке каждого агента') : L('links to .agents/skills', 'ссылки на .agents/skills') }, () => filesMode(id, copies));
+  },
+  // A skill found on the disk: its folder stays as it was
+  take({ path: at }) {
+    const { from, name } = act.outside(at);
+    write({ what: name, detail: L('to the library', 'в библиотеку'), undo: false }, () => void act.takeFolder(from, name));
+    return { id: `own/${name}` };
+  },
+  search: ({ folder }) => search(folder?.trim() || cfg.USER),
   remove({ id }) {
+    const it = home(id);
+    if (it) return write({ what: it.name, detail: it.lost ? L('forgotten', 'забыт') : L(`from ${quoted([it.id])} to the trash`, `из ${quoted([it.id])} в корзину`), undo: false }, () => locals.remove(it));
     const ref = act.skillRef(id);
     write({ what: parse(ref).name, detail: L('to the trash', 'в корзину'), undo: false, gone: [ref] }, () => void act.removeSkill(ref));
   },

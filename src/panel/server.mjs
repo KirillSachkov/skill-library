@@ -99,7 +99,7 @@ function page(res, name) {
 // Every action runs in a process of its own: it reads the files afresh, and a slow download does not stop the panel.
 // Changes go one by one.
 let queue = Promise.resolve();
-const READS = new Set(['state', 'skill', 'opened', 'agents', 'find', 'look', 'near']);
+const READS = new Set(['state', 'skill', 'opened', 'agents', 'find', 'look', 'near', 'search']);
 function work(request) {
   const start = () =>
     new Promise(done => {

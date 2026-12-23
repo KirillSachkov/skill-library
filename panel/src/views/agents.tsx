@@ -7,7 +7,7 @@ import { useStore } from '../store';
 import type { Agent } from '../types';
 import { Btn, Confirm, Empty, Icon, Logo, Menu, Meter, Page, Section } from '../ui';
 
-type Answer = { agent: string; place: string; absent?: boolean; error?: string; seen: number; missing: string[]; twice: string[] };
+type Answer = { agent: string; place: string; absent?: boolean; error?: string; seen: number; missing: string[]; twice: string[]; extra: string[] };
 // What the agents answered stays until the page is loaded again.
 let answers: Answer[] | null = null;
 const summary = (id: string) => {
@@ -49,6 +49,7 @@ function AgentPage({ a }: { a: Agent }) {
   const { s, go, act, open } = useStore();
   const off = () => open(<Confirm title={L(`Disconnect ${a.title}?`, `Отключить ${a.title}?`)} ok={L('Disconnect', 'Отключить')} onOk={() => act('agent', { id: a.id, on: false }, L(`${a.title} – disconnected`, `${a.title} – отключён`)).then(ok => ok && go('agents'))}>{L('The library will not update its folder any more. The skills stay in place.', 'Библиотека перестанет обновлять его папку. Скиллы останутся на месте.')}</Confirm>);
   const wrong = answers?.filter(x => x.agent === a.id && !x.absent && (x.error || x.missing?.length || x.twice?.length)) ?? [];
+  const extra = [...new Set(answers?.filter(x => x.agent === a.id).flatMap(x => x.extra ?? []))].sort();
   const facts: [string, React.ReactNode][] = [
     [L('For all projects', 'Для всех проектов'), <span className="mono">{a.global}</span>],
     [L('In a project', 'В проекте'), <span className="mono">{a.project}</span>],
@@ -61,6 +62,7 @@ function AgentPage({ a }: { a: Agent }) {
       {pending(s).length > 0 && <div className="note line"><span className="grow">{L('Some changes wait for sync', 'Часть изменений ждёт синхронизации')}</span><Btn kind="small" onClick={() => go('sync')}>{L('Look', 'Посмотреть')}</Btn></div>}
       {wrong.length > 0 && <div className="box">{wrong.map(x => <div className="row top" key={x.place}><b>{target(s, x.place)?.title ?? x.place}</b><span className="dim grow">{x.error ?? [x.missing?.length && `${L('does not see', 'не видит')}: ${x.missing.join(', ')}`, x.twice?.length && `${L('sees twice', 'видит дважды')}: ${x.twice.join(', ')}`].filter(Boolean).join('; ')}</span></div>)}</div>}
       <div className="split">
+        <div className="stack">
         <Section title={L('What it sees', 'Что видит')}>
           <div className="box">
             {projectsOf(s).filter(t => t.exists).map(t => {
@@ -70,6 +72,11 @@ function AgentPage({ a }: { a: Agent }) {
             {!projectsOf(s).length && <Empty icon="folder">{L('No projects yet', 'Проектов пока нет')}</Empty>}
           </div>
         </Section>
+        {extra.length > 0 && <Section title={L('Its own and from plugins', 'Свои и из плагинов')} side={extra.length}>
+          <div className="box"><div className="row top"><span className="mono names">{extra.map(n => <span key={n}>{n}</span>)}</span></div></div>
+          <p className="dim after">{L('The agent brings them itself, the library does not change them', 'Их приносит сам агент, библиотека их не меняет')}</p>
+        </Section>}
+        </div>
         <dl className="facts">{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
       </div>
     </Page>

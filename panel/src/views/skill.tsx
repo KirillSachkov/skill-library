@@ -44,7 +44,7 @@ export function SkillPage() {
         </div>
         <aside className="stack">
           <Places x={x} />
-          {isLibrary(x) && <Section title={L('Who calls it', 'Кто вызывает')}><Segment label={L('Who calls it', 'Кто вызывает')} value={x.byName ? 'name' : 'auto'} onChange={v => act('mode', { ids: [x.id], byName: v === 'name' }, L('Written', 'Записано'))} items={[['auto', L('The agent itself', 'Агент сам')], ['name', L('Only by name', 'Только по имени')]]} /></Section>}
+          {(isLibrary(x) || target(s, x.project!)?.manage) && <Section title={L('Who calls it', 'Кто вызывает')}><Segment label={L('Who calls it', 'Кто вызывает')} value={x.byName ? 'name' : 'auto'} onChange={v => act('mode', { ids: [x.id], byName: v === 'name' }, L('Written', 'Записано'))} items={[['auto', L('The agent itself', 'Агент сам')], ['name', L('Only by name', 'Только по имени')]]} /></Section>}
           <Facts x={x} />
         </aside>
       </div>
