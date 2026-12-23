@@ -1,8 +1,8 @@
 <!doctype html>
-<html lang="ru">
+<html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Библиотека скиллов</title>
+<title>Skill library</title>
 <style>
 :root{color-scheme:light dark;--bg:#e9eef3;--bar:#fff;--card:#fff;--hover:#f3f7fb;--soft:#e4ebf2;--text:#17212b;--dim:#5b6b7a;--link:#1f7fc4;--btn:#2a7ab8;--on:#d5e8f7;--warn:#9a5b00;--deepseek:#4d6bfe}
 @media(prefers-color-scheme:dark){:root{--bg:#0e1621;--bar:#17212b;--card:#182533;--hover:#1f2f40;--soft:#22303d;--text:#f5f7f9;--dim:#91a2b2;--link:#6ab3f3;--btn:#2f6ea5;--on:#2b5278;--warn:#f0b35c;--deepseek:#8fa5ff}}
@@ -37,12 +37,18 @@ summary{cursor:pointer;color:var(--link);margin-top:24px}pre{white-space:pre-wra
 .pill.fix{color:var(--warn)}.pill.fix[aria-pressed=true]{background:var(--warn);color:var(--bg)}
 @media(max-width:760px){.wide{padding-inline:16px}.bar .wide{height:auto;flex-wrap:wrap;gap:0;padding-block:6px 12px}nav{width:100%}nav button{flex:1;padding:12px 4px;text-align:center}input{width:100%;margin-top:12px}main{padding-top:22px}h1{font-size:26px}.title{flex-wrap:wrap;gap:14px}.title .who{margin-left:0;width:100%}.pick{grid-template-columns:1fr;gap:8px}.pick>span{padding-top:8px}.tile{min-height:0;padding:20px}dialog{padding:24px}}
 </style>
-<header class="bar"><div class="wide"><nav id="tabs" aria-label="Разделы"></nav><input type="search" id="q" placeholder="Найти скилл" aria-label="Найти скилл"></div></header>
+<header class="bar"><div class="wide"><nav id="tabs" aria-label="Sections"></nav><input type="search" id="q" placeholder="Find a skill" aria-label="Find a skill"></div></header>
 <main class="wide" id="view"></main>
 <dialog id="card" aria-labelledby="card-name"></dialog>
 <script>
 const D = /*DATA*/null;
 const $ = id => document.getElementById(id);
+const L = (en, ru) => (D.lang === 'ru' ? ru : en);
+document.documentElement.lang = D.lang;
+document.title = L('Skill library', 'Библиотека скиллов');
+$('tabs').setAttribute('aria-label', L('Sections', 'Разделы'));
+$('q').placeholder = L('Find a skill', 'Найти скилл');
+$('q').setAttribute('aria-label', $('q').placeholder);
 const el = (tag, props = {}, ...kids) => {
   const n = document.createElement(tag);
   for (const [k, v] of Object.entries(props)) if (k in n && k !== 'style') n[k] = v; else n.setAttribute(k, v);
@@ -50,18 +56,18 @@ const el = (tag, props = {}, ...kids) => {
   return n;
 };
 const count = (n, one, few, many) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? one : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? few : many}`;
-const skills = n => count(n, 'скилл', 'скилла', 'скиллов');
-const calm = ['ок', 'только здесь', 'не из библиотеки', 'оригинал библиотеки'];
+const skills = n => L(`${n} ${n === 1 ? 'skill' : 'skills'}`, count(n, 'скилл', 'скилла', 'скиллов'));
+const calm = ['ok', 'local', 'stranger', 'original'];
 
 const global = D.targets.find(t => t.id === 'global'), projects = D.targets.filter(t => t !== global);
 const others = D.shown; // агент со своим набором
 const about = new Map(Object.entries(D.captions.topics).flatMap(([topic, list]) => Object.entries(list).map(([name, text]) => [name, { topic, text }])));
 const caption = s => about.get(s.name)?.text ?? s.description;
-const title = t => t === global ? 'Глобально' : D.captions.projects[t.label] ?? t.label;
+const title = t => t === global ? L('Global', 'Глобально') : D.captions.projects[t.label] ?? t.label;
 const packTitle = k => D.packs[k].title ?? k;
 // Обе причины значат одно: в проекте лежит своя копия, а не та, что раздаёт библиотека.
-const reason = s => (/свой скилл с таким именем|дубль глобального, содержание другое/.test(s.state) ? 'Своя копия вместо общей' : s.state);
-const trouble = (t, s) => !t.untouched && (s.todo || s.stop || s.warn || !calm.includes(s.state));
+const reason = s => (['foreign', 'twin-differs'].includes(s.code) ? L('Its own copy instead of the shared one', 'Своя копия вместо общей') : s.state);
+const trouble = (t, s) => !t.untouched && (s.todo || s.stop || s.warn || !calm.includes(s.code));
 const everything = [...D.targets, ...others].flatMap(t => t.skills);
 const byName = name => everything.find(s => s.name === name);
 const stands = name => D.targets.filter(t => t.skills.some(s => s.name === name));
@@ -81,20 +87,20 @@ function access(agent, t, s) {
   if (row?.absent) return null;
   if (row && !row.error) return row.missing.includes(s.name) ? null : row.manual.includes(s.name) ? 'hand' : 'auto';
   const here = t.skills.find(x => x.name === s.name) ?? s;
-  if (!(agent.id === 'claude-code' ? here.seen.claude : here.seen.agents)) return null;
+  if (!here.seen[agent.id]) return null;
   return agent.id === 'codex' && here.manual.codex ? 'hand' : 'auto';
 }
 const elsewhere = s => others.filter(o => o.skills.some(x => x.name === s.name));
 function viewers(s, t = stands(s.name)[0]) {
   return [...(t ? D.agents.map(a => [a.id, a.title, access(a, t, s)]) : []), ...elsewhere(s).map(o => [o.label, o.label, 'auto'])].filter(v => v[2]);
 }
-const how = { auto: 'выбирает сам', hand: 'если назвать' };
+const how = { auto: L('picks it itself', 'выбирает сам'), hand: L('when named', 'если назвать') };
 const who = (s, t) => el('div', { className: 'who' }, viewers(s, t).map(([id, name, mode]) => icon(id, `${name}: ${how[mode]}`, mode === 'hand')));
 const whoIn = t => el('div', { className: 'who' }, D.agents.map(a => {
   const row = D.live?.find(r => r.agent === a.id && r.place === t.id);
   if (row?.absent) return null;
   const blind = row?.error || row?.missing.length;
-  return icon(a.id, blind ? `${a.title}: ${row.error ?? `не видит ${row.missing.join(', ')}`}` : `${a.title} видит все скиллы`, blind);
+  return icon(a.id, blind ? `${a.title}: ${row.error ?? L(`does not see ${row.missing.join(', ')}`, `не видит ${row.missing.join(', ')}`)}` : L(`${a.title} sees every skill`, `${a.title} видит все скиллы`), blind);
 }));
 
 // --- Экраны. Адрес после # хранит место, поэтому «Назад» в браузере работает.
@@ -109,38 +115,39 @@ const tile = (s, here) => {
   return el('button', { className: 'tile skill', onclick: () => open(s) }, el('div', { className: 'name' }, s.name), el('div', { className: 'dim' }, caption(s)), bad && el('div', { className: 'warn' }, reason(bad)), who(s, here));
 };
 const grid = (list, here) => el('div', { className: 'grid' }, list.map(s => tile(s, here)));
-const heading = (back, sign, name, note, right) => el('div', { className: 'title' }, back && el('button', { className: 'back', 'aria-label': 'Назад', onclick: back }, '←'), sign, el('div', {}, el('h1', {}, name), el('p', { className: 'dim' }, note)), right);
+const heading = (back, sign, name, note, right) => el('div', { className: 'title' }, back && el('button', { className: 'back', 'aria-label': L('Back', 'Назад'), onclick: back }, '←'), sign, el('div', {}, el('h1', {}, name), el('p', { className: 'dim' }, note)), right);
 
 function projectsPage() {
   return el('div', { className: 'grid' }, projects.map((t, i) => {
     const bad = t.skills.filter(s => trouble(t, s)).length;
     return el(t.exists ? 'button' : 'div', { className: 'tile', ...(t.exists && { onclick: () => go('projects', t.label) }) },
-      el('div', { className: 'top' }, mark(title(t), i), el('div', {}, el('div', { className: 'name' }, title(t)), el('div', { className: 'dim' }, t.exists ? skills(t.skills.length + inherited(t).length) : 'Нет на этом компьютере'), bad > 0 && el('div', { className: 'warn' }, `Расходятся с библиотекой: ${bad}`))),
+      el('div', { className: 'top' }, mark(title(t), i), el('div', {}, el('div', { className: 'name' }, title(t)), el('div', { className: 'dim' }, t.exists ? skills(t.skills.length + inherited(t).length) : L('Not on this computer', 'Нет на этом компьютере')), bad > 0 && el('div', { className: 'warn' }, L(`Differ from the library: ${bad}`, `Расходятся с библиотекой: ${bad}`)))),
       t.exists && whoIn(t));
   }), Object.entries(D.closed).map(([name, why], i) => el('div', { className: 'tile' }, el('div', { className: 'top' }, mark(name, projects.length + i), el('div', { className: 'name' }, name)), el('div', { className: 'dim' }, why))));
 }
 
 function projectPage(t, chosen) {
   const sections = [];
+  const FIX = L('Fix', 'Исправить'), OWN = L('Own', 'Свои'), PACKS = L('Packs', 'Паки'), ALL = L('Everywhere', 'Везде');
   const add = (kind, name, list) => list.length && sections.push({ kind, name, list, key: `${kind}: ${name}` });
   const mine = own(t);
-  add('Исправить', 'Расходятся с библиотекой', t.skills.filter(s => trouble(t, s)));
-  for (const topic of Object.keys(D.captions.topics)) add('Свои', topic, mine.filter(s => about.get(s.name)?.topic === topic));
-  add('Свои', 'Остальные', mine.filter(s => !about.has(s.name)));
-  for (const k of Object.keys(D.packs)) add('Паки', packTitle(k), t.skills.filter(s => s.packs[0] === k));
-  add('Паки', 'Отдельно', t.skills.filter(s => !s.packs.length && !mine.includes(s)));
-  add('Везде', 'Глобальные', inherited(t));
+  add(FIX, L('Differ from the library', 'Расходятся с библиотекой'), t.skills.filter(s => trouble(t, s)));
+  for (const topic of Object.keys(D.captions.topics)) add(OWN, topic, mine.filter(s => about.get(s.name)?.topic === topic));
+  add(OWN, L('Other', 'Остальные'), mine.filter(s => !about.has(s.name)));
+  for (const k of Object.keys(D.packs)) add(PACKS, packTitle(k), t.skills.filter(s => s.packs[0] === k));
+  add(PACKS, L('Separate', 'Отдельно'), t.skills.filter(s => !s.packs.length && !mine.includes(s)));
+  add(ALL, L('Global', 'Глобальные'), inherited(t));
   const now = sections.find(s => s.key === chosen) ?? sections[0];
-  const pills = kind => sections.filter(s => s.kind === kind).map(s => el('button', { className: kind === 'Исправить' ? 'pill fix' : 'pill', 'aria-pressed': String(s === now), onclick: () => go('projects', t.label, s.key) }, s.name, el('b', {}, s.list.length)));
+  const pills = kind => sections.filter(s => s.kind === kind).map(s => el('button', { className: kind === FIX ? 'pill fix' : 'pill', 'aria-pressed': String(s === now), onclick: () => go('projects', t.label, s.key) }, s.name, el('b', {}, s.list.length)));
   return [heading(() => go('projects'), mark(title(t), projects.indexOf(t)), title(t), skills(t.skills.length + inherited(t).length), whoIn(t)),
-    el('div', { className: 'pick' }, ['Исправить', 'Свои', 'Паки', 'Везде'].map(kind => { const p = pills(kind); return p.length ? [el('span', {}, kind), el('div', { className: 'pills' }, p)] : null; })),
-    now ? grid(now.list, t) : el('p', { className: 'dim' }, 'Скиллов нет.')];
+    el('div', { className: 'pick' }, [FIX, OWN, PACKS, ALL].map(kind => { const p = pills(kind); return p.length ? [el('span', {}, kind), el('div', { className: 'pills' }, p)] : null; })),
+    now ? grid(now.list, t) : el('p', { className: 'dim' }, L('No skills.', 'Скиллов нет.'))];
 }
 
 function globalPage() {
-  return [heading(null, null, 'Глобально', skills(global.skills.length), whoIn(global)), grid(global.skills, global), others.map(o => {
+  return [heading(null, null, L('Global', 'Глобально'), skills(global.skills.length), whoIn(global)), grid(global.skills, global), others.map(o => {
     const only = o.skills.filter(s => !global.skills.some(g => g.name === s.name));
-    return only.length ? [el('h2', { className: 'part' }, `Ещё видит ${o.label}`), grid(only)] : null;
+    return only.length ? [el('h2', { className: 'part' }, L(`Also visible to ${o.label}`, `Ещё видит ${o.label}`)), grid(only)] : null;
   })];
 }
 
@@ -149,15 +156,15 @@ const packPlaces = k => D.targets.filter(t => t.items.includes(k));
 function packsPage() {
   return el('div', { className: 'grid' }, Object.keys(D.packs).map((k, i) => el('button', { className: 'tile', onclick: () => go('packs', k) },
     el('div', { className: 'top' }, mark(packTitle(k), i), el('div', {}, el('div', { className: 'name' }, packTitle(k)), el('div', { className: 'dim' }, skills(D.packs[k].skills.length)))),
-    el('div', { className: 'dim' }, packPlaces(k).map(title).join(', ') || 'Пока нигде'))));
+    el('div', { className: 'dim' }, packPlaces(k).map(title).join(', ') || L('Nowhere yet', 'Пока нигде')))));
 }
 function packPage(k) {
   const pulled = [...new Set(D.targets.flatMap(t => t.skills).filter(s => s.packs.includes(k) && !inPack(k).some(x => x.name === s.name)).map(s => s.name))].map(byName);
   return [heading(() => go('packs'), mark(packTitle(k), Object.keys(D.packs).indexOf(k)), packTitle(k), skills(D.packs[k].skills.length)),
-    el('div', { className: 'pick' }, el('span', {}, 'Стоит'), places(packPlaces(k))), grid(inPack(k)),
-    pulled.length > 0 && [el('h2', { className: 'part' }, 'Ставятся вместе с ним'), grid(pulled)]];
+    el('div', { className: 'pick' }, el('span', {}, L('Installed in', 'Стоит')), places(packPlaces(k))), grid(inPack(k)),
+    pulled.length > 0 && [el('h2', { className: 'part' }, L('Installed along with it', 'Ставятся вместе с ним')), grid(pulled)]];
 }
-const places = list => el('div', { className: 'places' }, list.length ? list.map(t => el('button', { onclick: () => { $('card').close(); t === global ? go('global') : go('projects', t.label); } }, t === global ? 'Во всех проектах' : title(t))) : el('span', { className: 'dim' }, 'Пока нигде'));
+const places = list => el('div', { className: 'places' }, list.length ? list.map(t => el('button', { onclick: () => { $('card').close(); t === global ? go('global') : go('projects', t.label); } }, t === global ? L('In every project', 'Во всех проектах') : title(t))) : el('span', { className: 'dim' }, L('Nowhere yet', 'Пока нигде')));
 
 // --- Один скилл
 
@@ -167,28 +174,28 @@ function ask(label, text, main) {
     try { await navigator.clipboard.writeText(text); } catch {
       const t = el('textarea', { value: text }); $('card').append(t); t.select(); document.execCommand('copy'); t.remove();
     }
-    b.textContent = 'Скопировано, вставь агенту'; setTimeout(() => { b.textContent = label; }, 2500);
+    b.textContent = L('Copied, paste it to your agent', 'Скопировано, вставь агенту'); setTimeout(() => { b.textContent = label; }, 2500);
   };
   return b;
 }
 function open(s) {
   const at = stands(s.name), rows = at.map(t => [t, t.skills.find(x => x.name === s.name)]);
-  const original = rows.find(([, x]) => x.state === 'оригинал библиотеки')?.[1];
+  const original = rows.find(([, x]) => x.code === 'original')?.[1];
   const source = !original && rows.map(([, x]) => x.ref).find(r => r?.includes('@'))?.replace(/@[^@]*$/, '');
   const where = at.map(title).join(', ') || elsewhere(s).map(o => o.label).join(', ');
-  const day = D.opened?.[s.name] && new Date(D.opened[s.name]).toLocaleDateString('ru', { day: 'numeric', month: 'long' });
-  const plan = ' Сначала покажи план и дождись моего согласия.';
+  const day = D.opened?.[s.name] && new Date(D.opened[s.name]).toLocaleDateString(D.lang, { day: 'numeric', month: 'long' });
+  const plan = L(' Show me the plan first and wait for my approval.', ' Сначала покажи план и дождись моего согласия.');
   $('card').replaceChildren(el('h1', { id: 'card-name', tabindex: '-1', autofocus: true }, s.name), el('p', {}, caption(s)),
     ...rows.filter(([t, x]) => trouble(t, x)).map(([t, x]) => el('p', { className: 'warn' }, `${title(t)}: ${reason(x).toLowerCase()}`)),
-    el('h2', {}, 'Кто видит'), el('div', { className: 'see' }, viewers(s).map(([id, name, mode]) => [icon(id, name), el('span', {}, name), el('span', { className: 'dim' }, how[mode])])),
-    el('h2', {}, 'Где стоит'), at.length ? places(at) : el('div', {}, where),
+    el('h2', {}, L('Who sees it', 'Кто видит')), el('div', { className: 'see' }, viewers(s).map(([id, name, mode]) => [icon(id, name), el('span', {}, name), el('span', { className: 'dim' }, how[mode])])),
+    el('h2', {}, L('Where it is installed', 'Где стоит')), at.length ? places(at) : el('div', {}, where),
     el('div', { className: 'acts' },
-      source ? ask('Проверить новую версию', `Проверь новую версию скилла ${s.name} из ${source} в библиотеке скиллов. Покажи, что изменилось, и дождись моего согласия.`, true) : ask('Изменить', `Измени скилл ${s.name} (${(original ?? s).path}): <что изменить>.`, true),
-      ask('Поставить в проект', `Поставь скилл ${s.name} в проект <назови проект> через библиотеку скиллов.${plan}`),
-      ask('Убрать', `Убери скилл ${s.name} из <назови проект или «отовсюду»>. Сейчас стоит: ${where}. Проверь, кто его вызывает.${plan}`),
-      el('button', { className: 'act', onclick: () => $('card').close() }, 'Закрыть')),
-    el('details', {}, el('summary', {}, 'Подробнее'),
-      el('p', { className: 'dim' }, `${source ? `Источник – ${source} · ${D.sources?.[source]?.slice(0, 8) ?? "версия не записана"}.` : 'Свой скилл.'} ${D.opened ? day ? `Последний раз открывали примерно ${day}.` : `Не открывали больше ${D.days} дней.` : ''}`),
+      source ? ask(L('Check for a new version', 'Проверить новую версию'), L(`Check for a new version of the skill ${s.name} from ${source} in the skill library. Show me what changed and wait for my approval.`, `Проверь новую версию скилла ${s.name} из ${source} в библиотеке скиллов. Покажи, что изменилось, и дождись моего согласия.`), true) : ask(L('Change', 'Изменить'), L(`Change the skill ${s.name} (${(original ?? s).path}): <what to change>.`, `Измени скилл ${s.name} (${(original ?? s).path}): <что изменить>.`), true),
+      ask(L('Install in a project', 'Поставить в проект'), L(`Install the skill ${s.name} in the project <name the project> through the skill library.`, `Поставь скилл ${s.name} в проект <назови проект> через библиотеку скиллов.`) + plan),
+      ask(L('Remove', 'Убрать'), L(`Remove the skill ${s.name} from <name the project or “everywhere”>. Installed now: ${where}. Check what calls it.`, `Убери скилл ${s.name} из <назови проект или «отовсюду»>. Сейчас стоит: ${where}. Проверь, кто его вызывает.`) + plan),
+      el('button', { className: 'act', onclick: () => $('card').close() }, L('Close', 'Закрыть'))),
+    el('details', {}, el('summary', {}, L('Details', 'Подробнее')),
+      el('p', { className: 'dim' }, `${source ? `${L('Source', 'Источник')} – ${source} · ${D.sources?.[source]?.slice(0, 8) ?? L('version not recorded', 'версия не записана')}.` : L('Your own skill.', 'Свой скилл.')} ${D.opened ? day ? L(`Last opened around ${day}.`, `Последний раз открывали примерно ${day}.`) : L(`Not opened for more than ${D.days} days.`, `Не открывали больше ${D.days} дней.`) : ''}`),
       el('pre', {}, s.text)));
   $('card').showModal(); $('card').scrollTop = 0;
 }
@@ -196,7 +203,7 @@ $('card').addEventListener('click', e => { if (e.target === $('card')) $('card')
 
 // --- Сборка
 
-const tabs = { global: 'Глобально', projects: 'Проекты', packs: 'Паки' };
+const tabs = { global: L('Global', 'Глобально'), projects: L('Projects', 'Проекты'), packs: L('Packs', 'Паки') };
 let shown = '';
 function draw() {
   const [tab = 'projects', item, part] = location.hash.slice(1).split('/').filter(Boolean).map(decodeURIComponent);
@@ -204,13 +211,13 @@ function draw() {
   let page;
   if (q) {
     const found = [...new Set(everything.map(s => s.name))].sort().map(byName).filter(s => `${s.name} ${caption(s)} ${s.description}`.toLowerCase().includes(q));
-    page = found.length ? grid(found) : el('p', { className: 'dim' }, 'Ничего не нашлось. Попробуй другое слово.');
+    page = found.length ? grid(found) : el('p', { className: 'dim' }, L('Nothing found. Try another word.', 'Ничего не нашлось. Попробуй другое слово.'));
   } else if (tab === 'global') page = globalPage();
   else if (tab === 'packs') page = D.packs[item] ? packPage(item) : packsPage();
   else { const t = projects.find(t => t.label === item && t.exists); page = t ? projectPage(t, part) : projectsPage(); }
   $('tabs').replaceChildren(...Object.entries(tabs).map(([k, name]) => el('button', { ...(!q && k === (tabs[tab] ? tab : 'projects') && { 'aria-current': 'page' }), onclick: () => go(k) }, name)));
   if (!q && !everything.length && !Object.keys(D.packs).length)
-    page = [el('p', { className: 'dim' }, 'Скиллов пока нет. Попроси агента добавить первый скилл по ссылке или подключить твою папку. Укажи, где он нужен – глобально или в проекте.'), page];
+    page = [el('p', { className: 'dim' }, L('No skills yet. Ask your agent to add the first one by link or to connect your folder. Say where you need it: globally or in a project.', 'Скиллов пока нет. Попроси агента добавить первый скилл по ссылке или подключить твою папку. Укажи, где он нужен – глобально или в проекте.')), page];
   $('view').replaceChildren(...[page].flat(9).filter(Boolean));
   const place = `${tab}/${item}`;
   if (place !== shown) scrollTo(0, 0);

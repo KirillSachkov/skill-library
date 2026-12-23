@@ -1,24 +1,36 @@
-# Библиотека скиллов
+# Skill library
 
-Управляй скиллами на своём компьютере из одного места. Подключай их глобально, собирай паки для нескольких проектов и оставляй локальные процедуры в том проекте, которому они нужны.
+English · [Русский](README.ru.md)
 
-В комплекте один скилл – `skill-library`. Он помогает агенту управлять библиотекой из любого проекта. Реестр пустой. Ты сам выбираешь скиллы, паки и источники. Отдельный сервер и аккаунт не нужны.
+Manage the agent skills on your computer from one place. Connect them globally, build packs for several projects, and leave local procedures in the project that needs them.
 
-## Как установить
+The set holds one skill, `skill-library`. It helps an agent manage the library from any project. The registry is empty. You choose the skills, packs and sources yourself. No separate server or account is needed.
 
-Открой своего агента в папке с общими правилами или в проекте, где хочешь хранить библиотеку. Если такой папки пока нет, агент поможет выбрать её. Отправь ему сообщение.
+## How to install
+
+Open your agent in the folder with your shared rules or in the project where you want to keep the library. If you have no such folder yet, the agent will help you choose one. Send it this message.
 
 ```text
-Прочитай https://github.com/KirillSachkov/skill-library/blob/main/INSTALL.md
-и установи механизм управления скиллами. Покажи, где будут лежать
-файлы и как агенты найдут библиотеку из других проектов. Дождись моего ответа.
+Read https://github.com/KirillSachkov/skill-library/blob/main/INSTALL.md
+and install the skill manager. Show me where the files will live
+and how agents will find the library from other projects. Wait for my answer.
 ```
 
-Нужны Git и Node.js 20+. Проверка видимости поддерживает Codex, Claude Code, OpenCode и DeepSeek Harness. [Автотесты](https://github.com/KirillSachkov/skill-library/actions/workflows/portable.yml) запускаются на macOS, Windows и Linux. Они проверяют файловые операции и имитируют команду клиента. Установленные у тебя клиенты проверяет команда `agents`.
+Git and Node.js 20+ are required.
 
-## Установка вручную
+## Which agents are supported
 
-Скопируй `skills/` в постоянное место, где ещё нет такой папки. В `skills/skills.json` оставь в `agents` свои клиенты. Из родительской папки посмотри план и, если согласен, выполни вторую команду.
+A skill is stored in the open [Agent Skills](https://agentskills.io) format and lives in the shared `.agents/skills` folder.
+
+- **Codex, Claude Code, OpenCode, DeepSeek Harness and Gemini CLI.** The `agents` command asks the client itself which skills it sees. No model is called.
+- **Cursor, GitHub Copilot, Goose, Kiro CLI, Pi, Qwen Code and Windsurf.** According to their documentation, they read the same folder. The command checks that the files are in place.
+- **Other clients with their own skills folder.** Name it in `skills.json`, and the library will place links there.
+
+The [automated tests](https://github.com/KirillSachkov/skill-library/actions/workflows/portable.yml) run on macOS, Windows and Linux. They check file operations and imitate a client command. The clients you have installed are checked by the `agents` command.
+
+## Manual installation
+
+Copy `skills/` to a permanent place that has no such folder yet. In `skills/skills.json`, keep your own clients in `agents`. The language of messages comes from the system; to fix it, add the line `"lang": "en"`. From the parent folder, look at the plan and, if you agree, run the second command.
 
 ```sh
 node skills/skills.mjs add global own/skill-library
@@ -27,16 +39,16 @@ node skills/skills.mjs status --check
 node skills/skills.mjs agents global
 ```
 
-Открой новый чат. Для установки только в корне библиотеки замени `global` на `.` в обеих командах `add` и в проверке `agents`. Для проверки самой раздачи до установки выполни `node --test tests/portable.test.mjs` из корня скачанного репозитория.
+Open a new chat. To install only in the library root, replace `global` with `.` in both `add` commands and in the `agents` check. To check the set itself before installing, run `node --test tests/portable.test.mjs` from the root of the downloaded repository.
 
-## Как пользоваться
+## How to use it
 
-- «Покажи, какие скиллы уже стоят глобально и в этом проекте».
-- «Добавь этот скилл по ссылке только в текущий проект».
-- «Сделай мой скилл доступным во всех проектах».
-- «Собери из этих скиллов пак и подключи к двум проектам».
-- «Проверь, что изменилось у авторов. Покажи разницу до обновления».
+- “Show which skills are already installed globally and in this project.”
+- “Add the skill from this link to the current project only.”
+- “Make my skill available in every project.”
+- “Build a pack from these skills and connect it to two projects.”
+- “Check what the authors changed. Show me the difference before updating.”
 
-Агент показывает план и ждёт согласия. Список установок и версии хранятся у тебя. На другом компьютере можно восстановить их из своего Git-репозитория.
+The agent shows a plan and waits for approval. The list of installations and the versions stay with you. On another computer you can restore them from your own Git repository.
 
-[Установка и перенос](INSTALL.md) · [Команды и правила](skills/README.md) · [Лицензия MIT](LICENSE)
+[Installing and moving](INSTALL.md) · [Commands and rules](skills/README.md) · [MIT license](LICENSE)

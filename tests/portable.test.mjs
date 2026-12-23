@@ -23,9 +23,9 @@ function device(t, copy = source) {
   const config = path.join(lib, 'skills.json');
   function run(cmd, args, expected = 0, cwd = root, extra = {}) {
     const r = spawnSync(cmd, args, { cwd, encoding: 'utf8', env: { ...process.env,
-      SKILLS_USER_DIR: root, HOME: root, USERPROFILE: root, TMPDIR: root, TEMP: root, TMP: root, ...extra } });
+      SKILLS_USER_DIR: root, SKILLS_LANG: 'en', HOME: root, USERPROFILE: root, TMPDIR: root, TEMP: root, TMP: root, ...extra } });
     assert.equal(r.status, expected, [r.error, r.stdout, r.stderr].join('\n'));
-    return r.stdout;
+    return r.stdout + (expected ? r.stderr : '');
   }
   const git = (...args) => run('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', ...args]);
   const cli = (args, code, env) => run(process.execPath, [path.join(lib, 'skills.mjs'), ...args], code, app, env);
@@ -48,7 +48,7 @@ test('one manager, no selected content, preview, install, repeat, remove', t => 
   for (const dir of ['.agents', '.claude'])
     assert.equal(fs.realpathSync(path.join(root, dir, 'skills', 'skill-library', 'SKILL.md')), fs.realpathSync(manager));
   cli(['status', '--check']);
-  assert.match(cli(['sync']), /Менять нечего/);
+  assert.match(cli(['sync']), /Nothing to change/);
   const map = path.join(root, 'map.html');
   cli(['map', map, '--fast']);
   assert.match(fs.readFileSync(map, 'utf8'), /skill-library/);
@@ -118,7 +118,7 @@ test('detect a client on PATH, distinguish missing clients', t => {
   put(path.join(bin, 'response'), data);
   put(exe, windows ? '@type "%~dp0response"\r\n' : '#!/bin/sh\n/bin/cat "' + bin + '/response"\n');
   fs.chmodSync(exe, 0o755);
-  assert.match(cli(['agents', 'global'], 0, { PATH: bin }), /видит 1/);
+  assert.match(cli(['agents', 'global'], 0, { PATH: bin }), /sees 1/);
 });
 
 test('foreign skill and unrelated project files survive a name conflict', t => {
@@ -170,4 +170,119 @@ test('preserve unrelated staging directory and project-only procedures', t => {
   cli(['drop', app, 'demo', '--apply']);
   assert.equal(fs.readFileSync(note, 'utf8'), 'keep');
   assert.match(fs.readFileSync(skill(app, 'private'), 'utf8'), /project only/);
+});
+
+test('messages and the map follow the chosen language', t => {
+  const { root, cli, config } = device(t);
+  assert.match(cli(['status'], 0, { SKILLS_LANG: 'ru' }), /Всё совпадает/);
+  assert.doesNotMatch(cli(['status']) + cli(['help']), /[а-я]/i);
+  put(config, JSON.stringify({ ...json(config), lang: 'ru' }));
+  assert.match(cli(['status'], 0, { SKILLS_LANG: '' }), /Всё совпадает/);
+  const map = path.join(root, 'map.html');
+  cli(['map', map, '--fast'], 0, { SKILLS_LANG: '' });
+  assert.match(fs.readFileSync(map, 'utf8'), /"lang":"ru"/);
+  put(config, JSON.stringify({ ...json(config), lang: 'de' }));
+  assert.match(cli(['status'], 2), /lang is "en" or "ru"/);
+});
+
+test('both languages of the guides say the same', () => {
+  const root = path.join(source, '..');
+  const shape = file => {
+    const text = fs.readFileSync(file, 'utf8').replaceAll('\r\n', '\n');
+    const code = [...text.matchAll(/```(?:bash|sh|json)\n([\s\S]*?)```/g)].map(m => m[1].replace(/\s+# .*$/gm, '').replace(/<[^>]+>|\[(?!-)[^\]]+\]|\S+\/\S+@\S+/g, '_'));
+    const links = [...text.matchAll(/\]\(([^)#]+)\)/g)].map(m => m[1].replace('.ru.md', '.md')).slice(1);
+    for (const link of [...text.matchAll(/\]\(([^):#]+)(?:#[^)]*)?\)/g)].map(m => m[1])) assert.ok(fs.existsSync(path.join(path.dirname(file), link)), `${file}: ${link}`);
+    return { code, links, headings: [...text.matchAll(/^(#+) /gm)].map(m => m[1]), items: text.match(/^(?:- |\d\. |\| )/gm)?.length };
+  };
+  for (const name of ['README', 'INSTALL', 'skills/README'])
+    assert.deepEqual(shape(path.join(root, `${name}.ru.md`)), shape(path.join(root, `${name}.md`)), name);
+});
+
+test('clients with a shared folder, with their own folder and unknown ones', t => {
+  const { root, app, lib, cli, config } = device(t);
+  const setup = extra => put(config, JSON.stringify({ ...json(config), ...extra }));
+  put(path.join(lib, 'own', 'demo', 'SKILL.md'), fixture('demo', 'test'));
+  setup({ agents: ['cursor', 'trae', 'antigravity'], folders: { trae: '.trae/skills', antigravity: { global: '.gemini/config/skills' } } });
+  cli(['add', app, 'own/demo', '--apply']);
+  cli(['add', 'global', 'own/skill-library', '--apply']);
+  const at = (...parts) => fs.existsSync(path.join(...parts, 'SKILL.md'));
+  assert.ok(at(app, '.trae/skills/demo') && at(root, '.trae/skills/skill-library') && at(root, '.gemini/config/skills/skill-library'));
+  assert.ok(!fs.existsSync(path.join(app, '.gemini')) && !fs.existsSync(path.join(app, '.claude')));
+  cli(['status', '--check']);
+  assert.match(cli(['agents']), /Cursor +sees 2 \(by folders, not asked\)/);
+  fs.rmSync(path.join(app, '.trae', 'skills', 'demo'), { recursive: true });
+  assert.match(cli(['agents', app], 1), /trae .*DOES NOT SEE: demo/);
+  cli(['sync', '--apply']);
+  cli(['drop', app, 'demo', '--apply']);
+  assert.ok(!fs.existsSync(path.join(app, '.trae', 'skills', 'demo')) && !at(app, '.agents/skills/demo'));
+  setup({ folders: { trae: '../outside', antigravity: '.x' } });
+  assert.match(cli(['status'], 2), /must stay inside/);
+  setup({ folders: {} });
+  assert.match(cli(['status'], 2), /unknown agent trae/);
+});
+
+test('a skill that strict clients would skip is reported before and after installing', t => {
+  const { app, lib, cli } = device(t);
+  put(path.join(lib, 'own', 'demo', 'SKILL.md'), '---\nname: other\n---\nbody\n');
+  assert.match(cli(['add', app, 'own/demo']), /some agents will skip it: name is other, the folder is demo; no description/);
+  cli(['add', app, 'own/demo', '--apply']);
+  assert.match(cli(['status', '--check'], 1), /some agents will skip it/);
+  put(path.join(lib, 'own', 'demo', 'SKILL.md'), fixture('demo', 'test'));
+  cli(['sync', '--apply']);
+  cli(['status', '--check']);
+});
+
+test('author keeps mirrors for clients and links inside a skill', t => {
+  const { root, app, git, cli } = device(t);
+  const repo = path.join(root, 'author'), link = pathToFileURL(repo).href;
+  git('init', '-q', repo);
+  put(path.join(repo, 'skills', 'sample', 'SKILL.md'), fixture('sample', 'original'));
+  put(path.join(repo, '.claude', 'skills', 'sample', 'SKILL.md'), fixture('sample', 'mirror'));
+  put(path.join(repo, 'shared.md'), 'shared text');
+  git('-C', repo, 'add', '.');
+  // Ссылки пишем прямо в индекс: в Windows их нельзя создать без прав.
+  const linked = (at, to) => {
+    put(path.join(root, 'target'), to);
+    const id = git('-C', repo, 'hash-object', '-w', path.join(root, 'target')).trim();
+    git('-C', repo, 'update-index', '--add', '--cacheinfo', `120000,${id},skills/sample/${at}`);
+  };
+  linked('shared.md', '../../shared.md');
+  linked('outside.md', '../../../target');
+  git('-C', repo, 'commit', '-qm', 'first');
+  cli(['get', link + '@sample']);
+  cli(['add', app, link + '@sample', '--apply']);
+  const dir = path.dirname(skill(app, 'sample'));
+  assert.match(fs.readFileSync(path.join(dir, 'SKILL.md'), 'utf8'), /original/);
+  assert.equal(fs.readFileSync(path.join(dir, 'shared.md'), 'utf8'), 'shared text');
+  assert.equal(fs.readFileSync(path.join(dir, 'outside.md'), 'utf8'), '../../../target');
+  assert.match(cli(['get', link + '@absent'], 2), /at the recorded version/);
+});
+
+test('a global change leaves other pending project updates for their own sync', t => {
+  const { root, app, lib, cli } = device(t);
+  for (const n of ['one', 'two']) put(path.join(lib, 'own', n, 'SKILL.md'), fixture(n, 'v1'));
+  cli(['add', app, 'own/one', '--apply']);
+  put(path.join(lib, 'own', 'one', 'SKILL.md'), fixture('one', 'v2'));
+  cli(['add', 'global', 'own/two', '--apply']);
+  assert.ok(fs.existsSync(skill(root, 'two')));
+  assert.match(fs.readFileSync(skill(app, 'one'), 'utf8'), /v1/);
+  cli(['sync', app, '--apply']);
+  assert.match(fs.readFileSync(skill(app, 'one'), 'utf8'), /v2/);
+});
+
+test('a skill only in the Claude Code folder is reported as hidden from the others', t => {
+  const { app, cli } = device(t);
+  put(path.join(app, '.claude', 'skills', 'mine', 'SKILL.md'), fixture('mine', 'test'));
+  cli(['add', app, 'own/skill-library', '--apply']);
+  assert.match(cli(['status', app]), /mine .*not visible to Codex, OpenCode, DeepSeek Harness/);
+});
+
+test('mistakes in a command or a file end with a short message', t => {
+  const { cli, config } = device(t);
+  assert.match(cli(['stat'], 2), /no command stat/);
+  assert.match(cli(['sync', '--aply'], 2), /no option --aply/);
+  put(config, '{');
+  const out = cli(['status'], 2);
+  assert.match(out, /^Failed: .*skills\.json/);
+  assert.doesNotMatch(out, /at readJson/);
 });

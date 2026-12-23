@@ -1,25 +1,27 @@
-# Установка библиотеки агентом
+# Installing the library with an agent
 
-В комплекте ровно один управляющий скилл `skill-library`. Остальные скиллы, паки и источники выбирает пользователь. Существующие установки сохраняй.
+English · [Русский](INSTALL.ru.md)
 
-## Сначала покажи план
+The set holds exactly one managing skill, `skill-library`. The user chooses all other skills, packs and sources. Keep existing installations.
 
-1. Если получил ссылку, клонируй https://github.com/KirillSachkov/skill-library во временную папку. Изучи `skills/README.md`, `skills/skills.mjs` и `skills/agents.mjs`. Не запускай команды установки скиллов.
-2. Найди корень для библиотеки – существующий проект с общими правилами, выбранный репозиторий или отдельная папка. Если место неоднозначно, предложи вариант. Прочитай действующие инструкции и проверь занятые пути. Если здесь уже есть библиотека, перейди к разделу обновления.
-3. Проверь Git и Node.js 20+. Выясни, какие клиенты установлены. Прочитай `skills/own/skill-library/SKILL.md`, `skills/skills.mjs` и `skills/agents.mjs`. Предложи глобальную установку для управления из любых проектов или локальную в корень библиотеки по выбору пользователя.
-4. Для новой установки в папку без `skills/` подготовь временную копию раздачи. Оставь выбранные клиенты в `agents` файла `skills/skills.json`. Из временной копии вызови `node skills/skills.mjs add global own/skill-library` без применения. Для локальной установки замени `global` на `.` и проверь занятые пути в целевом проекте отдельно. Покажи план, постоянное место, ссылки и найденные конфликты. Дождись согласия.
+## Show the plan first
 
-## Установка
+1. If you were given a link, clone https://github.com/KirillSachkov/skill-library into a temporary folder. Study `skills/README.md`, `skills/skills.mjs` and `skills/agents.mjs`. Do not run the commands that install skills.
+2. Find a root for the library: an existing project with shared rules, a repository the user picked, or a separate folder. If the place is ambiguous, suggest one. Read the instructions in force there and check which paths are taken. If a library is already there, go to the section on updating.
+3. Check Git and Node.js 20+. Find out which clients are installed. Their identifiers and folders are in `skills/README.md`, section “Making a skill visible to every agent”. Read `skills/own/skill-library/SKILL.md`. Offer a global installation for managing skills from any project, or a local one in the library root, as the user prefers.
+4. For a new installation into a folder without `skills/`, prepare a temporary copy of the set. In `skills/skills.json` keep the chosen clients in `agents`, add `folders` for clients that are not listed, and add `lang`, the user's language, `en` or `ru`. From the temporary copy, call `node skills/skills.mjs add global own/skill-library` without applying it. For a local installation, replace `global` with `.` and check the taken paths in the target project separately. Show the plan, the permanent place, the links and any conflicts found. Wait for approval.
 
-1. Скопируй подготовленную папку `skills/` на постоянное место. Сохрани чужие настройки. Не замещай имеющуюся библиотеку чистым реестром.
-2. Из родительской папки повтори план для согласованной цели. Если результат совпадает, выполни ту же команду с `--apply`. Если обнаружены другие файлы или конфликт, остановись и согласуй разницу. Ссылка должна вести в постоянную папку `skills/own/skill-library`.
-3. Выполни `node skills/skills.mjs status --check` и `node skills/skills.mjs agents`. Назови пропущенные клиенты. Сохрани изменения по правилам проекта. В новом чате попроси агента показать скиллы из другого проекта при глобальной установке или из корня библиотеки при локальной.
-4. Если клиент не поддерживает обнаружение скиллов, предложи добавить в его правила указатель на `skills/README.md` с условием «Для управления скиллами и паками». Личный абсолютный путь держи только в локальных настройках.
+## Installation
 
-## Второе устройство
+1. Copy the prepared `skills/` folder to its permanent place. Keep other people's settings. Do not replace an existing library with an empty registry.
+2. From the parent folder, repeat the plan for the agreed target. If the result matches, run the same command with `--apply`. If other files or a conflict turn up, stop and agree on the difference. The link must lead to the permanent `skills/own/skill-library` folder.
+3. Run `node skills/skills.mjs status --check` and `node skills/skills.mjs agents`. Name the clients that were skipped. Save the changes by the project's rules. In a new chat, ask the agent to show the skills: from another project for a global installation, or from the library root for a local one.
+4. If a client cannot discover skills, offer to add a pointer to `skills/README.md` to its rules with the condition “For managing skills and packs”. Keep a personal absolute path only in local settings.
 
-Возьми личный репозиторий пользователя с его библиотекой. Проверь пути к проектам, ссылки, список клиентов и локальные правила на новом устройстве. Отсутствующие проекты и пути к прежнему устройству покажи до установки. Сверь назначения через `status`, покажи план `sync`. После согласия выполни `sync --apply`, затем `status --check` и `agents`. Перечисли пропущенные проекты.
+## A second device
 
-## Обновление механизма
+Take the user's personal repository with their library. Check the project paths, links, list of clients and local rules on the new device. Show missing projects and paths that belong to the previous device before installing. Compare the targets through `status` and show the plan of `sync`. After approval run `sync --apply`, then `status --check` and `agents`. List the skipped projects.
 
-Сравни с новой раздачей управляющий скилл, программу, `agents.mjs`, карту, иконки и руководство. Покажи изменения и после согласия обнови эти файлы. Сохрани личные `skills.json`, `skills.lock.json`, `captions.json`, `HOME.md` и все остальные папки `own/`. Если управляющий скилл изменён вручную, согласуй объединение. Если его ещё нет, предложи подключение по шагам первой установки. Удаление прежних скиллов требует отдельного решения. Проверь правила и `status --check`.
+## Updating the program
+
+Compare the managing skill, `skills.mjs`, `agents.mjs`, `lang.mjs`, the map, the icons and the guide in both languages with the new set. Show the changes and update these files after approval. Keep the personal `skills.json`, `skills.lock.json`, `captions.json`, `HOME.md` and every other folder in `own/`. If the managing skill was edited by hand, agree on how to merge it. If it is not there yet, offer to connect it by the steps of the first installation. Removing earlier skills needs a separate decision. Check the rules and `status --check`.
