@@ -17,6 +17,8 @@ export async function call<T = Record<string, never>>(action: string, data: obje
   }
   if (answer.status === 401) throw new NoKey('key');
   const body = await answer.json();
+  // Turned off by the command while the page was open.
+  if (body.reason === 'left') throw new NoKey('left');
   if (!answer.ok) throw Object.assign(new Error(body.error), { reason: body.reason });
   return body;
 }

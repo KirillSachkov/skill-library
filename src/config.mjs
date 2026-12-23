@@ -69,7 +69,7 @@ export function open(folder = device.library) {
         `The library was taken off this computer. Bring it back: skl connect ${wayBack()}`,
         `Библиотеку на этом компьютере отключили. Вернуть: skl connect ${wayBack()}`,
       ),
-      'no-library',
+      'left',
     );
   if (!folder)
     fail(

@@ -5,7 +5,6 @@ import path from 'node:path';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { LIB } from '../config.mjs';
 import { fail } from '../errors.mjs';
 import { L } from '../lang.mjs';
 
@@ -96,14 +95,17 @@ function page(res, name) {
   return send(res, 200, fs.readFileSync(file), TYPES[path.extname(file)] ?? 'application/octet-stream');
 }
 
-// Every action runs in a process of its own: it reads the files afresh, and a slow download does not stop the panel.
+// Every action runs in a process of its own: it reads the files afresh, also which library this computer has now, and a slow download does not stop the panel.
 // Changes go one by one.
 let queue = Promise.resolve();
 const READS = new Set(['state', 'skill', 'opened', 'agents', 'near', 'search']);
 function work(request) {
+  const worker = path.join(HERE, 'worker.mjs');
   const start = () =>
     new Promise(done => {
-      const child = spawn(process.execPath, [path.join(HERE, 'worker.mjs')], { env: { ...process.env, SKL_LIBRARY: LIB }, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+      // The program can be removed while its panel is still open.
+      if (!fs.existsSync(worker)) return done({ error: L('The program was removed', 'Программу удалили'), reason: 'left' });
+      const child = spawn(process.execPath, [worker], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
       const timer = setTimeout(() => child.kill(), 5 * 60 * 1000);
       let out = '';
       let err = '';

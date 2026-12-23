@@ -240,7 +240,7 @@ const ACTIONS = {
 try {
   const { action, ...data } = JSON.parse(fs.readFileSync(0, 'utf8'));
   if (!Object.hasOwn(ACTIONS, action)) fail(`? ${action}`);
-  cfg.open(process.env.SKL_LIBRARY);
+  cfg.open();
   validate();
   process.stdout.write(JSON.stringify((await ACTIONS[action](data)) ?? {}));
 } catch (e) {

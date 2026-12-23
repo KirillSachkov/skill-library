@@ -246,3 +246,16 @@ test('skills past the library: leave, move, rename, delete, and a search on the 
   ok(exists(path.join(w.lib, 'skills/letters/SKILL.md')) && exists(path.join(w.root, 'notes/letters/SKILL.md')));
   equal((await ask('search', { folder: w.root })).loose[0].have, true);
 });
+
+test('an open panel notices that the command turned the library off, and that it is back', async t => {
+  const w = world(t);
+  const { ask } = await panel(t, w);
+  await ask('state');
+  w.skl(['leave', '--apply']);
+  equal((await ask('state', {}, 422)).reason, 'left');
+  equal((await ask('sync', {}, 422)).reason, 'left');
+  w.skl(['connect', '--apply']);
+  await ask('state');
+  fs.renameSync(w.lib, `${w.lib}-moved`);
+  equal((await ask('state', {}, 422)).reason, 'no-library');
+});
