@@ -115,14 +115,15 @@ function install({ name, skill, at, links, isLink, copies, shared }) {
 }
 
 // Only for agents with folders of their own: the skill stands in those folders, the shared one stays free.
+// The shared one is cleared first: an agent's link may lead through it, and then it has to be made anew.
 function installApart({ name, at, links, isLink, from, value }, connect) {
+  remove(at, name);
   for (const l of links) {
     if (l.off) remove(l.at, name);
     if (!l.use) continue;
     if (isLink) connect(from, l.at);
     else if (stat(l.at)?.isSymbolicLink() || !stat(l.at) || hash(l.at) !== value) copy(from, l.at, name);
   }
-  remove(at, name);
 }
 
 // What is not committed in the skill folders and which branch the project is on: sync writes to someone's repository.

@@ -42,6 +42,9 @@ test('only: your own global skill is a link for the chosen agent, undo brings th
   w.settings.global = ['own/wiki'];
   w.save();
   w.ready();
+  // As on Windows, where the agent's link leads through the shared folder.
+  fs.unlinkSync(w.claude(w.user, 'wiki'));
+  fs.symlinkSync(w.at(w.user, 'wiki'), w.claude(w.user, 'wiki'), 'junction');
   w.skl(['only', 'wiki', 'claude-code', '--apply']);
   ok(!exists(w.at(w.user, 'wiki')));
   equal(fs.realpathSync(w.claude(w.user, 'wiki')), path.join(w.lib, 'own', 'wiki'));
