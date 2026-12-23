@@ -215,3 +215,16 @@ test('scan of a folder: projects, loose skills and programs, copies once', t => 
   deepEqual(fs.readdirSync(path.join(w.lib, 'own/planner')), ['SKILL.md']);
   ok(exists(at('desk/photo.txt')));
 });
+
+test('one skill of two projects gets an original in the library, and neither records it as its own', t => {
+  const w = world(t);
+  w.ready();
+  for (const dir of [w.shop, w.site]) skill(w.at(dir, 'notes'));
+  w.skl(['keep', 'shop', '--apply']);
+  w.skl(['add', w.site, '--apply']);
+  deepEqual([own(w, 'shop'), own(w, 'site')], [['notes'], ['notes']]);
+  w.skl(['adopt', 'site', 'notes', '--apply']);
+  w.skl(['add', 'shop', 'own/notes', '--apply']);
+  deepEqual([own(w, 'shop'), own(w, 'site')], [undefined, undefined]);
+  w.skl(['status', '--check']);
+});

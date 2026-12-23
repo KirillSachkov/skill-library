@@ -124,17 +124,6 @@ test('a project copy stays while Claude has another global skill of that name', 
   w.skl(['status', 'shop', '--check'], 1);
 });
 
-test('manage: false – the project is shown and never changed', t => {
-  const w = world(t);
-  w.ready();
-  w.settings.projects.shop = { use: [], manage: false };
-  w.save();
-  w.skl(['sync', '--apply']);
-  ok(exists(w.at(w.shop, 'build')));
-  match(w.skl(['status', 'shop', '--check']), /build/);
-  match(w.skl(['add', 'shop', 'dev', '--apply'], 2), /not|untouched/);
-});
-
 test('a small note in place of a skill survives', t => {
   const w = world(t);
   w.skl(['get', `${w.src}@build`]);

@@ -1,16 +1,16 @@
 import type { ReactNode } from 'react';
 import { Board } from '../board';
-import { Install } from '../dialogs';
+import { FirstSteps } from '../first-steps';
 import { ago, changes, L, skills } from '../i18n';
 import { agentTitle, isOver, nameOf, news, pending, problems, projectsOf, strays, target } from '../model';
 import { useStore } from '../store';
 import { Btn, Icon, Link, Mark, Page, Section, type IconName } from '../ui';
 
 export function Overview() {
-  const { s, go, open, act, busy } = useStore();
+  const { s, go, act, busy } = useStore();
   const waiting = pending(s);
   const stuck = problems(s);
-  const over = projectsOf(s).filter(t => t.manage && isOver(t));
+  const over = projectsOf(s).filter(t => isOver(t));
   const found = s.skills.filter(x => x.findings.length);
   const stray = strays(s);
   const git = s.library.git;
@@ -30,8 +30,9 @@ export function Overview() {
 
   return (
     <Page title={L('Overview', 'Обзор')} about={last ? L(`Synced ${ago(last.at)}`, `Синхронизация: ${ago(last.at)}`) : undefined}
-      actions={<><Btn icon="load" onClick={() => open(<Install />)}>{L('Install', 'Установить')}</Btn>{waiting.length > 0 && <Btn kind="primary" icon="sync" onClick={() => go('sync')}>{L('Sync', 'Синхронизировать')} {waiting.length}</Btn>}</>}>
+      actions={waiting.length > 0 && <Btn kind="primary" icon="sync" onClick={() => go('sync')}>{L('Sync', 'Синхронизировать')} {waiting.length}</Btn>}>
       <Board />
+      {!projectsOf(s).length && <FirstSteps />}
       <div className="columns">
         <Section title={L('Needs attention', 'Требует внимания')} side={s.sources.length > 0 && <Link onClick={() => act<{ updates: string[] }>('updates', {}, r => r.updates.length ? L('There are new versions', 'Есть новые версии') : L('No new versions', 'Новых версий нет'))}>{busy === 'updates' ? L('Checking…', 'Проверяю…') : L('Check for updates', 'Проверить обновления')}</Link>}>
           <div className="box">

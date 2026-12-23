@@ -58,7 +58,7 @@ export async function init([folder], on) {
     say() {
       if (on.apply) about();
       answer.say();
-      console.log(L('\nOpen the panel: skl ui\nOr ask your agent in a new chat: “show my skill library”', '\nОткрыть панель: skl ui\nИли попроси агента в новом чате: «покажи скиллы»'));
+      console.log(L('\nNext: open a new chat with your agent and say “set up my skill library”.\nIt will connect your projects and sort the skills you have. To look yourself: skl ui', '\nДальше: открой новый чат с агентом и скажи «настрой библиотеку скиллов».\nОн подключит проекты и разберёт скиллы, которые уже есть. Посмотреть самому: skl ui'));
     },
   };
 }

@@ -16,7 +16,6 @@ const again = () => L('Repeat with --apply', 'Повтори с --apply');
 // Skills in agents' folders and in connected projects that nobody has decided about.
 export const found = only =>
   targets(only)
-    .filter(t => t.manage)
     .map(t => ({ id: t.id, title: titleOf(t.id), skills: locals.foundIn(t.id) }))
     .filter(t => t.skills.length);
 

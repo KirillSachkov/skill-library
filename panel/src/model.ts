@@ -7,24 +7,23 @@ export const isLibrary = (s: Skill) => s.source !== 'project';
 export const isForeign = (s: Skill) => s.source !== 'project' && s.source !== 'own';
 export const sourceName = (source: string) => (source === 'own' ? L('My skills', 'Свои') : source === 'project' ? L('Live in projects', 'Живут в проектах') : source.replace(/^\w+:\/\/(github\.com\/)?/, ''));
 
-export const managed = (s: State) => s.targets.filter(t => t.manage && !t.shown);
-export const projectsOf = (s: State) => s.targets.filter(t => t.id !== 'global' && !t.shown);
+export const projectsOf = (s: State) => s.targets.filter(t => t.id !== 'global');
 export const globalOf = (s: State) => s.targets[0];
 export const target = (s: State, id: string) => s.targets.find(t => t.id === id);
 
 export type Pending = { target: Target; row: Row; kind: 'new' | 'gone' | 'changed'; key: string };
 export const pending = (s: State): Pending[] =>
-  managed(s).flatMap(t =>
+  s.targets.flatMap(t =>
     t.rows
       .filter(r => r.todo)
       .map(row => ({ target: t, row, key: `${t.id}/${row.name}`, kind: row.todo === 'remove' ? 'gone' : row.code === 'absent' ? 'new' : ('changed' as const) })),
   );
-export const pendingAt = (t: Target) => (t.manage ? t.rows.filter(r => r.todo).length : 0);
+export const pendingAt = (t: Target) => t.rows.filter(r => r.todo).length;
 
 export type Problem = { target: Target; row: Row };
 // "twin-early" passes by itself after the next sync.
 export const problems = (s: State): Problem[] =>
-  managed(s).flatMap(t => t.rows.filter(r => !r.todo && (r.stop || (r.warn && r.code !== 'twin-early'))).map(row => ({ target: t, row })));
+  s.targets.flatMap(t => t.rows.filter(r => !r.todo && (r.stop || (r.warn && r.code !== 'twin-early'))).map(row => ({ target: t, row })));
 
 // Where a skill is wanted by the lists.
 export const places = (s: State, id: string) => s.targets.filter(t => t.want.some(w => w.ref === id) || t.rows.some(r => r.id === id && r.id.startsWith(`${t.id}:`)));

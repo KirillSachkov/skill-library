@@ -1,15 +1,13 @@
-// One road for everything that comes from outside: look at a repository or a folder, then take the chosen skills.
+// Looks at a repository or a folder: which skills it holds, before anything is installed.
 import path from 'node:path';
-import { config, lock } from './config.mjs';
-import { addItem, takeFolder } from './actions.mjs';
+import { known } from './actions.mjs';
+import { lock } from './config.mjs';
 import { fail } from './errors.mjs';
 import { files, skillAt } from './files.mjs';
 import { L } from './lang.mjs';
-import { parse } from './packs.mjs';
-import { accept, open as findings } from './scan.mjs';
+import { open as findings } from './scan.mjs';
 import { details, flaws, declaredName } from './skill-file.mjs';
 import { fetchSource, head, readAddress, skillsIn, withNotices } from './sources.mjs';
-import { known } from './actions.mjs';
 
 // { source, commit, skills: [{ name, ref, description, flaws, findings, have, dir }] }
 export function look(address, only) {
@@ -55,25 +53,4 @@ function inFolder(folder) {
     .filter(f => f.endsWith('/SKILL.md') && !f.includes('node_modules/'))
     .map(f => ({ dir: path.join(folder, path.dirname(f)), name: path.posix.basename(path.posix.dirname(f)) }))
     .filter((s, i, list) => list.findIndex(x => x.name === s.name) === i);
-}
-
-// Inside decide(): puts the chosen skills into the library and on the rows of targets and packs.
-export function take(found, { targets = [], packs = [], agree = false }) {
-  const risky = found.skills.filter(s => s.findings.some(f => f.level === 'stop'));
-  if (risky.length && !agree)
-    fail(
-      L(
-        `Stopped by the check: ${risky.map(s => s.name).join(', ')}. Read these skills; to install them anyway add --accept`,
-        `Остановлено проверкой: ${risky.map(s => s.name).join(', ')}. Прочитай эти скиллы; поставить всё равно – с --accept`,
-      ),
-      'findings',
-    );
-  if (agree) for (const s of risky) accept(s.ref, s.findings);
-  if (found.source) lock.sources[found.source] ??= found.commit;
-  const refs = found.skills.map(s => parse(s.ref).ref);
-  if (found.folder) for (const s of found.skills) if (!s.have) takeFolder(s.dir, s.name);
-  for (const id of targets) for (const ref of refs) addItem(id, ref);
-  for (const name of packs) config.packs[name].skills = [...new Set([...config.packs[name].skills, ...refs])];
-  if (found.source) config.shelf = [...new Set([...(config.shelf ?? []), ...refs])];
-  return refs;
 }

@@ -111,9 +111,8 @@ export const Dot = ({ skill }: { skill: Pick<Skill, 'source'> }) => <span classN
 
 export function Status({ target }: { target: Target }) {
   const n = pendingAt(target);
-  const stuck = target.manage && target.rows.some(r => r.stop);
+  const stuck = target.rows.some(r => r.stop);
   if (!target.exists) return <span className="status off">{L('not here', 'нет здесь')}</span>;
-  if (!target.manage) return <span className="status off">{L('view only', 'только показ')}</span>;
   if (stuck) return <span className="status bad">{L('decide', 'реши')}</span>;
   return n ? <span className="status wait">{L(`${n} waiting`, `ждёт ${n}`)}</span> : <span className="status">{L('ready', 'готово')}</span>;
 }

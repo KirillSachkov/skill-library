@@ -184,15 +184,17 @@ export async function ask(agents, places, mine = new Set()) {
         twice: [],
         manual: [],
         extra: [],
+        anyway: [],
         absent: false,
         folders: false,
         error: null,
       };
       results.push(row);
+      const [skills, spared] = [false, true].map(no => place.skills.filter(s => Boolean(s.spared?.includes(agent)) === no));
       const { command, probe } = PROBES[agent] ?? {};
       if (!probe) {
         row.folders = true;
-        for (const s of place.skills)
+        for (const s of skills)
           if (s.seen[agent]) row.seen++;
           else row.missing.push(s.name);
         continue;
@@ -204,9 +206,10 @@ export async function ask(agents, places, mine = new Set()) {
       try {
         const names = await probe(
           place.root,
-          place.skills.filter(s => !s.manual).map(s => s.name),
+          skills.filter(s => !s.manual).map(s => s.name),
         );
-        for (const s of place.skills) {
+        row.anyway = spared.map(s => s.name).filter(n => names.includes(n));
+        for (const s of skills) {
           const times = names.filter(n => n === s.name).length;
           if (times) row.seen++;
           // An agent hides a by-name skill from the model, that is its own setting.

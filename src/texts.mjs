@@ -28,6 +28,9 @@ export const states = {
   'broken-link': () => L('the link leads nowhere', 'ссылка никуда не ведёт'),
   old: () => L('old version', 'старая версия'),
   'other-link': () => L('connected differently', 'подключён иначе'),
+  wider: () => L('also stands for agents it is not meant for', 'стоит и у тех агентов, кому не назначен'),
+  elsewhere: () => L('for agents that are not on this computer', 'для агентов, которых нет на этом компьютере'),
+  'one-folder': who => L(`${who} reads one folder with the others`, `${who} читает одну папку с остальными`),
   partial: () => L('not visible to every agent', 'виден не всем агентам'),
   flawed: what => L(`some agents will skip it: ${what}`, `часть агентов его пропустит: ${what}`),
   needed: by => L(`excluded from the packs, but ${by} needs it`, `убран из паков, но нужен для ${by}`),
@@ -122,6 +125,9 @@ export const msg = {
     L(`it may be on another branch; to forget it: skl remove ${id}:${name}`, `он может быть в другой ветке; забыть его: skl remove ${id}:${name}`),
   oneOfTwo: () =>
     L('two versions in one project: keep the right one in .agents/skills, delete the other and run sync again', 'в проекте две версии: нужную оставь в .agents/skills, другую удали и повтори sync'),
+  oneFolder: (dir, main) =>
+    L(`${dir} is a link to ${main}: make it an ordinary folder, or give the skill to all agents`, `${dir} – ссылка на ${main}: сделай её обычной папкой или дай скилл всем агентам`),
+  sharedAgents: list => L(`${list} read one folder, so the skill is for all of them or for none`, `${list} читают одну папку, поэтому скилл виден им всем или никому`),
   bringBack: (name, by) => L(`bring ${name} back or remove ${by}`, `верни ${name} или убери ${by}`),
   deleteMinus: key => L(`delete "-${key}" from the project row`, `удали "-${key}" из строки проекта`),
   fromGlobal: () => L('global', 'глобально'),
@@ -162,8 +168,6 @@ export const msg = {
       `Name a target and skills: skl ${command} project pack-or-skill`,
       `Назови цель и скиллы: skl ${command} проект пак-или-скилл`,
     ),
-  untouchedProject: name =>
-    L(`${name}: this project is listed in untouched`, `${name}: набор этого проекта не меняем`),
   noPackNameSkill: name =>
     L(
       `No pack ${name}. Name a skill in full: own/${name} or owner/repo@${name}`,
@@ -217,6 +221,7 @@ export const msg = {
   byFolders: () => L(' (by folders, not asked)', ' (по папкам, без опроса)'),
   byNameOnly: count => L(`by name only ${count}`, `только по имени ${count}`),
   doesNotSee: list => L(`DOES NOT SEE: ${list}`, `НЕ ВИДИТ: ${list}`),
+  seesAnyway: list => L(`sees although not meant for it: ${list}`, `видит, хотя ему не назначены: ${list}`),
   seesTwice: list => L(`sees twice: ${list}`, `видит дважды: ${list}`),
   ofItsOwn: count => L(`its own ${count}`, `своих ${count}`),
   noAgents: () =>

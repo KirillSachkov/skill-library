@@ -5,10 +5,12 @@ import path from 'node:path';
 import * as act from '../actions.mjs';
 import { titleOf } from '../apply.mjs';
 import * as catalog from '../catalog.mjs';
+import { title } from '../clients.mjs';
 import { config, lock, rootOf, saveLock, short, USER } from '../config.mjs';
+import { checkAgents } from '../device.mjs';
 import { fail } from '../errors.mjs';
 import { hash, skillAt, stat } from '../files.mjs';
-import { ownDir } from '../folders.mjs';
+import { ownDir, ownFolder, readers, SHARED } from '../folders.mjs';
 import * as install from '../install.mjs';
 import * as locals from '../locals.mjs';
 import { decide, exclusive } from '../journal.mjs';
@@ -221,6 +223,24 @@ export function mode(args, on) {
   });
 }
 
+// Agents that read one folder get the skill together, so the answer names them.
+export function only([item, ...agents], on) {
+  const groups = readers();
+  if (!item || !agents.length) fail(L('skl only <skill> <agent>... | all', 'skl only <скилл> <агент>... | all'));
+  if (inProject(item)) fail(L('Only a skill of the library can be given to some agents. A skill of a project is seen by all of them', 'Выбрать агентов можно только для скилла библиотеки. Скилл проекта видят все'));
+  const ref = act.skillRef(item);
+  const list = agents.includes('all') ? null : agents.map(id => {
+    if (id !== SHARED) checkAgents([id]);
+    return id === SHARED || groups.find(g => g.agents.includes(id) && g.id === SHARED) || !(ownFolder(id, 'project') || ownFolder(id, 'global')) ? SHARED : id;
+  });
+  const chosen = groups.filter(g => !list || list.includes(g.id));
+  const together = groups.find(g => g.id === SHARED);
+  const text = list ? L(`for ${chosen.flatMap(g => g.agents).map(title).join(', ') || list.join(', ')}`, `для ${chosen.flatMap(g => g.agents).map(title).join(', ') || list.join(', ')}`) : L('for all agents', 'для всех агентов');
+  const answer = change({ on, what: parse(ref).name, detail: text, names: new Set([parse(ref).name]) }, () => act.setOnly(ref, list));
+  const note = list && together?.agents.length > 1 && !together.agents.every(id => agents.includes(id)) && agents.some(id => together.agents.includes(id)) ? msg.sharedAgents(together.agents.map(title).join(', ')) : null;
+  return { ...answer, data: { ref, only: list && [...new Set(list)], ...answer.data }, say: () => (console.log(`${ref}: ${text}`), note && console.log(note), answer.say()) };
+}
+
 export function check(items, on) {
   const own = items.length ? items.map(inProject).filter(Boolean) : allLocals();
   const refs = items.length ? items.filter(i => !inProject(i)).map(i => (isRef(i) ? i : act.skillRef(i))) : act.known();
@@ -256,7 +276,7 @@ export function check(items, on) {
     },
   };
 }
-const allLocals = () => targets().filter(t => t.manage).flatMap(t => locals.localsOf(t.id).map(r => ({ id: t.id, name: r.name })));
+const allLocals = () => targets().flatMap(t => locals.localsOf(t.id).map(r => ({ id: t.id, name: r.name })));
 
 // project:skill → another project, own/skill → the project that becomes its home, project:skill → library.
 export function moveSkill([item, to], on) {

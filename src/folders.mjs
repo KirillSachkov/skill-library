@@ -2,25 +2,28 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { folderOf } from './clients.mjs';
-import { AGENTS, config, LIB, lock, saveLock } from './config.mjs';
+import { AGENTS, config, isFlat, LIB, lock, saveLock } from './config.mjs';
 import { fail } from './errors.mjs';
 import { brokenLink, hash, inside, link, move, real, skillAt, stat } from './files.mjs';
 import { parse } from './packs.mjs';
 import { msg } from './texts.mjs';
 
-export const mainFolder = root => path.join(root, '.agents', 'skills');
+export const mainFolder = root => (isFlat(root) ? root : path.join(root, '.agents', 'skills'));
 export const ownDir = name => path.join(LIB, 'own', name);
 
-// Folders where an agent needs links: its own from agents.json or "folders" in skills.json.
-// The other agents read .agents/skills themselves.
+// The agent's own folder: from "folders" in skills.json or from agents.json. Without one it reads .agents/skills.
+export function ownFolder(agent, level) {
+  const custom = config.folders?.[agent];
+  if (!custom) return folderOf(agent, level);
+  return typeof custom === 'string' ? custom : custom[level];
+}
+const levelOf = target => (target.id === 'global' ? 'global' : 'project');
+
+// Folders where an agent needs links. The other agents read .agents/skills themselves.
 export function linkFolders(target) {
-  const level = target.id === 'global' ? 'global' : 'project';
-  const relative = id => {
-    const custom = config.folders?.[id];
-    if (!custom) return folderOf(id, level);
-    return typeof custom === 'string' ? custom : custom[level];
-  };
-  const folders = AGENTS.map(agent => ({ agent, rel: relative(agent), use: true })).filter(f => f.rel);
+  if (isFlat(target.root)) return [];
+  const level = levelOf(target);
+  const folders = AGENTS.map(agent => ({ agent, rel: ownFolder(agent, level), use: true })).filter(f => f.rel);
   // .claude/skills is always looked at: people put skills there by hand.
   if (!AGENTS.includes('claude-code')) {
     folders.push({ agent: 'claude-code', rel: folderOf('claude-code', level), use: false });
@@ -33,18 +36,38 @@ export function linkFolders(target) {
     });
 }
 
+// "only" in skills.json: which agents get the skill. Agents that read one folder cannot be told apart,
+// so all of them together are called "shared".
+export const SHARED = 'shared';
+export function meant(ref, target) {
+  const list = isFlat(target.root) ? null : config.only?.[ref];
+  if (!list) return { shared: true, agent: () => true };
+  const level = levelOf(target);
+  const shared = list.some(id => id === SHARED || !ownFolder(id, level));
+  return { shared, agent: id => (ownFolder(id, level) ? list.includes(id) : shared) };
+}
+// Connected agents grouped by the folder they read.
+export const readers = () => {
+  const alone = AGENTS.filter(id => ownFolder(id, 'project') || ownFolder(id, 'global'));
+  const together = AGENTS.filter(id => !alone.includes(id));
+  return [...(together.length ? [{ id: SHARED, agents: together }] : []), ...alone.map(id => ({ id, agents: [id] }))];
+};
+
 // A link into the own/ folder of a library, also of the previous one after a move: the original stays there.
 export function leadsToLibrary(p, name) {
   const own = path.dirname(real(p));
   return path.basename(real(p)) === name && path.basename(own) === 'own' && Boolean(stat(path.join(own, '..', 'skills.json')));
 }
 
+// The library itself, apart from the flat folders inside it: what stands there was installed.
+export const inLibrary = p => inside(real(p), LIB) && !isFlat(path.dirname(p));
+
 // What can go without a loss: a link or a copy of a version that the library or the author has.
 export function removable(p, name) {
   const s = stat(p);
   if (!s || brokenLink(p)) return true;
   const isLink = s.isSymbolicLink();
-  if (!isLink && (!s.isDirectory() || inside(real(p), LIB) || stat(path.join(p, '.git')))) return false;
+  if (!isLink && (!s.isDirectory() || inLibrary(p) || stat(path.join(p, '.git')))) return false;
   const versions = Object.entries(lock.skills).flatMap(([ref, list]) => (parse(ref).name === name ? list : []));
   return real(p) === real(ownDir(name)) || (isLink && leadsToLibrary(p, name)) || versions.includes(hash(real(p)));
 }

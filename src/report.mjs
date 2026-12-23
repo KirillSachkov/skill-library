@@ -18,7 +18,7 @@ export function report(only, options) {
       path: pathOf(t),
       exists,
       items: t.items,
-      manage: t.manage,
+      flat: Boolean(t.flat),
       skills: rows.map(describe),
     })),
   };
@@ -43,5 +43,6 @@ export function describe(row) {
     found: Boolean(row.found),
     path: at ? ([at, ...links.map(l => l.at)].find(skillAt) ?? at) : null,
     seen: Object.fromEntries(AGENTS.map(id => [id, sees(id)])),
+    ...(row.meant && { spared: AGENTS.filter(id => !row.meant(id)) }),
   };
 }

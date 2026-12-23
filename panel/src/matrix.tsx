@@ -7,7 +7,7 @@ import { Dot, Icon } from './ui';
 
 export function Matrix({ groups }: { groups: [string, Skill[]][] }) {
   const { s, go, act } = useStore();
-  const columns = s.targets.filter(t => !t.shown);
+  const columns = s.targets;
   const everywhere = new Set(target(s, 'global')!.want.map(w => w.ref));
   const wants = new Map(columns.map(t => [t.id, new Map(t.want.map(w => [w.ref, w]))]));
 
@@ -15,11 +15,11 @@ export function Matrix({ groups }: { groups: [string, Skill[]][] }) {
     const lives = x.project === t.id;
     if (!isLibrary(x)) return lives ? <span className="spot home" title={L(`Lives in ${t.title}`, `Живёт в «${t.title}»`)}><Icon n="folder" /></span> : null;
     const want = wants.get(t.id)!.get(x.id);
-    const above = t.id !== 'global' && everywhere.has(x.id);
+    const above = t.id !== 'global' && !t.flat && everywhere.has(x.id);
     const pack = s.packs.find(p => p.id === want?.packs[0])?.title;
     const how = want ? (pack ? L(`pack “${pack}”`, `пак «${pack}»`) : want.by ? L('needed by another skill', 'нужен другому скиллу') : L('installed', 'стоит')) : above ? L('from all projects', 'из «Все проекты»') : L('not installed', 'не стоит');
     const about = `${x.name} – ${t.title}: ${how}`;
-    if (!t.manage || (above && !want)) return <span className={`spot ${above || want ? 'above' : ''}`} title={about} />;
+    if (above && !want) return <span className="spot above" title={about} />;
     return <button className={`spot ${want ? 'on' : ''}`} aria-pressed={Boolean(want)} aria-label={about} title={about} onClick={() => act('toggle', { target: t.id, item: x.id, on: !want }, L(`${x.name} – written`, `${x.name} – записано`))} />;
   };
   return (

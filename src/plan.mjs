@@ -24,9 +24,9 @@ export function plan(only, { concerns = () => true, at } = {}) {
       target,
       exists,
       rows,
-      todo: target.manage ? rows.filter(r => r.todo) : [],
-      stop: target.manage ? rows.filter(r => r.stop) : [],
-      warn: target.manage ? rows.filter(r => r.warn && !r.todo && !r.stop) : [],
+      todo: rows.filter(r => r.todo),
+      stop: rows.filter(r => r.stop),
+      warn: rows.filter(r => r.warn && !r.todo && !r.stop),
     };
   });
 }
@@ -66,7 +66,6 @@ export function prepare(todo) {
 
 // What already stands and matches is taken under control too.
 export function adopt({ target, rows }) {
-  if (!target.manage) return;
   const placed = lock.placed[target.id] ?? [];
   const matched = rows.filter(r => r.skill && ['ok', 'flawed'].includes(r.code) && !placed.includes(r.name));
   if (!matched.length) return;
@@ -92,7 +91,7 @@ export function carryOut(target, row) {
   saveLock();
 }
 
-function install({ name, skill, at, links, isLink, copies }) {
+function install({ name, skill, at, links, isLink, copies, shared }) {
   const from = sourceDir(skill);
   const value = hash(from);
   remember(skill, value);
@@ -101,9 +100,11 @@ function install({ name, skill, at, links, isLink, copies }) {
     remove(place, name);
     link(to, place);
   };
+  if (!shared) return installApart({ name, at, links, isLink, from, value }, connect);
   if (isLink) connect(from, at);
   else if (!stat(at)?.isDirectory() || hash(at) !== value) copy(from, at, name);
   for (const l of links) {
+    if (l.off) remove(l.at, name);
     if (!l.use) continue;
     if (!copies) connect(at, l.at);
     else {
@@ -111,6 +112,17 @@ function install({ name, skill, at, links, isLink, copies }) {
       if (stat(l.at)?.isSymbolicLink() || !stat(l.at) || hash(l.at) !== value) copy(from, l.at, name);
     }
   }
+}
+
+// Only for agents with folders of their own: the skill stands in those folders, the shared one stays free.
+function installApart({ name, at, links, isLink, from, value }, connect) {
+  for (const l of links) {
+    if (l.off) remove(l.at, name);
+    if (!l.use) continue;
+    if (isLink) connect(from, l.at);
+    else if (stat(l.at)?.isSymbolicLink() || !stat(l.at) || hash(l.at) !== value) copy(from, l.at, name);
+  }
+  remove(at, name);
 }
 
 // What is not committed in the skill folders and which branch the project is on: sync writes to someone's repository.

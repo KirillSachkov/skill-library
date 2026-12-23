@@ -19,22 +19,31 @@ Without a library, skills multiply: a copy in every project, another in every ag
 
 No account, no server, no telemetry. The library is a plain folder in Git.
 
-## Install
+## Start
 
-You need Git and Node.js 20 or newer.
+You need Git and Node.js 20 or newer. Your agent can do everything, from the installation on. Send it this:
+
+```text
+Read https://github.com/KirillSachkov/skill-library/blob/main/INSTALL.md and install the skill library for me. Show me the plan first.
+```
+
+Or install it yourself:
 
 ```sh
 npm install -g https://github.com/KirillSachkov/skill-library/releases/latest/download/skill-library.tgz
 skl init
 ```
 
-`skl init` asks where to keep the library, finds the agents on this computer and installs one skill, `skill-library`. It teaches your agents to use the command. Skills you already have stay untouched.
+### What happens next
 
-Prefer to let an agent do it? Send it this:
+| Step | You | What it does |
+| --- | --- | --- |
+| 1. Install | send the text above or run the two commands | `skl init` creates the library folder, finds the agents on this computer and gives each of them one skill, `skill-library`. Skills you already have stay untouched |
+| 2. Set up | open a new chat and say “set up my skill library” | the agent takes `skill-library` and goes through its [setup guide](skill/skill-library/setup.md) with you: agents, projects, the skills you have, packs, a private repository. It proposes, you decide |
+| 3. Every day | ask in plain words, in any project | the same skill turns the request into a plan of `skl`, asks where to put the skill if you did not say, and carries it out |
+| 4. Look | `skl ui` | the panel shows every skill, project and agent, switches skills on and off, and tells what needs a decision |
 
-```text
-Read https://github.com/KirillSachkov/skill-library/blob/main/INSTALL.md and install the skill library for me. Show me the plan first.
-```
+Skills are created, found and installed by the agent: it reads someone's skill before installing and writes a new one with you. The panel is for looking and switching.
 
 ## Use
 
@@ -88,6 +97,7 @@ your library (a folder in Git)
 - **Copies in projects are real files.** A teammate without the library gets them with the repository.
 - **Skills that only one project needs** live in that project and travel with its Git. `skl new --in` creates one that every connected agent sees. The library knows them: `skl rename`, `move`, `mode`, `remove` and `restore` work with `project:skill`.
 - **You choose the place.** One project, several, everywhere or a pack: when you do not say, the agent asks.
+- **For some agents only.** `skl only <skill> claude-code` leaves a skill to the agents you name. Codex, Cursor and many others read one folder, `.agents/skills`, so they get it together.
 - **By name only.** `skl mode <skill> name` hides a skill's description from the agent until you call it. The panel shows how much of the limit descriptions take, and `skl status` warns when they do not fit.
 
 ### What the library watches
@@ -107,6 +117,8 @@ An agent that is not on the list needs one line in `skills.json`:
 ```json
 { "folders": { "my-agent": { "global": ".my-agent/skills", "project": ".my-agent/skills" } } }
 ```
+
+An agent that lives elsewhere, on a server for example, gets a folder of its own inside the library: `skl add ~/skill-library/server own/notes --flat`. The agent reads it from a clone of the library.
 
 ### Several computers
 

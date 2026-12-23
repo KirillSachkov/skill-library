@@ -38,15 +38,14 @@ export function status([only], on) {
         }
         const from = r => r.owners?.map(o => o.label).join(' + ') || (r.skill?.ref.replace(/@.*/, '') ?? '–');
         table(rows.map(r => [r.name, from(r), r.state]));
-        if (!t.manage) continue;
         advise(rows);
-        const over = AGENTS.map(id => usage(id, visible(places, t, rows))).filter(u => u.limit && u.chars > u.limit);
+        const over = (t.flat ? [] : AGENTS).map(id => usage(id, visible(places, t, rows))).filter(u => u.limit && u.chars > u.limit);
         for (const u of over)
           console.log(`  ${L(`${title(u.agent)}: descriptions take ${u.chars} characters of ${u.limit}`, `${title(u.agent)}: описания занимают ${u.chars} знаков из ${u.limit}`)}`);
         const note = gitNote(t);
         if (note) console.log(`  Git: ${note}`);
       }
-      const absent = places.filter(p => !p.exists && p.target.manage).map(p => label(p.target));
+      const absent = places.filter(p => !p.exists).map(p => label(p.target));
       const rest = absent.length ? L(` Not on this computer: ${absent.join(', ')}.`, ` Нет на этом компьютере: ${absent.join(', ')}.`) : '';
       console.log(`\n${clean ? L('Everything matches the library.', 'Всё совпадает с библиотекой.') + rest : L('There are differences. Plan: skl sync', 'Есть расхождения. План: skl sync')}`);
       const past = found(only);
@@ -59,7 +58,7 @@ export function status([only], on) {
 const installed = rows =>
   rows
     .map(r => [r.at, ...(r.links ?? []).map(l => l.at)].filter(Boolean).find(skillAt))
-    .map((at, i) => at && { name: rows[i].name, ...details(at) })
+    .map((at, i) => at && { name: rows[i].name, spared: rows[i].meant && AGENTS.filter(id => !rows[i].meant(id)), ...details(at) })
     .filter(Boolean);
 function visible(places, target, rows) {
   const global = places.find(p => p.target.id === 'global');
@@ -108,7 +107,7 @@ export function add([only, ...items], on) {
   const before = structuredClone(device);
   let id = known;
   const mutate = () => {
-    id = known ?? act.newProject(only, on.name);
+    id = known ?? act.newProject(only, on.name, on.flat);
     for (const item of items) act.addItem(id, item);
   };
   if (!known && !fs.existsSync(only))
@@ -177,11 +176,12 @@ export async function look(only) {
   const empty = temporaryDir('skl-empty-');
   const seen = t => t.skills.filter(s => s.path && skillAt(s.path)).map(s => {
     const { claude, codex } = details(s.path).manual;
-    return { name: s.name, manual: claude || codex, seen: s.seen };
+    return { name: s.name, manual: claude || codex, seen: s.seen, spared: s.spared };
   });
   const places = present
-    .filter(t => chosen.has(t.id))
-    .map(t => ({ id: t.id, label: t.label, manage: t.manage, root: t === global ? empty : t.root, skills: [...new Map([...seen(global), ...seen(t)].map(s => [s.name, s])).values()] }));
+    // The agent of a flat folder lives elsewhere: nobody here reads it.
+    .filter(t => chosen.has(t.id) && !t.flat)
+    .map(t => ({ id: t.id, label: t.label, root: t === global ? empty : t.root, skills: [...new Map([...seen(global), ...seen(t)].map(s => [s.name, s])).values()] }));
   const mine = new Set(present.flatMap(t => t.skills.filter(s => s.path).map(s => s.name)));
   return { places, rows: await ask(AGENTS, places, mine) };
 }
@@ -192,6 +192,7 @@ const answerText = row => {
   const parts = [msg.sees(row.seen) + (row.folders ? msg.byFolders() : '')];
   if (row.manual.length) parts.push(msg.byNameOnly(row.manual.length));
   if (row.missing.length) parts.push(msg.doesNotSee(row.missing.join(', ')));
+  if (row.anyway.length) parts.push(msg.seesAnyway(row.anyway.join(', ')));
   if (row.twice.length) parts.push(msg.seesTwice(row.twice.join(', ')));
   if (row.extra.length) parts.push(msg.ofItsOwn(row.extra.length));
   return parts.join('; ');
@@ -222,7 +223,7 @@ export async function agents([only, ...rest], on) {
     return answer;
   }
   const { places, rows } = await look(only);
-  const clean = !places.some(p => p.manage && rows.some(r => r.place === p.id && (r.error || r.missing.length || r.twice.length)));
+  const clean = !places.some(p => rows.some(r => r.place === p.id && (r.error || r.missing.length || r.twice.length)));
   const nobody = rows.every(r => r.absent);
   return {
     code: clean && !nobody ? 0 : 1,

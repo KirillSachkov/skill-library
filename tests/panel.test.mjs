@@ -85,18 +85,6 @@ test('a switch writes the decision, and folders change only by sync', async t =>
   ok(exists(w.at(w.shop, 'wiki')));
 });
 
-test('folders of another program are shown from the library and from the home folder', async t => {
-  const w = world(t);
-  skill(path.join(w.lib, 'server', 'inside'));
-  skill(path.join(w.user, 'elsewhere', 'outside'));
-  w.settings.shown = { Server: ['server', '~/elsewhere'] };
-  w.save();
-  const { ask } = await panel(t, w);
-  const state = await ask('state');
-  const group = state.targets.find(t => t.id === 'Server');
-  deepEqual(group.rows.map(r => r.name), ['inside', 'outside']);
-});
-
 test('sync takes only the chosen rows and refuses a stale list', async t => {
   const w = world(t);
   w.ready();
@@ -114,32 +102,6 @@ test('sync takes only the chosen rows and refuses a stale list', async t => {
   skill(w.at(w.user, 'wiki'), 'someone was faster');
   deepEqual((await ask('sync', { rows })).stale, ['wiki']);
   match(read(path.join(w.at(w.user, 'wiki'), 'SKILL.md')), /someone was faster/);
-});
-
-test('install by a link: look, choose, put into folders at once', async t => {
-  const w = world(t);
-  const { ask } = await panel(t, w);
-  const seen = await ask('look', { address: w.src });
-  deepEqual(seen.skills.map(x => x.name).sort(), ['build', 'plan', 'test']);
-  ok(!JSON.stringify(seen).includes('"dir"'));
-  const done = await ask('install', { picks: [{ address: w.src, names: ['plan'] }], targets: ['hub'], now: true });
-  deepEqual(done.refs, [`${w.src}@plan`]);
-  match(w.installed(w.hub, 'plan'), /plan v1/);
-  await ask('install', { picks: [{ address: w.src, names: ['build'] }], targets: ['hub'], now: false });
-  ok(!exists(w.at(w.hub, 'build')));
-});
-
-test('a skill stopped by the check needs an explicit agreement', async t => {
-  const w = world(t);
-  w.publish('plan', 'Hidden \u{E0041}\u{E0042} words');
-  const { ask } = await panel(t, w);
-  const picks = [{ address: w.src, names: ['plan'] }];
-  const [plan] = (await ask('look', picks[0])).skills.filter(x => x.name === 'plan');
-  equal(plan.findings[0].level, 'stop');
-  await ask('install', { picks, targets: ['hub'], now: true }, 422);
-  equal(w.use('hub').length, 1);
-  await ask('install', { picks, targets: ['hub'], now: true, agree: true });
-  ok(exists(w.at(w.hub, 'plan')));
 });
 
 test('a new version is shown, accepted and taken back', async t => {
@@ -163,7 +125,7 @@ test('a new version is shown, accepted and taken back', async t => {
 test('packs, own skills and the trash', async t => {
   const w = world(t);
   const { ask } = await panel(t, w);
-  equal((await ask('create', { name: 'cover', when: 'Makes covers' })).id, 'own/cover');
+  w.skl(['new', 'cover', '--when', 'Makes covers', '--apply']);
   equal((await ask('packSave', { title: 'Видео', when: 'videos', skills: ['own/cover'], targets: ['hub'] })).id, 'video');
   deepEqual(w.use('hub'), ['own/wiki', 'video']);
   await ask('packDelete', { id: 'video', unpack: true });

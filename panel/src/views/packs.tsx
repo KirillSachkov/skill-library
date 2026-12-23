@@ -1,6 +1,6 @@
 import { PackDialog, Pick } from '../dialogs';
 import { L, projects, skills as skillsText } from '../i18n';
-import { isGlobal, isLibrary, managed, nameOf, packPlaces } from '../model';
+import { isGlobal, isLibrary, nameOf, packPlaces } from '../model';
 import { SkillRow } from '../skill-parts';
 import { useStore } from '../store';
 import type { Pack } from '../types';
@@ -55,7 +55,7 @@ function PackPage({ p }: { p: Pack }) {
         </Section>
         <Section title={L('Where it stands', 'Где стоит')}>
           <div className="box tight">
-            {managed(s).map(t => {
+            {s.targets.map(t => {
               const above = everywhere && t.id !== 'global';
               return <label className="row" key={t.id}><b className="grow clip">{t.title}</b><Switch on={above || t.use.includes(p.id)} disabled={above && !t.use.includes(p.id)} label={`${p.title} – ${t.title}`} onChange={on => act('toggle', { target: t.id, item: p.id, on }, L(`“${p.title}” – written`, `«${p.title}» – записано`))} /></label>;
             })}

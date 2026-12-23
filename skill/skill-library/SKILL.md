@@ -1,11 +1,13 @@
 ---
 name: skill-library
-description: Manage agent skills in any project or globally with the skl command, in place of npx skills or copying folders by hand. Use to add, remove, update, move, pack, create or check skills and to see what is installed where, including «добавь скилл», «поставь пак», «убери скилл», «обнови скиллы», «верни как было», «проверь скиллы», «покажи скиллы».
+description: Manage agent skills in any project or globally with the skl command, in place of npx skills or copying folders by hand. Use to set the library up, add, remove, update, move, pack, create or check skills and to see what is installed where, including «настрой библиотеку скиллов», «добавь скилл», «поставь пак», «убери скилл», «обнови скиллы», «верни как было», «проверь скиллы», «покажи скиллы».
 ---
 
 # Skill library
 
 One library knows every skill of the agents and connected projects, and `skl` places, moves and deletes them. It works from any folder. When the command is missing, ask the user to install it: https://github.com/KirillSachkov/skill-library.
+
+Setting it up for the first time, or no project is connected yet and the user asks what to do next: follow [setup.md](setup.md). For everything else:
 
 1. **Look.** `skl status --json` shows the library folder, targets, skills and differences; `skl status <project>` is shorter. Read `RULES.md` in the library folder when it exists: it holds this user's own rules. Skills listed as found appeared past the library: name them to the user and ask what to do with each (the second table), when the request is about them or about the state of skills.
 2. **Place.** The user chooses where a skill goes: this project, several projects, everywhere, or a pack. The place is named only when the user's own words name it (“here”, “everywhere”, a project, a pack). Otherwise ask that one question first, with your recommendation, and end your turn there: write no files until the answer comes. A skill that plainly fits one project is still a question, because the user may want it elsewhere too.
@@ -35,6 +37,8 @@ Done when `skl status --check` passes for the changed targets, or every remainin
 | Rename, delete | `skl rename`, `skl remove`, back with `skl restore` |
 | Sets of skills | `skl pack new, add, drop, edit, rename, delete` |
 | New versions | `skl update`, `skl update --apply`, then `skl sync` |
+| Give a skill only to some agents | `skl only <skill> claude-code`, back with `all`; agents that read one folder get it together, and the command names them |
+| Skills for an agent that lives elsewhere, a server for example | `skl add <folder in the library> <skill>... --flat`: that folder holds the skills themselves, and the agent reads it from a clone of the library |
 | Call by name only | `skl mode <skill> name`, back with `auto` |
 | Two versions compete | `skl settle <target> <skill>` |
 | Undo | `skl undo`, then `skl sync` |

@@ -44,7 +44,8 @@ export function SkillPage() {
         </div>
         <aside className="stack">
           <Places x={x} />
-          {(isLibrary(x) || target(s, x.project!)?.manage) && <Section title={L('Who calls it', 'Кто вызывает')}><Segment label={L('Who calls it', 'Кто вызывает')} value={x.byName ? 'name' : 'auto'} onChange={v => act('mode', { ids: [x.id], byName: v === 'name' }, L('Written', 'Записано'))} items={[['auto', L('The agent itself', 'Агент сам')], ['name', L('Only by name', 'Только по имени')]]} /></Section>}
+          <Readers x={x} />
+          <Section title={L('Who calls it', 'Кто вызывает')}><Segment label={L('Who calls it', 'Кто вызывает')} value={x.byName ? 'name' : 'auto'} onChange={v => act('mode', { ids: [x.id], byName: v === 'name' }, L('Written', 'Записано'))} items={[['auto', L('The agent itself', 'Агент сам')], ['name', L('Only by name', 'Только по имени')]]} /></Section>
           <Facts x={x} />
         </aside>
       </div>
@@ -61,18 +62,37 @@ function Places({ x }: { x: Skill }) {
   const everywhere = isGlobal(s, x.id);
   const about = (t: Target) => {
     const w = t.want.find(y => y.ref === x.id);
-    if (!w) return everywhere && t.id !== 'global' ? L('through all projects', 'через «Все проекты»') : '';
+    if (!w) return everywhere && t.id !== 'global' && !t.flat ? L('through all projects', 'через «Все проекты»') : '';
     if (w.packs.length) return L(`pack ${s.packs.find(p => p.id === w.packs[0])?.title}`, `пак «${s.packs.find(p => p.id === w.packs[0])?.title}»`);
     return w.by ? L(`needed by ${w.by.split(/[@/]/).pop()}`, `нужен для ${w.by.split(/[@/]/).pop()}`) : '';
   };
   return (
     <Section title={L('Where it stands', 'Где стоит')}>
       <div className="box tight">
-        {s.targets.filter(t => t.manage && !t.shown).map(t => {
+        {s.targets.map(t => {
           const on = t.want.some(w => w.ref === x.id);
-          const above = everywhere && t.id !== 'global';
+          const above = everywhere && t.id !== 'global' && !t.flat;
           return <label className="row" key={t.id}><span className="grow"><b className="clip">{t.title}</b>{about(t) && <span className="dim clip">{about(t)}</span>}</span><Switch on={on || above} disabled={above} label={`${x.name} – ${t.title}`} onChange={v => act('toggle', { target: t.id, item: x.id, on: v }, L(`${x.name} – written`, `${x.name} – записано`))} /></label>;
         })}
+      </div>
+    </Section>
+  );
+}
+
+// Agents that read one folder are one line: they get the skill together.
+function Readers({ x }: { x: Skill }) {
+  const { s, act } = useStore();
+  if (!isLibrary(x) || s.readers.length < 2) return null;
+  const has = (id: string) => !x.only || x.only.includes(id);
+  const flip = (id: string, on: boolean) => {
+    const next = [...new Set(x.only ?? s.readers.map(r => r.id))].filter(y => y !== id).concat(on ? [id] : []);
+    act('only', { id: x.id, readers: s.readers.every(r => next.includes(r.id)) ? [] : next }, L(`${x.name} – written`, `${x.name} – записано`));
+  };
+  const last = s.readers.filter(r => has(r.id)).length === 1;
+  return (
+    <Section title={L('Which agents see it', 'Кому виден')}>
+      <div className="box tight">
+        {s.readers.map(r => <label className="row" key={r.id}><span className="grow"><b className="two-lines">{r.title}</b>{r.id === 'shared' && r.title.includes(',') && <span className="dim">{L('one folder for all of them', 'папка у них общая')}</span>}</span><Switch on={has(r.id)} disabled={last && has(r.id)} label={`${x.name} – ${r.title}`} onChange={on => flip(r.id, on)} /></label>)}
       </div>
     </Section>
   );

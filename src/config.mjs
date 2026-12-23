@@ -76,6 +76,7 @@ export function open(folder = device.library) {
   config.global ??= [];
   config.packs ??= {};
   config.projects ??= {};
+  dropViewOnly();
   lock = { ...emptyLock(), ...readJson(path.join(LIB, 'skills.lock.json'), {}) };
   setLang(config.lang);
   setLang(device.lang);
@@ -90,9 +91,20 @@ export function open(folder = device.library) {
     );
 }
 
+// Earlier versions could show folders without managing them. Now a project is either in the library or not.
+function dropViewOnly() {
+  delete config.shown;
+  const gone = new Set(Object.keys(config.projects).filter(id => config.projects[id].manage === false));
+  for (const [id, p] of Object.entries(config.projects)) if (gone.has(p.in)) gone.add(id);
+  for (const id of gone) delete config.projects[id];
+}
+
 const sorted = o => Object.fromEntries(Object.entries(o ?? {}).sort(([a], [b]) => (a < b ? -1 : 1)));
 
-export const saveConfig = () => writeJson(path.join(LIB, 'skills.json'), config);
+export function saveConfig() {
+  if (config.only && !Object.keys(config.only).length) delete config.only;
+  writeJson(path.join(LIB, 'skills.json'), config);
+}
 export function saveLock() {
   const { version, sources, before, skills, placed, ...rest } = lock;
   const optional = Object.fromEntries(
@@ -119,14 +131,24 @@ export function saveDevice(change = {}) {
 // Where a project is on this computer, or null.
 export function rootOf(name, seen = new Set()) {
   const project = config.projects[name];
+  if (project?.flat) return flatRoot(project.flat);
   if (device.projects?.[name]) return path.resolve(device.projects[name]);
   if (!project?.in || seen.has(name)) return null;
   const parent = rootOf(project.in, seen.add(name));
   return parent && path.join(parent, project.folder);
 }
 
-// A library kept inside a project: that project uses links to the originals, not copies.
-export const holdsLibrary = root => Boolean(root) && LIB !== real(root) && inside(LIB, real(root) ?? root);
+// A flat place: a folder that holds skills directly, for an agent that lives elsewhere, on a server for example.
+// Its path is counted from the library or from the home folder, so it is the same on every computer.
+export const flatRoot = folder => path.resolve(LIB, folder.replace(/^~(?=\/)/, USER));
+export const isFlat = root => Object.values(config?.projects ?? {}).some(p => p.flat && flatRoot(p.flat) === root);
+
+// A place in one Git with the library: a project that holds it, or a flat folder inside it.
+// It uses links to the originals, not copies.
+export const sharesGit = root => {
+  const at = root && (real(root) ?? root);
+  return Boolean(at) && at !== LIB && (inside(LIB, at) || (isFlat(root) && inside(at, LIB)));
+};
 
 export const short = p => {
   const home = real(USER) ?? USER;

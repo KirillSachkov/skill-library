@@ -24,19 +24,20 @@ export function migrate(lib) {
   }
   const projects = {};
   for (const [id, use] of Object.entries(old.projects ?? {})) {
+    // The first format could name projects without managing them: they stay out of the library.
+    if (old.untouched?.includes(id)) continue;
     const name = names[id];
     const remote = githubName(paths[name] && remoteOf(paths[name]));
-    const includes = old.workspaces?.[id]?.includes?.map(i => names[i]);
+    const includes = old.workspaces?.[id]?.includes?.filter(i => !old.untouched?.includes(i)).map(i => names[i]);
     projects[name] = {
       ...(titles[name] && titles[name] !== name && { title: titles[name] }),
       ...(remote && { remote }),
       use,
       ...(includes && { includes }),
-      ...(old.untouched?.includes(id) && { manage: false }),
     };
   }
-  const { lang, agents, packs, needs, global, folders, shown, closed, retiredSources } = old;
-  const config = { version: VERSION, lang, global: global ?? [], packs: packs ?? {}, needs, projects, folders, shown, closed, retiredSources };
+  const { lang, agents, packs, needs, global, folders, closed, retiredSources } = old;
+  const config = { version: VERSION, lang, global: global ?? [], packs: packs ?? {}, needs, projects, folders, closed, retiredSources };
   const placed = Object.fromEntries(Object.entries(lock.placed ?? {}).map(([id, list]) => [names[id] ?? id, list]));
   return {
     config,

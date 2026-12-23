@@ -68,7 +68,7 @@ function alive(pid) {
 
 // --- What a decision may change
 
-const GROUPS = { config: ['packs', 'projects', 'needs', 'sources'], lock: ['sources', 'before', 'skipped', 'accepted'] };
+const GROUPS = { config: ['packs', 'projects', 'needs', 'only', 'sources'], lock: ['sources', 'before', 'skipped', 'accepted'] };
 const WHOLE = ['global', 'manual', 'shelf'];
 const files = () => ({ config, lock });
 
@@ -122,11 +122,23 @@ function shelve(before, gone) {
   else delete config.shelf;
 }
 
+// A name that now comes to the project from the library is no longer the project's own.
+function claim() {
+  for (const [id, p] of Object.entries(config.projects)) {
+    if (!p.own) continue;
+    const taken = new Set([...expand(p.use ?? []).skills.values()].map(s => s.name));
+    for (const name of p.own) if (taken.has(name) && lock.copied) delete lock.copied[`${id}:${name}`];
+    p.own = p.own.filter(name => !taken.has(name));
+    if (!p.own.length) delete p.own;
+  }
+}
+
 // change edits config and lock in memory. gone: references that leave the library for good.
 export function decide({ by = 'skl', what, detail = '', undo = true, gone = [], write = true }, change) {
   const used = inUse();
   const before = snapshot();
   const result = change();
+  claim();
   shelve(used, gone);
   validate();
   const changes = difference(before, snapshot());

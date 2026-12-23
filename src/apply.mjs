@@ -78,7 +78,7 @@ export function sync(only, { apply, follow, empty, concerns, at, by = 'skl', qui
     },
     say() {
       const verbs = { install: msg.install(), remove: msg.remove() };
-      for (const p of places) if (!p.exists && p.target.manage && only) console.log(`\n${label(p.target)}: ${msg.projectSkipped()}`);
+      for (const p of places) if (!p.exists && only) console.log(`\n${label(p.target)}: ${msg.projectSkipped()}`);
       for (const p of shown) {
         console.log(`\n${label(p.target)}`);
         table([

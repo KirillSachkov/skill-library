@@ -7,7 +7,7 @@ export function usage(agent, skills) {
   const limit = limitOf(agent, device.window);
   const hidden = s => (agent === 'codex' ? s.manual.codex : s.manual.claude);
   const chars = skills
-    .filter(s => !hidden(s))
+    .filter(s => !hidden(s) && !s.spared?.includes(agent))
     .reduce((sum, s) => sum + s.name.length + Math.min(s.description.length, limit?.cap ?? Infinity), 0);
   return { agent, chars, limit: limit?.chars ?? null };
 }

@@ -3,15 +3,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import * as act from '../actions.mjs';
-import { movedSince, sync, titleOf, wants } from '../apply.mjs';
-import * as catalog from '../catalog.mjs';
-import { ALL } from '../clients.mjs';
+import { sync, titleOf } from '../apply.mjs';
+import { ALL, title } from '../clients.mjs';
 import * as cfg from '../config.mjs';
 import { look as askAgents } from '../commands/targets.mjs';
 import { checkAgents, leave, nearby, refreshOwnSkill } from '../device.mjs';
 import { fail } from '../errors.mjs';
 import { files, onPath, real } from '../files.mjs';
-import * as install from '../install.mjs';
+import { readers as groups } from '../folders.mjs';
 import { decide, exclusive, record, undo } from '../journal.mjs';
 import { count, L, setLang } from '../lang.mjs';
 import * as locals from '../locals.mjs';
@@ -39,12 +38,12 @@ const home = id => (isHome(id) ? locals.find(id) : null);
 const names = ids => (ids.length === 1 ? (isHome(ids[0]) ? ids[0].split(':')[1] : parse(ids[0]).name) : skillsText(ids.length));
 
 // The decision is written at once; folders wait for sync.
-function write(about, mutate, agree) {
+function write(about, mutate) {
   return exclusive(() => {
     const had = act.strangers();
     const { result } = decide({ by, ...about }, () => {
       const value = mutate();
-      act.checkNew(had, agree);
+      act.checkNew(had);
       return value;
     });
     if (cfg.device.projects || cfg.device.kept) cfg.saveDevice();
@@ -79,6 +78,12 @@ const ACTIONS = {
   mode({ ids, byName }) {
     write({ what: names(ids), detail: byName ? L('by name only', 'только по имени') : L('the agent chooses it', 'агент выбирает сам') }, () => ids.forEach(id => (home(id) ? locals.setMode(home(id), byName) : act.setMode(act.skillRef(id), byName))));
   },
+  // Empty: every agent gets the skill
+  only({ id, readers = [] }) {
+    const ref = act.skillRef(id);
+    const titles = groups().filter(g => readers.includes(g.id)).flatMap(g => g.agents).map(title).join(', ');
+    write({ what: parse(ref).name, detail: titles ? L(`for ${titles}`, `для ${titles}`) : L('for all agents', 'для всех агентов') }, () => act.setOnly(ref, readers));
+  },
   settle({ target: id, name, keep }) {
     write({ what: name, detail: L(`settled in ${quoted([id])}`, `выбор в ${quoted([id])}`), undo: false }, () => act.settle(target(id), name, keep));
     const answer = sync(id, { apply: true, by, concerns: (_, n) => n === name, quiet: true });
@@ -110,10 +115,6 @@ const ACTIONS = {
   },
 
   // --- Skills
-  create({ name, when }) {
-    write({ what: name, detail: L('new skill', 'новый скилл'), undo: false }, () => void act.newSkill(name, when));
-    return { id: `own/${name}` };
-  },
   adopt({ target: id, name }) {
     const lines = act.outward(act.local(target(id), name));
     write({ what: name, detail: L(`from ${quoted([id])} to the library`, `из ${quoted([id])} в библиотеку`), undo: false }, () => void act.adopt(id, name));
@@ -162,24 +163,6 @@ const ACTIONS = {
   accept({ id }) {
     const dir = folderOfSkill(id);
     write({ what: L('Check', 'Проверка'), detail: L(`${id} accepted`, `${id} принято`) }, () => acceptFindings(id, scan(id, dir)));
-  },
-
-  // --- From outside
-  find: async ({ words }) => ({ skills: await catalog.find(words) }),
-  look({ address, only }) {
-    const { source, folder, commit, skills, broken = [] } = install.look(address, only);
-    return { source: source ?? null, folder: folder ?? null, commit: commit?.slice(0, 7), broken, skills: skills.map(({ dir, ...s }) => s) };
-  },
-  install({ picks, targets = [], packs = [], now, agree }) {
-    // picks: [{ address, names }], several repositories may come from one search.
-    const found = picks.map(p => install.look(p.address, p.names));
-    const total = found.reduce((n, f) => n + f.skills.length, 0);
-    const before = wants();
-    const from = found.map(f => f.source ?? path.basename(f.folder)).join(', ');
-    const refs = write({ what: L(`Installed: ${skillsText(total)}`, `Установка: ${skillsText(total)}`), detail: from }, () =>
-      found.flatMap(f => install.take(f, { targets: targets.map(target), packs: packs.map(pack), agree })), agree);
-    const answer = now && (targets.length || packs.length) ? sync(undefined, { apply: true, by, concerns: movedSince(before), quiet: true }) : null;
-    return { refs, placed: answer?.data.changes ?? 0, decisions: answer?.data.decisions ?? 0 };
   },
 
   // --- Versions

@@ -2,9 +2,9 @@
 // Functions that also move folders say so.
 import fs from 'node:fs';
 import path from 'node:path';
-import { config, device, holdsLibrary, LIB, lock, rootOf, USER } from './config.mjs';
+import { config, device, LIB, lock, rootOf, sharesGit, USER } from './config.mjs';
 import { fail } from './errors.mjs';
-import { files, hash, move, real, skillAt, stat } from './files.mjs';
+import { files, hash, inside, move, real, skillAt, stat } from './files.mjs';
 import { connect, linkFolders, mainFolder, ownDir } from './folders.mjs';
 import { inUse, ownNames } from './journal.mjs';
 import { L } from './lang.mjs';
@@ -41,13 +41,9 @@ export function setRow(id, items) {
   if (id === 'global') config.global = items;
   else config.projects[id].use = items;
 }
-export const managed = id => {
-  if (id !== 'global' && config.projects[id].manage === false) fail(msg.untouchedProject(id));
-  return id;
-};
 
 export function addItem(id, item) {
-  const list = row(managed(id));
+  const list = row(id);
   if (!isMinus(item) && !isRef(item) && !config.packs[item]) {
     if (!known().some(ref => parse(ref).name === item)) fail(msg.noPackNameSkill(item));
     item = skillRef(item);
@@ -61,7 +57,7 @@ export function addItem(id, item) {
 }
 
 export function dropItem(id, item) {
-  const list = row(managed(id));
+  const list = row(id);
   if (isMinus(item) && list.includes(item)) return setRow(id, list.filter(a => a !== item));
   const same = a => a === item || (isRef(a) && !isMinus(a) && parse(a).name === item);
   const left = list.filter(a => !same(a));
@@ -102,13 +98,14 @@ export function githubName(remote) {
   return m ? m[1] : remote?.trim() || undefined;
 }
 
-// Also remembers the folder on this computer.
-export function newProject(folder, wanted) {
+// Also remembers the folder on this computer. flat: the folder itself holds the skills of an agent that lives elsewhere.
+export function newProject(folder, wanted, flat) {
   const root = real(path.resolve(folder));
   if (!root || !stat(root).isDirectory()) fail(L(`No folder ${folder}`, `Нет папки ${folder}`));
   const existing = targetId(root);
   if (existing) return existing;
   if (root === (real(USER) ?? USER)) fail(L('That is the home folder: use global', 'Это домашняя папка: для неё есть global'));
+  if (flat) return newFlat(root, wanted);
   let top = root;
   while (!fs.existsSync(path.join(top, '.git')) && path.dirname(top) !== top) top = path.dirname(top);
   if (!fs.existsSync(path.join(top, '.git')))
@@ -123,6 +120,17 @@ export function newProject(folder, wanted) {
   }
   device.projects = { ...device.projects, [name]: root };
   // What already lives in the project is taken under control with it.
+  locals.keep(name, locals.foundIn(name));
+  return name;
+}
+function newFlat(root, wanted) {
+  const home = real(USER) ?? USER;
+  const from = [[LIB, ''], [home, '~/']].find(([dir]) => root !== dir && inside(root, dir));
+  if (!from) fail(L(`${root} is outside the library and the home folder`, `${root} – вне библиотеки и домашней папки`));
+  const name = freeName(wanted ?? path.basename(root));
+  const flat = from[1] + path.relative(from[0], root).split(path.sep).join('/');
+  if (inside(root, path.join(LIB, 'own'))) fail(L('own/ holds the originals. Choose another folder', 'В own/ лежат оригиналы. Выбери другую папку'));
+  config.projects[name] = { flat, use: [] };
   locals.keep(name, locals.foundIn(name));
   return name;
 }
@@ -202,6 +210,13 @@ export const byNameOnly = ref => {
   return skill.own ? details(ownDir(skill.name)).manual.claude : isManual(skill);
 };
 
+// Which agents get the skill: "shared" for those that read .agents/skills, names of the agents with their own folders.
+export function setOnly(ref, list) {
+  const next = { ...config.only, [ref]: [...new Set(list ?? [])].sort() };
+  if (!list?.length) delete next[ref];
+  config.only = next;
+}
+
 // --- Your own skills: these functions also move folders
 
 export const goodName = name => /^[a-z0-9]+(-[a-z0-9]+)*$/.test(name) && name.length <= 64;
@@ -228,7 +243,7 @@ export function newSkill(name, description, project) {
 }
 export function takeName(id, name) {
   if (!goodName(name)) fail(`${name}: ${msg.badName()}`);
-  const target = targets(managed(id))[0];
+  const target = targets(id)[0];
   if (!target.root || !stat(target.root)) fail(msg.projectAbsent());
   const taken = [mainFolder(target.root), ...linkFolders(target).map(f => f.dir)].map(dir => path.join(dir, name)).find(stat);
   if (taken) fail(L(`${taken} exists`, `${taken} уже есть`));
@@ -290,7 +305,7 @@ export function knownSource(root, name) {
 }
 
 export function adopt(id, name) {
-  const from = local(managed(id), name);
+  const from = local(id, name);
   if (real(from).startsWith(LIB + path.sep)) fail(L(`${name} is already in the library`, `${name} уже в библиотеке`));
   const at = takeFolder(from, name);
   const ref = `own/${name}`;
@@ -325,6 +340,7 @@ function replaceRefs(swap) {
   if (config.needs)
     config.needs = Object.fromEntries(Object.entries(config.needs).map(([k, v]) => [swap(k), v.map(swap)]));
   if (config.manual) config.manual = config.manual.map(swap);
+  if (config.only) config.only = Object.fromEntries(Object.entries(config.only).map(([k, v]) => [swap(k), v]));
 }
 
 // --- Delete and restore
@@ -346,6 +362,7 @@ export function removeSkill(ref) {
     needs: config.needs?.[ref],
     neededBy: neededBy(ref),
     manual: config.manual?.includes(ref),
+    only: config.only?.[ref],
   };
   // Copies in projects are recognised by the last installed version, so remember the current one before it goes.
   if (skill.own) lock.skills[ref] = [...new Set([...(lock.skills[ref] ?? []), hash(ownDir(skill.name))])];
@@ -360,6 +377,7 @@ export function removeSkill(ref) {
   }
   if (config.manual) config.manual = config.manual.filter(r => r !== ref);
   if (!config.manual?.length) delete config.manual;
+  setOnly(ref, null);
   for (const id of ids()) dropIdle(id);
   return trash.put(about, skill.own ? ownDir(skill.name) : undefined);
 }
@@ -382,6 +400,7 @@ export function restoreSkill(key) {
   if (entry.needs) config.needs = { ...config.needs, [ref]: entry.needs };
   for (const k of entry.neededBy) if (known().includes(k)) config.needs = { ...config.needs, [k]: [...new Set([...(config.needs?.[k] ?? []), ref])] };
   if (entry.manual) config.manual = [...new Set([...(config.manual ?? []), ref])].sort();
+  if (entry.only) setOnly(ref, entry.only);
   trash.drop(entry.id);
   return entry;
 }
@@ -397,7 +416,7 @@ function restoreCopy(entry) {
 // --- A copy that differs from the library: the person chooses which one stays
 
 export function settle(id, name, keep) {
-  const target = targets(managed(id))[0];
+  const target = targets(id)[0];
   const rivals = target.rivals.get(name);
   if (rivals) {
     const names = rivals.map(s => s.ref).join(', ');
@@ -422,7 +441,7 @@ export function settle(id, name, keep) {
     return;
   }
   const mine = places.find(p => skillAt(p) && !(skill && hash(real(p)) === current(skill)));
-  if (skill?.own && mine && !holdsLibrary(target.root)) {
+  if (skill?.own && mine && !sharesGit(target.root)) {
     const bad = flaws(real(mine), name);
     if (bad) fail(`${name}: ${bad}`);
     const from = real(mine);

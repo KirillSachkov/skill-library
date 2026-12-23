@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Install, NewSkill, PackDialog, usePlacing } from '../dialogs';
+import { PackDialog, usePlacing } from '../dialogs';
 import { ago, L, skills as skillsText } from '../i18n';
 import { isForeign, isLibrary, isOld, news, places, sourceName, target, updates } from '../model';
 import { Matrix } from '../matrix';
@@ -14,7 +14,7 @@ type View = 'cards' | 'list' | 'table';
 const kept = { q: '', place: '', view: (localStorage.getItem('skl-view') ?? 'cards') as View };
 
 export function Skills() {
-  const { s, path, go, open } = useStore();
+  const { s, path, go } = useStore();
   const tab = path[1] === 'updates' || path[1] === 'trash' ? path[1] : 'all';
   const [, again] = useState(0);
   const set = (change: Partial<typeof kept>) => (Object.assign(kept, change), again(n => n + 1));
@@ -22,7 +22,7 @@ export function Skills() {
   const [selected, setSelected] = useState(new Set<string>());
 
   return (
-    <Page title={L('Skills', 'Скиллы')} actions={<><Btn icon="plus" onClick={() => open(<NewSkill />)}>{L('New', 'Новый')}</Btn><Btn kind="primary" icon="load" onClick={() => open(<Install />)}>{L('Install', 'Установить')}</Btn></>}>
+    <Page title={L('Skills', 'Скиллы')}>
       <Tabs value={tab} onChange={t => go(...(t === 'all' ? ['skills'] : ['skills', t]))} items={[['all', L('All', 'Все')], ['updates', L('Updates', 'Обновления'), news(s).length], ['trash', L('Trash', 'Корзина'), s.trash.length]]} />
       {tab === 'updates' ? <Updates /> : tab === 'trash' ? <Trash /> : <All kind={kind} set={set} selected={selected} setSelected={setSelected} />}
     </Page>

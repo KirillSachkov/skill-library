@@ -2,7 +2,7 @@
 // The files stay where they are, in the project's Git. The library records them (projects.<id>.own) and manages them.
 import fs from 'node:fs';
 import path from 'node:path';
-import { managed, takeName } from './actions.mjs';
+import { takeName } from './actions.mjs';
 import { config, device, lock } from './config.mjs';
 import { fail } from './errors.mjs';
 import { files, hash, move, real, skillAt, stat } from './files.mjs';
@@ -71,7 +71,6 @@ function clear(it, from) {
 
 // Other projects may take the skill from this one: then its name and place belong to them too.
 function onlyHere(it) {
-  managed(it.id);
   if (it.id !== 'global' && authored(target(it.id).root, it.name))
     fail(L(`${it.name} is an original: other projects take it from ${it.id}. Change it there by hand`, `${it.name} – оригинал, его берут другие проекты из ${it.id}. Меняй его там вручную`));
 }
@@ -105,7 +104,6 @@ export function rename(it, to) {
 }
 
 export function setMode(it, byName) {
-  managed(it.id);
   const dir = realDir(it);
   // The agents' copies that match now follow the change.
   if (config.projects[it.id]?.copies) copied(it.id, it.name, hash(dir));
@@ -114,7 +112,6 @@ export function setMode(it, byName) {
 }
 
 export function remove(it) {
-  managed(it.id);
   if (it.lost) return forget(it);
   onlyHere(it);
   const at = dirOf(it);
@@ -159,7 +156,7 @@ export function moveTo(it, id) {
 }
 // Your own skill leaves the library: the only project that uses it becomes its home.
 export function settleIn(name, id) {
-  const at = path.join(dirsOf(target(managed(id)))[0], name);
+  const at = path.join(dirsOf(target(id))[0], name);
   const from = ownDir(name);
   if (stat(at)?.isSymbolicLink()) fs.unlinkSync(at);
   if (!stat(at)) fs.cpSync(from, at, { recursive: true, verbatimSymlinks: true });

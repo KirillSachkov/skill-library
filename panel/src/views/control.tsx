@@ -16,7 +16,7 @@ export function Control() {
   const tab = path[1] === 'check' || path[1] === 'found' ? path[1] : 'context';
   return (
     <Page title={L('Control', 'Контроль')}>
-      <Tabs value={tab} onChange={t => go(...(t === 'context' ? ['control'] : ['control', t]))} items={[['context', L('Context', 'Контекст'), s.targets.filter(t => t.manage && isOver(t)).length], ['check', L('Check', 'Проверка'), found.length], ['found', L('Found', 'Найдено'), strays(s).length]]} />
+      <Tabs value={tab} onChange={t => go(...(t === 'context' ? ['control'] : ['control', t]))} items={[['context', L('Context', 'Контекст'), s.targets.filter(isOver).length], ['check', L('Check', 'Проверка'), found.length], ['found', L('Found', 'Найдено'), strays(s).length]]} />
       {tab === 'context' ? <Context /> : tab === 'check' ? <Findings /> : <FoundPage />}
     </Page>
   );
@@ -30,7 +30,7 @@ function Context() {
     <>
       <div className="line wrap"><p className="grow dim">{L('How much place skill descriptions take before the work starts', 'Сколько места занимают описания скиллов до начала работы')}</p><Window /></div>
       <div className="box">
-        {s.targets.filter(t => t.exists && !t.shown && t.id !== 'global').map(t => (
+        {s.targets.filter(t => t.exists && !t.flat && t.id !== 'global').map(t => (
           <button className="row hover" key={t.id} onClick={() => go('projects', t.id)}><b className="grow clip">{t.title}</b><span className="dim wide-only">{agentTitle(s, t.chars.agent)}</span><span className={`dim nowrap number-wide ${isOver(t) ? 'over' : ''}`}>{num(t.chars.chars)}{t.chars.limit ? ` / ${num(t.chars.limit)}` : ''}</span><span className="bar-cell"><Meter use={t.chars} /></span></button>
         ))}
       </div>

@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { call } from '../api';
 import { L, num, skills as skillsText } from '../i18n';
-import { managed, strays } from '../model';
+import { strays } from '../model';
 import { SkillRow, useSkillMenu } from '../skill-parts';
 import { useStore } from '../store';
 import type { Search } from '../types';
@@ -18,7 +18,7 @@ export function FoundPage() {
   return (
     <>
       {list.length > 0 && <p className="dim">{L('These skills were put here past the library. A skill you leave stays in its place, and the library knows about it.', 'Эти скиллы появились мимо библиотеки. «Оставить» – скилл живёт на своём месте, а библиотека о нём знает.')}</p>}
-      {managed(s).map(t => ({ t, mine: list.filter(x => x.project === t.id) })).filter(x => x.mine.length).map(({ t, mine }) => (
+      {s.targets.map(t => ({ t, mine: list.filter(x => x.project === t.id) })).filter(x => x.mine.length).map(({ t, mine }) => (
         <Section key={t.id} title={t.title} side={mine.length > 1 && <Link onClick={() => act('keep', { target: t.id, names: mine.map(x => x.name) }, L('They stay where they are', 'Остаются на своих местах'))}>{L('Leave all', 'Оставить все')}</Link>}>
           <div className="box">{mine.map(x => <SkillRow key={x.id} x={x} side={<>
             <Btn kind="small" title={L('It stays in its place, and the library knows about it', 'Останется на месте, библиотека будет о нём знать')} onClick={() => act('keep', { target: t.id, names: [x.name] }, L(`${x.name} – stays`, `${x.name} – остаётся`))}>{L('Leave', 'Оставить')}</Btn>

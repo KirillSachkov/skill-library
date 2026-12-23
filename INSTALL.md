@@ -27,23 +27,11 @@ skl init
 
 It names the agents it found and the skills that already stand globally; it leaves those alone. `--agents claude-code,codex` chooses agents, `skl agents --all` lists the names. After the user agrees, repeat with `--apply`.
 
-## 4. Make every agent use it
+## 4. Check and go on
 
-The skill `skill-library` now stands globally, so agents find it when skills come up. Offer the user to add this rule to the instructions their agents read everywhere, such as `~/.claude/CLAUDE.md` and `~/.codex/AGENTS.md`:
+`skl agents global` shows `skill-library` for each agent; name the ones that were skipped. That skill teaches the agents to use the library.
 
-```markdown
-Add, move, update or remove skills in any project with the `skill-library` skill (the `skl` command). A skill folder in a project may be the library's copy, which its next sync restores.
-```
-
-## 5. Check
-
-`skl status --check` ends with code 0, and `skl agents global` shows `skill-library` for each agent. Name the agents that were skipped. Tell the user to open a new chat and ask “show my skill library”, or to run `skl ui`.
-
-## Take existing skills
-
-`skl adopt global <skill>` or `skl adopt <project folder> <skill>` moves a skill into the library and leaves a working copy in place. Do it for the skills the user names.
-
-`skl add <project folder>` connects a project: its own skills are recorded and stay in the project. `skl scan --all` finds projects and skills all over the home folder; run it when the user asks.
+Then set the library up with the user: read `own/skill-library/setup.md` in the library folder and follow it in this chat. When the user wants to do it later, tell them the phrase for a new chat: “set up my skill library”.
 
 ## Another computer
 

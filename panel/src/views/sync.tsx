@@ -27,7 +27,7 @@ export function Sync() {
     say({ text: L(`Done: ${changes(answer.done!)}. The agents see it in a new chat`, `Готово: ${changes(answer.done!)}. Агенты увидят их в новом чате`) });
   };
   const last = s.log.find(e => e.canUndo);
-  const unsaved = s.targets.filter(t => t.manage && t.git?.dirty);
+  const unsaved = s.targets.filter(t => t.git?.dirty);
   const request = L(`Check and save the changes of skills in ${unsaved.map(t => t.path).join(', ')} by the rules of each project.`, `Проверь и сохрани изменения скиллов в ${unsaved.map(t => t.path).join(', ')} по правилам каждого проекта.`);
   return (
     <Page title={L('Sync', 'Синхронизация')} about={L('Folders change only here', 'Папки меняются только здесь')}

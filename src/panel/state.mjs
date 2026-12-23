@@ -2,12 +2,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import * as act from '../actions.mjs';
-import { ALL, canAsk, folderOf, limitOf, title } from '../clients.mjs';
-import { AGENTS, CACHE_DIR, config, device, LIB, lock, readJson, short, USER } from '../config.mjs';
+import { ALL, canAsk, limitOf, title } from '../clients.mjs';
+import { AGENTS, CACHE_DIR, config, device, LIB, lock, readJson, short } from '../config.mjs';
 import { tightest, usage } from '../context.mjs';
 import { findAgents, packageVersion } from '../device.mjs';
-import { digest, files, names, real, skillAt } from '../files.mjs';
-import { ownDir } from '../folders.mjs';
+import { digest, files, real, skillAt } from '../files.mjs';
+import { ownDir, ownFolder, readers } from '../folders.mjs';
 import { canUndo, entries } from '../journal.mjs';
 import { L, lang } from '../lang.mjs';
 import { DAYS, remembered } from '../last-opened.mjs';
@@ -54,7 +54,7 @@ export function state() {
       title: label(t),
       path: t.id === 'global' ? '~/.agents/skills' : pathOf(t),
       exists: p.exists,
-      manage: t.manage,
+      flat: t.flat,
       parent: t.parent ?? null,
       includes: t.includes ?? null,
       copies: Boolean(t.copies),
@@ -94,19 +94,20 @@ export function state() {
     const dir = own ? ownDir(name) : (dirs.get(ref) ?? cached(ref));
     add(ref, name, own ? 'own' : source, dir, { needs: config.needs?.[ref] ?? [], neededBy: act.neededBy(ref) });
     if (!skills.has(ref)) skills.set(ref, { id: ref, name, source: own ? 'own' : source, caption: words[name] ?? '', description: '', manual: {}, files: 0, lines: 0, size: 0, findings: [], needs: [], neededBy: [], absent: true });
+    skills.get(ref).only = config.only?.[ref] ?? null;
     skills.get(ref).byName = config.manual?.includes(ref) || Boolean(skills.get(ref).manual.claude);
   }
   for (const t of targets)
     for (const row of t.rows)
       if (row.id && row.id === localId(t.id, row.name) && (row.local || !row.todo)) add(row.id, row.name, 'project', row.dir, { project: t.id, found: row.found });
-  for (const [group, folders] of Object.entries(config.shown ?? {})) targets.push(shownOnly(group, folders, add));
   for (const s of skills.values()) s.byName ??= Boolean(s.manual.claude);
 
   for (const t of targets) {
-    const list = [...(t.id === 'global' ? [] : seen.global), ...t.rows].filter(r => r.dir && r.todo !== 'remove');
-    const visible = [...new Map(list.map(r => [r.name, r])).values()].map(r => ({ name: r.name, ...textOf(r, skills) }));
-    t.chars = tightest(visible);
-    t.byAgent = AGENTS.map(id => usage(id, visible));
+    const list = [...(t.id === 'global' || t.flat ? [] : seen.global), ...t.rows].filter(r => r.dir && r.todo !== 'remove');
+    const visible = [...new Map(list.map(r => [r.name, r])).values()].map(r => ({ name: r.name, spared: r.spared, ...textOf(r, skills) }));
+    // The agent of a flat folder lives elsewhere, its limit is not known here.
+    t.chars = t.flat ? { agent: null, chars: 0, limit: null } : tightest(visible);
+    t.byAgent = t.flat ? [] : AGENTS.map(id => usage(id, visible));
     t.count = visible.length;
     for (const r of t.rows) delete r.dir;
   }
@@ -122,6 +123,7 @@ export function state() {
     opened: Boolean(opened),
     library: { path: short(LIB), git: gitOfLibrary() },
     agents: AGENTS.map(aboutAgent),
+    readers: readers().map(g => ({ id: g.id, title: g.agents.map(title).join(', ') })),
     others: ALL.filter(id => found.includes(id) && !AGENTS.includes(id)).map(aboutAgent),
     allAgents: ALL.filter(id => !AGENTS.includes(id)).map(id => ({ id, title: title(id) })),
     targets,
@@ -145,8 +147,7 @@ function textOf(row, skills) {
 }
 
 function aboutAgent(id) {
-  const custom = config.folders?.[id];
-  const own = level => (custom ? (typeof custom === 'string' ? custom : custom[level]) : folderOf(id, level));
+  const own = level => ownFolder(id, level);
   const limit = limitOf(id, device.window);
   return { id, title: title(id), asked: canAsk(id), links: Boolean(own('global') || own('project')), global: `~/${own('global') ?? '.agents/skills'}`, project: own('project') ?? '.agents/skills', limit: limit?.chars ?? null };
 }
@@ -171,19 +172,5 @@ export const folderOfSkill = id => {
       const about = describe(row);
       if ((row.skill?.ref ?? localId(p.target.id, row.name)) === id && about.path && skillAt(about.path)) return real(about.path);
     }
-  for (const [group, folders] of Object.entries(config.shown ?? {}))
-    for (const dir of folders.map(shownFolder))
-      for (const name of names(dir)) if (localId(group, name) === id) return path.join(dir, name);
   return id.includes('@') ? cached(id) : null;
 };
-
-// Folders another program looks after: shown, never changed. A path is counted from the library or from the home folder.
-const shownFolder = f => path.resolve(LIB, f.replace(/^~(?=\/)/, USER));
-function shownOnly(group, folders, add) {
-  const rows = folders.flatMap(f => {
-    const dir = shownFolder(f);
-    return names(dir).filter(n => skillAt(path.join(dir, n))).map(name => ({ id: localId(group, name), name, dir: path.join(dir, name), code: 'local', state: '', todo: null, stop: false, warn: false, packs: [], seen: {} }));
-  });
-  for (const r of rows) add(r.id, r.name, 'project', r.dir, { project: group });
-  return { id: group, title: group, path: folders.join(', '), exists: true, manage: false, shown: true, parent: null, includes: null, use: [], want: [], git: null, rows };
-}

@@ -125,7 +125,7 @@ test('format 1 is converted without a change in projects', t => {
   match(w.skl(['status', '--library', w.lib], 2), /skl use/);
   match(w.skl(['use', w.lib, '--apply']), /converted[\s\S]*Nothing to change/);
   w.skl(['status', '--check']);
-  deepEqual(w.json().projects, { home: { remote: 'me/hub', use: ['own/wiki'] }, shop: { remote: 'me/shop', use: ['dev'] }, site: { remote: 'me/site', use: [], manage: false } });
+  deepEqual(w.json().projects, { home: { remote: 'me/hub', use: ['own/wiki'] }, shop: { remote: 'me/shop', use: ['dev'] } });
   deepEqual(w.lock().placed, { home: ['wiki'], shop: ['build', 'test'] });
 });
 

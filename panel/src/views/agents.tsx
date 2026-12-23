@@ -65,7 +65,7 @@ function AgentPage({ a }: { a: Agent }) {
         <div className="stack">
         <Section title={L('What it sees', 'Что видит')}>
           <div className="box">
-            {projectsOf(s).filter(t => t.exists).map(t => {
+            {projectsOf(s).filter(t => t.exists && !t.flat).map(t => {
               const use = t.byAgent.find(u => u.agent === a.id);
               return <button className="row hover" key={t.id} onClick={() => go('projects', t.id)}><b className="grow clip">{t.title}</b><span className="dim nowrap">{skillsText(t.count)}</span>{use?.limit && <span className="bar-cell wide-only"><Meter use={use} /></span>}<Icon n="next" /></button>;
             })}

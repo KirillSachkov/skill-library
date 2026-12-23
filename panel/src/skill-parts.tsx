@@ -1,7 +1,7 @@
 // A skill in lists: its card, its row and what can be done with it.
 import type { ReactNode } from 'react';
 import { L, projects } from './i18n';
-import { isGlobal, isLibrary, managed, places, target } from './model';
+import { isGlobal, isLibrary, places, target } from './model';
 import { Pick, Rename, usePlacing } from './dialogs';
 import { useStore } from './store';
 import type { Skill } from './types';
@@ -16,7 +16,7 @@ export function useSkillMenu() {
     if (!isLibrary(x)) {
       const home = target(s, x.project!);
       const first: MenuItem = here ? { icon: 'edit', text: L('Open the folder', 'Открыть папку'), run: () => act('open', { skill: x.id }) } : { icon: 'skill', text: L('Open', 'Открыть'), run: () => go('skill', x.id) };
-      if (!home?.manage || home.shown) return [first, { icon: 'folder', text: L('Its project', 'Проект скилла'), run: () => go('projects', x.project!) }];
+      if (!home) return [first, { icon: 'folder', text: L('Its project', 'Проект скилла'), run: () => go('projects', x.project!) }];
       return [
         first,
         ...(x.found ? [{ icon: 'ok' as const, text: L('Leave it here', 'Оставить здесь'), run: () => act('keep', { target: x.project, names: [x.name] }, L(`${x.name} – stays`, `${x.name} – остаётся`)) }] : []),
@@ -57,7 +57,7 @@ export function useSkillMenu() {
   };
 
   function moveAway(x: Skill) {
-    const options = managed(s).filter(t => t.id !== 'global' && t.id !== x.project && t.exists).map(t => ({ id: t.id, title: t.title, about: t.path ?? '' }));
+    const options = s.targets.filter(t => t.id !== 'global' && t.id !== x.project && t.exists).map(t => ({ id: t.id, title: t.title, about: t.path ?? '' }));
     open(<Pick one title={L(`Where will ${x.name} live?`, `Где будет жить ${x.name}?`)} ok={L('Move', 'Перенести')} options={options}
       onOk={async ([to]) => {
         const answer = await act<{ id: string }>('move', { id: x.id, to }, L(`${x.name} – moved, commit both projects`, `${x.name} – перенесён, закоммить оба проекта`));

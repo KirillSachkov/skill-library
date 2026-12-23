@@ -2,7 +2,7 @@ export type Finding = { rule: string; level: 'stop' | 'look'; file: string; line
 export type Skill = {
   id: string; name: string; source: string; project?: string; caption: string; description: string; byName: boolean;
   lines: number; size: number; files: number; flaws?: string; findings: Finding[]; opened: number | null;
-  needs?: string[]; neededBy?: string[]; absent?: boolean; found?: boolean;
+  needs?: string[]; neededBy?: string[]; absent?: boolean; found?: boolean; only?: string[] | null;
 };
 export type Row = {
   id: string | null; name: string; ref: string | null; packs: string[]; code: string; state: string; advice: string | null;
@@ -11,7 +11,7 @@ export type Row = {
 };
 export type Usage = { agent: string | null; chars: number; limit: number | null };
 export type Target = {
-  id: string; title: string; path: string | null; exists: boolean; manage: boolean; shown?: boolean; parent: string | null;
+  id: string; title: string; path: string | null; exists: boolean; flat: boolean; parent: string | null;
   includes: string[] | null; copies?: boolean; use: string[]; want: { ref: string; packs: string[]; by: string | null }[];
   git: { branch: string | null; dirty: number } | null; rows: Row[]; chars: Usage; byAgent: Usage[]; count: number;
 };
@@ -26,7 +26,7 @@ export type LogEntry = { id: number; at: string; what: string; detail: string; u
 export type State = {
   version: string; lang: 'en' | 'ru'; window: number | null; days: number; opened: boolean;
   library: { path: string; git: { own: boolean; project: string; branch: string; remote: boolean; ahead: number; behind: number; dirty: string[] } | null };
-  agents: Agent[]; others: Agent[]; allAgents: { id: string; title: string }[]; targets: Target[]; skills: Skill[]; packs: Pack[];
+  agents: Agent[]; readers: { id: string; title: string }[]; others: Agent[]; allAgents: { id: string; title: string }[]; targets: Target[]; skills: Skill[]; packs: Pack[];
   sources: { id: string; commit: string; before: string | null; update: Update | null }[];
   closed: { name: string; why: string }[]; trash: { id: string; name: string; at: string; copy: boolean; local: boolean; target: string | null }[]; trashDays: number;
   log: LogEntry[]; rules: { level: 'stop' | 'look'; title: string }[];
@@ -39,4 +39,3 @@ export type Search = {
   loose: { name: string; description: string; have: boolean; places: { path: string; short: string }[] }[];
   programs: { folder: string; count: number }[];
 };
-export type Found = { name: string; ref: string; description: string; flaws: string; findings: Finding[]; have: boolean };

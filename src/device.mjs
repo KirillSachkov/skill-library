@@ -159,7 +159,8 @@ export function place(name, folder) {
 export function links() {
   const found = [];
   for (const t of targets()) {
-    if (!t.root || !fs.existsSync(t.root)) continue;
+    // A flat folder inside the library stays with it.
+    if (!t.root || !fs.existsSync(t.root) || inside(t.root, cfg.LIB)) continue;
     const main = mainFolder(t.root);
     for (const dir of [main, ...linkFolders(t).map(f => f.dir)])
       for (const name of names(dir)) {

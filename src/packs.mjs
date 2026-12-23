@@ -47,12 +47,13 @@ export function validate() {
     if (project.own !== undefined && (!Array.isArray(project.own) || !project.own.every(n => typeof n === 'string')))
       bad(`${name}: "own" must be a list of skill names`, `${name}: own должен быть списком имён скиллов`);
     const parts = project.includes;
+    if (project.flat !== undefined && (typeof project.flat !== 'string' || project.in || parts))
+      bad(`${name}: "flat" must be the path to a folder with skills`, `${name}: flat должен быть путём к папке со скиллами`);
     if (parts === undefined) continue;
     const wrong =
       !Array.isArray(parts) ||
       new Set(parts).size !== parts.length ||
-      project.manage === false ||
-      parts.some(id => id === name || !projects[id] || projects[id].manage === false || projects[id].includes);
+      parts.some(id => id === name || !projects[id] || projects[id].flat || projects[id].includes);
     if (wrong) bad(`${name}: wrong "includes"`, `${name}: неверный состав includes`);
   }
   for (const [name, pack] of Object.entries(packs)) {
@@ -64,7 +65,11 @@ export function validate() {
   rows().forEach(expand);
   Object.keys(lock.sources).forEach(checkSource);
   const refs = [...Object.keys(lock.skills), ...Object.entries(config.needs ?? {}).flatMap(([k, v]) => [k, ...v])];
+  refs.push(...Object.keys(config.only ?? {}));
   refs.forEach(parse);
+  for (const [ref, list] of Object.entries(config.only ?? {}))
+    if (!Array.isArray(list) || !list.length || !list.every(id => typeof id === 'string'))
+      bad(`only: ${ref} needs a list of agents`, `only: у ${ref} должен быть список агентов`);
   // A minus names a skill or its reference; a retired source must not remain even there.
   for (const item of rows().flat()) if (isMinus(item) && item.includes('@')) parse(item.slice(1));
 }
@@ -141,7 +146,7 @@ export function targetId(only) {
 }
 
 export const GLOBAL = Symbol('global');
-const globalTarget = () => ({ id: 'global', root: USER, items: config.global, manage: true });
+const globalTarget = () => ({ id: 'global', root: USER, items: config.global });
 
 export function targets(only) {
   const all = [
@@ -152,7 +157,7 @@ export function targets(only) {
       items: rowOf(id),
       includes: project.includes,
       parent: project.in,
-      manage: project.manage !== false,
+      flat: Boolean(project.flat),
       copies: project.copies === true,
     })),
   ];
@@ -162,7 +167,8 @@ export function targets(only) {
 
   return chosen.map(t => {
     const { skills: want, ...rest } = expand(t.items);
-    const above = t.id === 'global' ? new Map() : levelsAbove(t);
+    // An agent that lives elsewhere does not see the global folder of this computer.
+    const above = t.id === 'global' || t.flat ? new Map() : levelsAbove(t);
     withoutAbove(want, rest.rivals, above);
     return { ...t, want, above, ...rest };
   });
