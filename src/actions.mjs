@@ -216,7 +216,7 @@ export function newSkill(name, description, project) {
   fs.mkdirSync(at, { recursive: true });
   fs.writeFileSync(path.join(at, 'SKILL.md'), `---\nname: ${name}\ndescription: ${text}\n---\n\n# ${name}\n\n`);
   // Agents with a folder of their own see it through a link.
-  if (project) for (const f of linkFolders(targets(project)[0])) if (f.use) link(at, path.join(f.dir, name));
+  if (project) for (const f of linkFolders(targets(project)[0])) if (f.use && !stat(path.join(f.dir, name))) link(at, path.join(f.dir, name));
   return at;
 }
 function checkFreeIn(id, name) {

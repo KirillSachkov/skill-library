@@ -60,6 +60,15 @@ test('a new skill of one project lives there and every agent sees it', t => {
   w.skl(['sync', '--apply']);
   ok(exists(w.at(w.site, 'deploy')));
 
+  // The whole folder of an agent may be a link to the shared one.
+  const linked = repository(path.join(w.root, 'work', 'linked'));
+  fs.mkdirSync(path.join(linked, '.claude'));
+  fs.mkdirSync(path.join(linked, '.agents/skills'), { recursive: true });
+  fs.symlinkSync(path.join(linked, '.agents/skills'), path.join(linked, '.claude/skills'), 'junction');
+  w.skl(make('--in', linked, '--apply'));
+  match(w.installed(linked, 'deploy'), /Deploys/);
+  ok(!isLink(w.at(linked, 'deploy')));
+
   match(w.skl(make('--in', 'site', '--apply'), 2), /exists/);
   match(w.skl(make('--in', 'nowhere'), 2), /No project nowhere/);
   match(w.skl(make('--in', 'global'), 2), /skl add global own\/deploy/);
