@@ -1,0 +1,186 @@
+// Сверяет папки одной цели с её строкой в skills.json. Сам ничего не меняет.
+// Строка ответа: code и state – что со скиллом, todo – что сделает sync ('install' или 'remove'),
+// stop – нужно решение человека, warn – стоит посмотреть, advice – что делать.
+import path from 'node:path';
+import { title } from './clients.mjs';
+import { AGENTS, HOME, LIB, lock, USER } from './config.mjs';
+import { brokenLink, hash, inside, names, real, skillAt, stat } from './files.mjs';
+import { linkFolders, mainFolder, ownDir, removable } from './folders.mjs';
+import { GLOBAL } from './packs.mjs';
+import { flaws } from './skill-file.mjs';
+import { authored, current, knowPlain } from './sources.mjs';
+import { msg, states } from './texts.mjs';
+
+const mark = (row, code, detail, more) => Object.assign(row, { code, state: states[code](detail) }, more);
+
+export function inspect(target) {
+  const place = survey(target);
+  const rows = place.names.map(name => {
+    const row = blank(name, place);
+    try {
+      judge(row, place);
+    } catch (e) {
+      if (e.reason === 'unread') throw e;
+      mark(row, 'unreadable', e.message, { todo: null, stop: Boolean(row.skill), warn: true });
+    }
+    return row;
+  });
+  rows.push(...uselessMinuses(place));
+  return rows.sort((a, b) => (a.name < b.name ? -1 : 1));
+}
+
+// Всё, что нужно знать о цели, чтобы судить об отдельном скилле.
+function survey(target) {
+  const main = mainFolder(target.root);
+  const folders = linkFolders(target);
+  const dirs = [main, ...folders.map(f => f.dir)];
+  const byName = skills => new Map([...skills.values()].map(s => [s.name, s]));
+  const wanted = byName(target.want);
+  return {
+    target,
+    main,
+    folders,
+    wanted,
+    global: byName(target.everywhere),
+    isGlobal: target.id === 'global',
+    placed: lock.placed[target.id] ?? [],
+    insideLibrary: dirs.some(d => real(d) && inside(real(d), LIB)),
+    names: [...new Set([...wanted.keys(), ...target.rivals.keys(), ...dirs.flatMap(names)])],
+  };
+}
+
+function blank(name, { target, main, folders, wanted, isGlobal }) {
+  const skill = wanted.get(name);
+  return {
+    name,
+    skill,
+    at: path.join(main, name),
+    links: folders.map(f => ({ ...f, at: path.join(f.dir, name) })),
+    // Свой скилл в home и глобально – ссылка на оригинал, в проекте – копия.
+    isLink: Boolean(skill?.own && (isGlobal || target.root === HOME)),
+    code: '',
+    state: '',
+    todo: null,
+  };
+}
+
+function judge(row, place) {
+  const { name, skill, at } = row;
+  const rivals = place.target.rivals.get(name);
+  if (rivals) return conflict(row, rivals);
+
+  const there = [at, ...row.links.map(l => l.at)].filter(p => stat(p));
+  if (skill && lock.sources[skill.source] && there.some(p => skillAt(p) && !removable(p, name)))
+    knowPlain(skill);
+  // Можно ли заменить всё, что стоит, и ничего не потерять.
+  const leadsToMain = p => p !== at && real(p) === real(at);
+  const safe = there.every(p => removable(p, name) || (leadsToMain(p) && removable(at, name)));
+
+  if (!skill) return notListed(row, place, there, safe);
+  if (place.insideLibrary) return mark(row, 'inside-library', null, { stop: true });
+  if (!there.length) return mark(row, 'absent', null, { todo: 'install' });
+  if (!safe && !there.every(p => sameByHand(p, skill))) return changed(row, place);
+  return compare(row, there);
+}
+
+// Два разных скилла с одним именем.
+function conflict(row, rivals) {
+  const pack = p => (p === GLOBAL ? msg.fromGlobal() : p);
+  const from = s => `${s.ref} (${[...s.packs].map(pack).join(', ') || msg.fromRow()})`;
+  const minuses = rivals.filter(s => !s.packs.has(GLOBAL)).map(s => `"-${s.ref}"`);
+  mark(row, 'conflict', rivals.map(from).join(msg.and()), {
+    advice: msg.keepOne(minuses.join(msg.or())),
+    stop: true,
+  });
+}
+
+// Та же версия, что нужна сейчас, но поставлена не программой.
+function sameByHand(p, skill) {
+  if (brokenLink(p) || !stat(real(p)).isDirectory()) return false;
+  return !inside(real(p), LIB) && hash(real(p)) === current(skill);
+}
+
+// --- Скилл стоит в папке, но в списке его нет
+
+function notListed(row, place, there, safe) {
+  const { name } = row;
+  const managed = place.placed.includes(name);
+  const twin = !place.isGlobal && place.global.has(name);
+  if (twin) {
+    const code = compareTwin(place.global.get(name), there);
+    mark(row, code, null, { warn: code !== 'twin' });
+    if (code === 'twin-early') return;
+  } else {
+    nameStranger(row, place, there, safe, managed);
+  }
+
+  const isOwnLink = p => stat(p).isSymbolicLink() && real(p) === real(ownDir(name));
+  const ours = managed || (place.isGlobal && there.some(isOwnLink));
+  if (place.insideLibrary || !ours) return;
+  if (!twin) mark(row, safe ? 'dropped' : 'dropped-edited');
+  row.warn = false;
+  if (safe) row.todo = 'remove';
+  else Object.assign(row, { stop: true, advice: msg.saveEdits() });
+}
+
+// Копию проекта убираем, только когда глобальный скилл действительно стоит у всех агентов.
+function compareTwin(skill, there) {
+  const same = p => skillAt(p) && hash(real(p)) === current(skill);
+  const folders = linkFolders({ id: 'global', root: USER }).filter(f => f.use);
+  const everywhere = [mainFolder(USER), ...folders.map(f => f.dir)].map(dir => path.join(dir, skill.name));
+  if (!everywhere.every(same)) return 'twin-early';
+  return there.every(same) ? 'twin' : 'twin-differs';
+}
+
+function nameStranger(row, place, there, safe, managed) {
+  if (!managed && authored(place.target.root, row.name)) return mark(row, 'original');
+  const known = there.length && safe && !there.every(brokenLink);
+  if (!managed && known) return mark(row, 'unlisted', null, { warn: true });
+  if (place.isGlobal) return mark(row, 'stranger');
+  const blind = AGENTS.filter(id => !skillAt(row.links.find(l => l.agent === id)?.at ?? row.at));
+  if (blind.length) return mark(row, 'hidden', blind.map(title).join(', '));
+  return mark(row, 'local');
+}
+
+// --- Скилл из списка
+
+// Стоит не то, что ставила программа: заменять нельзя, решает человек.
+function changed(row, place) {
+  const { name, at, links } = row;
+  row.stop = true;
+  const mainIsOurs = removable(at, name);
+  if (!mainIsOurs && !place.isGlobal && !place.placed.includes(name)) {
+    return mark(row, 'foreign', null, { advice: msg.keepOrTake() });
+  }
+  row.advice = msg.saveEdits();
+  const other = mainIsOurs && links.find(l => stat(l.at) && !removable(l.at, name));
+  return other ? mark(row, 'client-differs', title(other.agent)) : mark(row, 'edited');
+}
+
+function compare(row, there) {
+  const own = real(ownDir(row.name));
+  const fresh = p => hash(real(p)) === current(row.skill);
+  const good = p => (row.isLink ? real(p) === own : real(p) !== own && fresh(p));
+  const install = { todo: 'install' };
+  if (there.some(brokenLink)) return mark(row, 'broken-link', null, install);
+  if (!there.every(good)) return mark(row, there.every(fresh) ? 'other-link' : 'old', null, install);
+  const connected = row.links.every(l => !l.use || real(l.at) === real(row.at));
+  if (!stat(row.at) || !connected) return mark(row, 'partial', null, install);
+
+  const bad = flaws(real(row.at), row.name);
+  return bad ? mark(row, 'flawed', bad, { warn: true, advice: msg.fixFlaws() }) : mark(row, 'ok');
+}
+
+// --- Минусы, которые мешают или ничего не делают
+
+function uselessMinuses({ target, main, global }) {
+  const rows = [];
+  const add = (name, code, detail, advice) =>
+    rows.push(mark({ name, todo: null, warn: true, advice }, code, detail));
+  for (const [name, by] of target.needed) {
+    const present = skillAt(path.join(main, name)) || global.has(name);
+    if (!present) add(name, 'needed', by, msg.bringBack(name, by));
+  }
+  for (const key of target.idle) add(key, 'idle-minus', null, msg.deleteMinus(key));
+  return rows;
+}

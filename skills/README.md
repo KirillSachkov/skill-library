@@ -2,7 +2,7 @@
 
 English · [Русский](README.ru.md)
 
-One file, [skills.json](skills.json), says which skill stands where: globally, in a pack, in a project. The program [skills.mjs](skills.mjs) places copies and links accordingly, and `skills.lock.json` holds the exact versions of third-party skills; it appears after the first `get` or installation. A project's own skills folder stays with the project: the library shows it and leaves it alone.
+One file, [skills.json](skills.json), says which skill stands where: globally, in a pack, in a project. The program [skills.mjs](skills.mjs) places copies and links accordingly (its parts are in `src/`, listed at the top of the file), and `skills.lock.json` holds the exact versions of third-party skills; it appears after the first `get` or installation. A project's own skills folder stays with the project: the library shows it and leaves it alone.
 
 The library lives in the `skills/` folder of a home project, called `home` below. The specifics of this `home` are in `HOME.md` next to this file, if it exists: read it before making changes.
 
