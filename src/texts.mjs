@@ -73,7 +73,7 @@ export const msg = {
   // --- Targets
   noTarget: (name, list) =>
     L(`skills.json has no target ${name}. It has: ${list}`, `В skills.json нет цели ${name}. Есть: ${list}`),
-  global: () => L('Global', 'Глобально'),
+  global: () => L('All projects', 'Все проекты'),
   empty: () => L('empty', 'пусто'),
   projectAbsent: () => L('the project is not on this computer', 'проекта нет на этом компьютере'),
   projectSkipped: () =>
@@ -142,6 +142,7 @@ export const msg = {
       'This is the plan. To carry it out, repeat the command with --apply',
       'Это план. Выполнить: та же команда с --apply',
     ),
+  foldersWait: () => L('The folders have not changed yet: skl sync --apply', 'Папки пока не изменились: skl sync --apply'),
   needDecision: count => L(`Need a decision: ${count}.`, `Требуют решения: ${count}.`),
   notDeleting: p =>
     L(

@@ -186,7 +186,7 @@ function uselessMinuses({ target, main }) {
     rows.push(mark({ name, todo: null, warn: true, advice }, code, detail));
   for (const [name, by] of target.needed) {
     const present = skillAt(path.join(main, name)) || target.above.has(name);
-    if (!present) add(name, 'needed', by, msg.bringBack(name, by));
+    if (!present) add(name, 'needed', by, msg.bringBack(name, by)), (rows.at(-1).by = by);
   }
   for (const key of target.idle) add(key, 'idle-minus', null, msg.deleteMinus(key));
   return rows;

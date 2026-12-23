@@ -1,0 +1,17 @@
+# Skill Library
+
+The `skl` command and its local panel. The command has no runtime dependencies: plain ES modules for Node 20+, on macOS, Linux and Windows.
+
+- `src/commands/` parses arguments and prints. `src/actions.mjs` changes `skills.json` and the lock. `src/plan.mjs` with `src/inspect.mjs` compares folders with them. Only `src/apply.mjs` with `src/folders.mjs` touches skill folders.
+- Every change of the library goes through `decide()` in `src/journal.mjs`: it is written whole or not at all and can be undone.
+- Every command that writes shows a plan without `--apply`. A copy that the program did not install is never replaced without a decision of the person.
+- `src/panel/server.mjs` accepts named actions with a key and runs each in a process of its own, `worker.mjs`. The panel sends no paths or commands to run.
+- `panel/` is React; `npm run build` writes `web/`, which is committed so that the package installs from Git. Commit it together with the source.
+- All texts exist in English and Russian side by side: `L('…', '…')`. Keep both.
+- Agent folders live in `src/agents.json`.
+
+Check with `npm test`. Tests run the real command in temporary folders with `SKL_HOME`, `SKL_CONFIG_DIR` and `SKL_CACHE_DIR`; use the same variables to try something by hand. After a change in `panel/`, look at the page at 390, 820 and 1280 pixels in both themes.
+
+This repository is public. Examples, tests and pictures use neutral names only.
+
+Release: raise `version` in `package.json`, push a tag `v<version>`; the workflow tests it and attaches `skill-library.tgz`.

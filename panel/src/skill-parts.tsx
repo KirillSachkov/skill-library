@@ -1,0 +1,85 @@
+// A skill in lists: its card, its row and what can be done with it.
+import type { ReactNode } from 'react';
+import { L, projects } from './i18n';
+import { isGlobal, isLibrary, places, target } from './model';
+import { Rename, usePlacing } from './dialogs';
+import { useStore } from './store';
+import type { Skill } from './types';
+import { Check, Confirm, Dot, Menu, type MenuItem } from './ui';
+
+export function useSkillMenu() {
+  const { s, act, open, go, path } = useStore();
+  const { place, toPack } = usePlacing();
+  return (x: Skill): MenuItem[] => {
+    const at = places(s, x.id);
+    if (!isLibrary(x)) {
+      const home = target(s, x.project!);
+      return [
+        { icon: 'skill', text: L('Open', 'Открыть'), run: () => go('skill', x.id) },
+        home?.manage && !home.shown ? { icon: 'up', text: L('Move to the library', 'Перенести в библиотеку'), run: () => adopt(x) } : { icon: 'folder', text: L('Its project', 'Проект скилла'), run: () => go('projects', x.project!) },
+      ];
+    }
+    const here = path[0] === 'skill';
+    return [
+      here ? { icon: 'edit', text: L('Open the folder', 'Открыть папку'), run: () => act('open', { skill: x.id }) } : { icon: 'skill', text: L('Open', 'Открыть'), run: () => go('skill', x.id) },
+      { icon: 'plus', text: L('Install in…', 'Поставить в…'), run: () => place([x.id]) },
+      { icon: 'pack', text: L('Add to a pack', 'Добавить в пак'), run: () => toPack([x.id]) },
+      { icon: 'name', text: x.byName ? L('Let the agent choose it', 'Пусть агент выбирает сам') : L('By name only', 'Только по имени'), run: () => act('mode', { ids: [x.id], byName: !x.byName }, L('Written', 'Записано')) },
+      ...(x.source === 'own' ? [{ icon: 'edit' as const, text: L('Rename', 'Переименовать'), run: () => open(<Rename name={x.name} />) }] : []),
+      null,
+      ...(at.length ? [{ icon: 'x' as const, text: L('Take away everywhere', 'Убрать отовсюду'), run: () => act('dropAll', { id: x.id }, L(`${x.name} – taken away everywhere`, `${x.name} – убран отовсюду`)) }] : []),
+      {
+        icon: 'trash', danger: true, text: L('Delete', 'Удалить'),
+        run: () => open(
+          <Confirm title={L(`Delete ${x.name}?`, `Удалить ${x.name}?`)} ok={L('Delete', 'Удалить')} danger onOk={async () => (await act('remove', { id: x.id }, L(`${x.name} – in the trash`, `${x.name} – в корзине`))) && here && go('skills')}>
+            {at.length > 0 && <p>{L('It will leave: ', 'Уйдёт из: ')}{at.map(t => t.title).join(', ')}.</p>}
+            {x.neededBy?.length ? <p>{L('Needed by: ', 'Без него не работают: ')}{x.neededBy.join(', ')}.</p> : null}
+            <p>{L(`It can be restored from the trash for ${s.trashDays} days.`, `Из корзины его можно вернуть ${s.trashDays} дней.`)}</p>
+          </Confirm>,
+        ),
+      },
+    ];
+  };
+
+  async function adopt(x: Skill) {
+    const answer = await act<{ id: string; outward?: unknown[] }>('adopt', { target: x.project, name: x.name }, r => (r.outward?.length ? L(`${x.name} – in the library, but it refers to files outside its folder`, `${x.name} – в библиотеке, но ссылается на файлы вне своей папки`) : L(`${x.name} – in the library`, `${x.name} – в библиотеке`)));
+    if (answer) go('skill', answer.id);
+  }
+}
+
+export function Where({ x }: { x: Skill }) {
+  const { s } = useStore();
+  const at = places(s, x.id);
+  if (x.absent && !at.length) return <span className="dim">{L('not downloaded', 'не скачан')}</span>;
+  if (isGlobal(s, x.id)) return <span>{L('Everywhere', 'Везде')}</span>;
+  if (!at.length) return <span className="dim">{L('Not installed', 'Не стоит')}</span>;
+  return <span className="clip">{at.length === 1 ? at[0].title : projects(at.length)}</span>;
+}
+
+export function SkillRow({ x, side, selected, onSelect }: { x: Skill; side?: ReactNode; selected?: boolean; onSelect?: () => void }) {
+  const { go } = useStore();
+  return (
+    <div className={`row hover ${selected ? 'on' : ''}`}>
+      {onSelect ? <span className="pick"><Dot skill={x} /><Check on={Boolean(selected)} label={L(`Choose ${x.name}`, `Выбрать ${x.name}`)} onChange={onSelect} /></span> : <Dot skill={x} />}
+      <button className="grow cover" onClick={() => go('skill', x.id)}><b className="mono clip">{x.name}</b><span className="dim clip">{x.caption}</span></button>
+      {x.byName && <span className="tag wide-only">{L('by name', 'по имени')}</span>}
+      {side}
+    </div>
+  );
+}
+
+export function SkillCard({ x, selected, onSelect }: { x: Skill; selected: boolean; onSelect: () => void }) {
+  const { go } = useStore();
+  const menu = useSkillMenu();
+  return (
+    <article className={`card ${selected ? 'on' : ''}`}>
+      <header>
+        <span className="pick"><Dot skill={x} /><Check on={selected} label={L(`Choose ${x.name}`, `Выбрать ${x.name}`)} onChange={onSelect} /></span>
+        <button className="cover" onClick={() => go('skill', x.id)}>{x.name}</button>
+        <Menu label={L(`Actions: ${x.name}`, `Действия: ${x.name}`)} items={menu(x)} />
+      </header>
+      <p>{x.caption || L('No description', 'Без описания')}</p>
+      <footer><Where x={x} />{x.byName && <span className="tag">{L('by name', 'по имени')}</span>}{x.findings.length > 0 && <span className="tag wait">{L('look', 'проверить')}</span>}</footer>
+    </article>
+  );
+}

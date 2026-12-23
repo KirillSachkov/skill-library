@@ -153,10 +153,12 @@ export function limitOf(id, window) {
   return { chars: limit.chars ?? Math.round(size * limit.fraction * limit.charsPerToken), cap: limit.cap ?? Infinity };
 }
 
+// Other installers create an empty settings folder with skills for agents that are not here, so that is not a sign.
+const isUsed = dir => fs.existsSync(dir) && (!fs.statSync(dir).isDirectory() || fs.readdirSync(dir).some(n => !['skills', '.DS_Store'].includes(n)));
 export const detected = home =>
   ALL.filter(
     id =>
-      (TABLE[id].detect && fs.existsSync(path.join(home, TABLE[id].detect))) ||
+      (TABLE[id].detect && isUsed(path.join(home, TABLE[id].detect))) ||
       (PROBES[id] && onPath(PROBES[id].command)),
   );
 

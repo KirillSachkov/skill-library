@@ -34,6 +34,7 @@ export function describe(row) {
     ref: row.skill?.ref ?? null,
     packs: [...(row.skill?.packs ?? [])],
     code: row.code,
+    ...(row.by && { by: row.by }),
     state: row.state,
     todo: row.todo,
     stop: Boolean(row.stop),

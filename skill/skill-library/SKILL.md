@@ -1,16 +1,35 @@
 ---
 name: skill-library
-description: Add, remove, update, move, pack or check agent skills in any project or globally through the user's skill library, and show the map of what is installed where. Use for «добавь скилл», «поставь пак», «убери скилл», «обнови скиллы», «верни как было», «проверь скиллы», «покажи скиллы», «подключи скиллы».
+description: Manage agent skills in any project or globally with the skl command, in place of npx skills or copying folders by hand. Use to add, remove, update, move, pack, create or check skills and to see what is installed where, including «добавь скилл», «поставь пак», «убери скилл», «обнови скиллы», «верни как было», «проверь скиллы», «покажи скиллы».
 ---
 
 # Skill library
 
-The library decides which skill stands where; its program places the copies. This skill is linked from the library, so find it by the real path of this folder:
+One library decides which skill stands where, and `skl` places the copies. It works from any folder. When the command is missing, ask the user to install it: https://github.com/KirillSachkov/skill-library.
 
-1. Resolve the real path of this skill's folder. It ends with `<library>/own/skill-library`. When it does not, this is a stray copy: ask the user where the library is.
-2. Read `<library>/README.md` (`README.ru.md` is the same text in Russian, one is enough) and follow the row of its table that matches the request. Read `<library>/HOME.md` too when it exists: it holds the rules of this home project.
-3. Run the program as `node <library>/skills.mjs …` from any folder. Name a project by the path in `<library>/skills.json`; name a new one by the path to its repository.
+1. **Look.** `skl status --json` shows the library folder, targets, skills and differences; `skl status <project>` is shorter. Read `RULES.md` in the library folder when it exists: it holds this user's own rules.
+2. **Plan.** Run the command from the table without `--apply`. It prints the plan and writes nothing.
+3. **Agree.** Show the plan. A request that already names the skill and the place is the agreement, unless the plan touches more than was asked.
+4. **Apply.** Repeat the command with `--apply`.
 
-Every change goes in two steps: show the plan the program printed, then repeat the command with `--apply` after the user agrees. Read a third-party skill whole, scripts included, before its plan.
+Done when `skl status --check` passes for the changed targets, or every remaining difference is named to the user. Save the library and the changed projects by their own Git rules: `skl save` serves only a library with its own repository. New skills appear in a new chat.
 
-Done when `status` reports no differences for the changed target, and both the library's project and the changed project are saved by their own Git rules. Tell the user the new set appears in a new chat.
+| Request | Command |
+| --- | --- |
+| Install a skill or a pack | `skl add <target> <pack or skill>` |
+| Take away, move to projects | `skl drop <target> <skill>`, `skl drop global <skill> --to a,b` |
+| Someone's skill | `skl find <words>`, `skl get <owner/repo@name>`, then `add` |
+| Take a project's skill into the library | `skl adopt <project> <skill>` |
+| Create, rename, delete | `skl new`, `skl rename`, `skl remove`, back with `skl restore` |
+| Sets of skills | `skl pack new, add, drop, edit, rename, delete` |
+| New versions | `skl update`, `skl update --apply`, then `skl sync` |
+| Call by name only | `skl mode <skill> name`, back with `auto` |
+| Two versions compete | `skl settle <target> <skill>` |
+| Undo | `skl undo`, then `skl sync` |
+| Show everything to the user | `skl ui` |
+
+A target is `global`, a project name or the path to a project folder. `skl help` lists the rest.
+
+- Read someone's skill whole, scripts included, in the folder that `skl get` prints before you install it. The built-in check knows only common tricks. Pass `--accept` only after the user has seen the finding.
+- Edit your user's own skill in `own/<name>` of the library, then run `skl sync`. A copy in a project is replaced by the next sync.
+- A skill that serves one project stays in that project's `.agents/skills`.

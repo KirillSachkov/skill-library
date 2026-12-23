@@ -61,6 +61,7 @@ export function addItem(id, item) {
 
 export function dropItem(id, item) {
   const list = row(managed(id));
+  if (isMinus(item) && list.includes(item)) return setRow(id, list.filter(a => a !== item));
   const same = a => a === item || (isRef(a) && !isMinus(a) && parse(a).name === item);
   const left = list.filter(a => !same(a));
   const name = isRef(item) ? parse(item).name : item;

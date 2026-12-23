@@ -1,5 +1,6 @@
 // status, add, drop, sync, settle, forget, agents: what stands in the global folder and in the projects.
 import fs from 'node:fs';
+import path from 'node:path';
 import * as act from '../actions.mjs';
 import { movedSince, sync, titleOf, wants } from '../apply.mjs';
 import { ask, canAsk, title, ALL, folderOf } from '../clients.mjs';
@@ -10,7 +11,7 @@ import { fail } from '../errors.mjs';
 import { skillAt, temporaryDir } from '../files.mjs';
 import { decide, exclusive } from '../journal.mjs';
 import { L } from '../lang.mjs';
-import { targetId } from '../packs.mjs';
+import { isMinus, isRef, parse, targetId } from '../packs.mjs';
 import { gitNote, label, plan } from '../plan.mjs';
 import { advise, table } from '../print.mjs';
 import { report } from '../report.mjs';
@@ -28,7 +29,7 @@ export function status([only], on) {
     },
     say() {
       for (const { target: t, exists, rows } of places) {
-        console.log(`\n${label(t)}  ${t.items.join(', ') || msg.empty()}`);
+        console.log(`\n${label(t)}${label(t) === t.id ? '' : ` (${t.id})`}  ${t.items.join(', ') || msg.empty()}`);
         if (!exists) {
           console.log(`  ${msg.projectAbsent()}`);
           continue;
@@ -73,7 +74,7 @@ export function change({ on, what, detail, goal, gone, undo, names }, mutate) {
       return value;
     });
     const moved = movedSince(before);
-    const plan = on.now === false ? null : sync(undefined, { apply: on.apply, concerns: (t, name) => t.id === (typeof goal === 'function' ? goal() : goal) || names?.has(name) || moved(t, name), quiet: true });
+    const plan = on.now === false ? null : sync(undefined, { apply: on.apply, empty: changes.length ? (on.apply ? L('Written', 'Записано') : L('No folder changes. Write it: the same command with --apply', 'Папки не изменятся. Записать: та же команда с --apply')) : undefined, concerns: (t, name) => t.id === (typeof goal === 'function' ? goal() : goal) || names?.has(name) || moved(t, name), quiet: true });
     if (on.apply && device.projects) saveDevice();
     return { changes, result, plan };
   };
@@ -90,6 +91,10 @@ export function change({ on, what, detail, goal, gone, undo, names }, mutate) {
   };
 }
 
+// In the journal: names of skills and packs without their sources, projects by their titles.
+const shortNames = items => items.map(i => (isRef(i) && !isMinus(i) ? parse(i).name : (config.packs[i]?.title ?? i))).join(', ');
+const placeName = (known, folder) => (known ? titleOf(known) : path.basename(path.resolve(folder)));
+
 export function add([only, ...items], on) {
   if (!only || !items.length) fail(msg.nameTarget('add'));
   const known = targetId(only);
@@ -101,7 +106,7 @@ export function add([only, ...items], on) {
   };
   if (!known && !fs.existsSync(only))
     fail(L(`No target ${only}. Name a new project by the path to its folder`, `Нет цели ${only}. Новый проект назови путём к его папке`));
-  const answer = change({ on, what: items.join(', '), detail: L(`to ${only}`, `в ${known ? titleOf(known) : only}`), goal: () => id }, mutate);
+  const answer = change({ on, what: shortNames(items), detail: L(`to ${placeName(known, only)}`, `в ${placeName(known, only)}`), goal: () => id }, mutate);
   if (!on.apply) Object.assign(device, before);
   return answer;
 }
@@ -109,7 +114,7 @@ export function add([only, ...items], on) {
 export function drop([only, ...items], on) {
   if (!only || !items.length) fail(msg.nameTarget('drop'));
   const id = targetId(only) ?? fail(msg.noTarget(only, ['global', ...Object.keys(config.projects)].join(', ')));
-  return change({ on, what: items.join(', '), detail: L(`from ${titleOf(id)}`, `из ${titleOf(id)}`), goal: id }, () => {
+  return change({ on, what: shortNames(items), detail: L(`from ${titleOf(id)}`, `из ${titleOf(id)}`), goal: id }, () => {
     const to = (on.to ?? '').split(',').filter(Boolean).map(t => targetId(t) ?? fail(msg.noTarget(t, Object.keys(config.projects).join(', '))));
     const refs = to.length ? items.map(act.skillRef) : [];
     for (const item of items) act.dropItem(id, item);
@@ -149,7 +154,7 @@ export function forget([only, name], on) {
       config.projects[id].use = [];
       sync(id, { apply: true, quiet: true });
     }
-    decide({ what: id, detail: L('left the library', 'снят с управления') }, () => act.forgetProject(id));
+    decide({ what: titleOf(id), detail: L('left the library', 'снят с управления') }, () => act.forgetProject(id));
     saveDevice();
     return { data: { project: id }, say: () => console.log(L(`${id} is no longer managed`, `${id} больше не под управлением`)) };
   });

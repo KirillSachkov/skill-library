@@ -125,9 +125,11 @@ function separateRivals(skills) {
 
 // --- Targets: the global folder and the projects
 
-// Finds a target by its name or by the path to its folder.
+// Finds a target by its name, title or the path to its folder.
 export function targetId(only) {
   if (only === 'global' || Object.hasOwn(config.projects, only)) return only;
+  const titled = Object.keys(config.projects).filter(id => config.projects[id].title?.toLowerCase() === only.toLowerCase());
+  if (titled.length === 1) return titled[0];
   if (!path.isAbsolute(only) && !/[\\/]|^\.\.?$/.test(only)) return undefined;
   const root = real(path.resolve(only)) ?? path.resolve(only);
   return Object.keys(config.projects).find(name => {

@@ -1,54 +1,126 @@
-# Skill library
+# Skill Library
 
 English · [Русский](README.ru.md)
 
-Manage the agent skills on your computer from one place. Connect them globally, build packs for several projects, and leave local procedures in the project that needs them.
+**One folder with skills for all your AI agents, projects and computers.** You keep skills in one place, and the `skl` command puts each of them where Claude Code, Codex, Cursor, OpenCode and 80 more agents look for them.
 
-The set holds one skill, `skill-library`. It helps an agent manage the library from any project. The registry is empty. You choose the skills, packs and sources yourself. No separate server or account is needed.
+![Overview: one library, lines to every agent](docs/images/overview.en.png)
 
-## How to install
+## Why
 
-Open your agent in the folder with your shared rules or in the project where you want to keep the library. If you have no such folder yet, the agent will help you choose one. Send it this message.
+Without a library, skills multiply: a copy in every project, another in every agent, each a little different. Here:
 
-```text
-Read https://github.com/KirillSachkov/skill-library/blob/main/INSTALL.md
-and install the skill manager. Show me where the files will live
-and how agents will find the library from other projects. Wait for my answer.
-```
+- **One source.** Your own skills live in one folder. Fix a skill there, and every agent gets the new text.
+- **The right skills in the right place.** Some stand in all projects, others only where they are needed. A pack installs a set with one switch.
+- **Nothing changes behind your back.** Every command shows a plan first. A copy edited by hand is never overwritten silently.
+- **Someone's skills under control.** The exact version is recorded, a new one shows its changes before you accept it, and a check looks for common tricks.
+- **Works for you or for your agent.** Ask in plain words, use the command, or open the panel.
 
-Git and Node.js 20+ are required.
+No account, no server, no telemetry. The library is a plain folder in Git.
 
-## Which agents are supported
+## Install
 
-A skill is stored in the open [Agent Skills](https://agentskills.io) format and lives in the shared `.agents/skills` folder.
-
-- **Codex, Claude Code, OpenCode, DeepSeek Harness and Gemini CLI.** The `agents` command asks the client itself which skills it sees. No model is called.
-- **Cursor, GitHub Copilot, Goose, Kiro CLI, Pi, Qwen Code and Windsurf.** According to their documentation, they read the same folder. The command checks that the files are in place.
-- **Other clients with their own skills folder.** Name it in `skills.json`, and the library will place links there.
-
-The [automated tests](https://github.com/KirillSachkov/skill-library/actions/workflows/portable.yml) run on macOS, Windows and Linux. They check file operations and imitate a client command. The clients you have installed are checked by the `agents` command.
-
-## Manual installation
-
-Copy `skills/` to a permanent place that has no such folder yet. In `skills/skills.json`, keep your own clients in `agents`. The language of messages comes from the system; to fix it, add the line `"lang": "en"`. From the parent folder, look at the plan and, if you agree, run the second command.
+You need Git and Node.js 20 or newer.
 
 ```sh
-node skills/skills.mjs add global own/skill-library
-node skills/skills.mjs add global own/skill-library --apply
-node skills/skills.mjs status --check
-node skills/skills.mjs agents global
+npm install -g https://github.com/KirillSachkov/skill-library/releases/latest/download/skill-library.tgz
+skl init
 ```
 
-Open a new chat. To install only in the library root, replace `global` with `.` in both `add` commands and in the `agents` check. To check the set itself before installing, run `node --test tests/portable.test.mjs` from the root of the downloaded repository.
+`skl init` asks where to keep the library, finds the agents on this computer and installs one skill, `skill-library`. It teaches your agents to use the command. Skills you already have stay untouched.
 
-## How to use it
+Prefer to let an agent do it? Send it this:
 
-- “Show which skills are already installed globally and in this project.”
-- “Add the skill from this link to the current project only.”
-- “Make my skill available in every project.”
-- “Build a pack from these skills and connect it to two projects.”
-- “Check what the authors changed. Show me the difference before updating.”
+```text
+Read https://github.com/KirillSachkov/skill-library/blob/main/INSTALL.md and install the skill library for me. Show me the plan first.
+```
 
-The agent shows a plan and waits for approval. The list of installations and the versions stay with you. On another computer you can restore them from your own Git repository.
+## Use
 
-[Installing and moving](INSTALL.md) · [Commands and rules](skills/README.md) · [MIT license](LICENSE)
+**Ask your agent, in any project:**
+
+- “Show which skills are installed here.”
+- “Find a skill for release notes and add it to this project.”
+- “Make my `design-review` skill available everywhere.”
+- “Collect these three into a pack and connect it to two projects.”
+- “Check my skills for new versions.”
+
+**Or open the panel:** `skl ui`
+
+![Skills with filters by project and source](docs/images/skills.en.png)
+
+**Or use the command:**
+
+```sh
+skl get mattpocock/skills@tdd                    # download, check and read
+skl add ~/work/shop mattpocock/skills@tdd        # the plan
+skl add ~/work/shop mattpocock/skills@tdd --apply
+skl new release-notes --when "Writes release notes" --apply
+skl pack new code --title Code --when "the project holds code" tdd code-review --apply
+skl add shop code --apply
+skl status                                       # what stands where
+skl update                                       # new versions with their changes
+skl undo                                         # take the last decision back
+```
+
+`skl help` lists everything. `--json` gives an answer for programs.
+
+## How it works
+
+```text
+your library (a folder in Git)
+├── skills.json        which skill stands where
+├── skills.lock.json   exact versions of someone's skills
+└── own/               your skills
+        │
+        │  skl sync
+        ├── ~/.agents/skills, ~/.claude/skills, …   for all projects: links to your skills
+        └── project/.agents/skills, .claude/skills  for one project: copies, so they travel with its Git
+```
+
+- **Global or in a project.** Agents see a global skill in every folder. A project skill takes no attention elsewhere.
+- **Copies in projects are real files.** A teammate without the library gets them with the repository.
+- **Skills that only one project needs** may stay in that project. The library shows them and leaves them alone.
+- **By name only.** `skl mode <skill> name` hides a skill's description from the agent until you call it. The panel shows how much of the limit descriptions take, and `skl status` warns when they do not fit.
+
+### Agents
+
+The program knows the folders of 84 agents. Claude Code, Codex, OpenCode, DeepSeek Harness and Gemini CLI can be asked directly: `skl agents` shows what each of them really sees, without calling a model. For the others the files are checked.
+
+An agent that is not on the list needs one line in `skills.json`:
+
+```json
+{ "folders": { "my-agent": { "global": ".my-agent/skills", "project": ".my-agent/skills" } } }
+```
+
+### Several computers
+
+Keep the library in a private repository. On another computer:
+
+```sh
+skl connect you/skills
+```
+
+It finds your projects by their Git addresses. `skl save` sends changes, `skl pull` fetches them.
+
+### Safety
+
+`skl check` looks for hidden characters, links out of the skill's folder, programs disguised as documents, commands that download and run, and reading of keys. It knows only common tricks, so read someone's skill before you install it.
+
+The panel works on `127.0.0.1` only, needs a key from the command, refuses requests from other sites, and stops half an hour after its tab is closed.
+
+## Leaving
+
+`skl leave --apply` turns links into ordinary copies. Agents keep every skill, and you can remove the program.
+
+## Development
+
+```sh
+npm install
+npm test           # in temporary folders, your skills are not touched
+npm run build      # the panel, into web/
+```
+
+The command has no dependencies. React and Vite only build the panel. See [AGENTS.md](AGENTS.md).
+
+MIT. Agent folders and the idea of a board come from [skillshare](https://github.com/runkids/skillshare); see [THIRD_PARTY.md](THIRD_PARTY.md).

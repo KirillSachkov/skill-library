@@ -102,7 +102,7 @@ export function use([folder], on) {
   if (!on.apply) return { data: { library: at }, say: () => console.log(`${L(`${cfg.short(at)} becomes the library of this computer; an old format is converted`, `${cfg.short(at)} станет библиотекой этого компьютера; прежний формат будет переведён`)}\n${again()}`) };
   const converted = dev.move(at, list(on.agents));
   validate();
-  const answer = sync(undefined, { apply: false });
+  const answer = sync(undefined, { follow: true });
   return { code: answer.code, data: { library: cfg.LIB, converted, ...answer.data }, say: () => (console.log(`${L('Library', 'Библиотека')}: ${cfg.short(cfg.LIB)}${converted ? L(' (converted to the new format)', ' (переведена в новый формат)') : ''}`), answer.say()) };
 }
 
@@ -116,7 +116,7 @@ export function leave(_, on) {
 export function pull() {
   const now = repo.pull();
   cfg.open();
-  const answer = sync(undefined, { apply: false });
+  const answer = sync(undefined, { follow: true });
   return { code: answer.code, data: { git: now, ...answer.data }, say: () => (console.log(L('The library is up to date', 'Библиотека свежая')), answer.say()) };
 }
 
@@ -140,7 +140,7 @@ export function undo([id], on) {
   if (!on.apply) return { data: entry, say: () => console.log(`${entry.id}  ${entry.what} ${entry.detail}\n${again()}`) };
   return journal.exclusive(() => {
     journal.undo(entry.id, 'skl');
-    const answer = sync(undefined, { apply: false });
+    const answer = sync(undefined, { follow: true });
     return { code: answer.code, data: { undone: entry.id, ...answer.data }, say: () => (console.log(`${L('Undone', 'Возвращено')}: ${entry.what} ${entry.detail}`), answer.say()) };
   });
 }

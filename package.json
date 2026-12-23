@@ -2,18 +2,53 @@
   "name": "@kirillsachkov/skill-library",
   "version": "2.0.0",
   "description": "One folder with skills for every AI agent, project and computer. A command and a local panel.",
-  "keywords": ["agent-skills", "skills", "claude-code", "codex", "opencode", "cursor", "ai-agents"],
+  "keywords": [
+    "agent-skills",
+    "skills",
+    "claude-code",
+    "codex",
+    "opencode",
+    "cursor",
+    "ai-agents"
+  ],
   "homepage": "https://github.com/KirillSachkov/skill-library",
-  "repository": { "type": "git", "url": "git+https://github.com/KirillSachkov/skill-library.git" },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/KirillSachkov/skill-library.git"
+  },
   "license": "MIT",
   "author": "Kirill Sachkov",
   "type": "module",
-  "bin": { "skl": "bin/skl.mjs" },
-  "files": ["bin", "src", "skill", "web", "README.ru.md", "INSTALL.md", "INSTALL.ru.md", "THIRD_PARTY.md"],
-  "engines": { "node": ">=20" },
+  "bin": {
+    "skl": "bin/skl.mjs"
+  },
+  "files": [
+    "bin",
+    "src",
+    "skill",
+    "web",
+    "README.ru.md",
+    "INSTALL.md",
+    "INSTALL.ru.md",
+    "THIRD_PARTY.md"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "test": "node --test tests/*.test.mjs",
     "dev": "vite panel",
     "build": "tsc -p panel && vite build panel"
+  },
+  "devDependencies": {
+    "@fontsource-variable/jetbrains-mono": "^5.3.1",
+    "@fontsource-variable/manrope": "^5.3.2",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5"
   }
 }

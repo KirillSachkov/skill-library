@@ -29,7 +29,7 @@ export function movedSince(before) {
 }
 
 // Returns { data, say, code }: data for --json, say() prints the same for a person.
-export function sync(only, { apply, concerns, at, by = 'skl', quiet = false } = {}) {
+export function sync(only, { apply, follow, empty, concerns, at, by = 'skl', quiet = false } = {}) {
   const work = () => {
     const places = plan(only, { concerns, at });
     const shown = places.filter(p => p.todo.length || p.stop.length || p.warn.length);
@@ -90,8 +90,8 @@ export function sync(only, { apply, concerns, at, by = 'skl', quiet = false } = 
         advise([...p.stop, ...p.warn, ...flawed.get(p)]);
         if (notes.get(p)) console.log(`  ${msg.gitBefore()}: ${notes.get(p)}`);
       }
-      if (!planned) console.log(`\n${msg.nothingToChange()}`);
-      else console.log(`\n${apply ? msg.done(planned) : msg.thisIsPlan()}`);
+      if (!planned) console.log(`\n${empty ?? msg.nothingToChange()}`);
+      else console.log(`\n${apply ? msg.done(planned) : follow ? msg.foldersWait() : msg.thisIsPlan()}`);
       if (stopped) console.log(msg.needDecision(stopped));
     },
   };

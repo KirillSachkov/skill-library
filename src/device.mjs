@@ -179,3 +179,13 @@ export function leave() {
   fs.rmSync(path.join(cfg.DEVICE_DIR, 'device.json'), { force: true });
   return list;
 }
+// Repositories next to the known projects: suggestions for "add a project".
+export function nearby() {
+  const known = new Set(Object.keys(cfg.config.projects).map(n => real(cfg.rootOf(n) ?? '')).filter(Boolean));
+  const around = new Set([...known].map(at => path.dirname(at)));
+  return [...around]
+    .flatMap(dir => (dir === (real(cfg.USER) ?? cfg.USER) ? [] : repositories(dir, 2)))
+    .map(real)
+    .filter((at, i, list) => !known.has(at) && at !== cfg.LIB && list.indexOf(at) === i)
+    .sort();
+}
