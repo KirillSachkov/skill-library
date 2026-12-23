@@ -144,3 +144,30 @@ test('project-only installation, transfer to global scope, remove duplicates', t
   assert.ok(fs.existsSync(local));
   cli(['status', '--check']);
 });
+
+test('ambiguous short names stop before writing, full paths target a single project', t => {
+  const { root, app, lib, git, cli, config } = device(t);
+  const second = path.join(root, 'other', 'My app');
+  git('init', '-q', second);
+  put(path.join(lib, 'own', 'demo', 'SKILL.md'), fixture('demo', 'test'));
+  for (const dir of [app, second]) cli(['add', dir, 'own/demo', '--apply']);
+  const before = json(config);
+  cli(['drop', 'My app', 'demo', '--apply'], 2);
+  assert.deepEqual(json(config), before);
+  cli(['sync', 'My app', '--apply'], 2);
+  cli(['drop', second, 'demo', '--apply']);
+  assert.ok(fs.existsSync(skill(app, 'demo')));
+  assert.ok(!fs.existsSync(skill(second, 'demo')));
+});
+
+test('preserve unrelated staging directory and project-only procedures', t => {
+  const { app, lib, cli } = device(t);
+  const note = path.join(app, '.agents', 'skills', '.demo.new', 'draft.txt');
+  put(note, 'keep');
+  put(skill(app, 'private'), fixture('private', 'project only'));
+  put(path.join(lib, 'own', 'demo', 'SKILL.md'), fixture('demo', 'test'));
+  cli(['add', app, 'own/demo', '--apply']);
+  cli(['drop', app, 'demo', '--apply']);
+  assert.equal(fs.readFileSync(note, 'utf8'), 'keep');
+  assert.match(fs.readFileSync(skill(app, 'private'), 'utf8'), /project only/);
+});

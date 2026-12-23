@@ -86,10 +86,24 @@ function expand(items) {
   return { skills: out, rivals, needed, idle: [...without].filter(([, used]) => !used).map(([k]) => k) };
 }
 
+function targetId(only) {
+  const ids = Object.keys(config.projects ?? {});
+  if (only === 'global' || ids.includes(only)) return only;
+  const full = path.isAbsolute(only) || /[\\/]/.test(only);
+  const root = full && (real(path.resolve(only)) ?? path.resolve(only));
+  const matches = ids.filter(id => {
+    const dir = path.resolve(HOME, id);
+    return full ? (real(dir) ?? dir) === root : path.basename(dir) === only;
+  });
+  if (matches.length > 1) fail(`Несколько проектов с именем ${only}. Укажи путь: ${matches.join(', ')}`);
+  return matches[0];
+}
+
 function targets(only) {
   const all = [{ id: 'global', root: USER, items: config.global ?? [] },
     ...Object.entries(config.projects ?? {}).map(([id, items]) => ({ id, root: path.resolve(HOME, id), items }))];
-  const chosen = only ? all.filter(t => t.id === only || path.basename(t.root) === only) : all;
+  const id = only && targetId(only);
+  const chosen = only ? all.filter(t => t.id === id) : all;
   if (!chosen.length) fail(`В skills.json нет цели ${only}. Есть: ${all.map(t => t.id).join(', ')}`);
   const everywhere = expand(config.global ?? []).skills;
   return chosen.map(t => {
@@ -164,11 +178,14 @@ function remove(p, name) {
 // Копия готовится рядом и встаёт на место целиком.
 function copy(from, to, name) {
   fs.mkdirSync(path.dirname(to), { recursive: true });
-  const next = path.join(path.dirname(to), `.${path.basename(to)}.new`);
-  fs.rmSync(next, { recursive: true, force: true });
-  fs.cpSync(from, next, { recursive: true, verbatimSymlinks: true });
-  remove(to, name);
-  fs.renameSync(next, to);
+  const next = fs.mkdtempSync(path.join(path.dirname(to), '.skill-'));
+  try {
+    fs.cpSync(from, next, { recursive: true, verbatimSymlinks: true });
+    remove(to, name);
+    fs.renameSync(next, to);
+  } finally {
+    fs.rmSync(next, { recursive: true, force: true });
+  }
 }
 
 // --- Чужие репозитории
@@ -407,7 +424,8 @@ function status(only, { json, check }) {
 // Меняет строку цели в памяти, показывает план и только с --apply записывает skills.json.
 function edit(command, [only, ...items], apply) {
   if (!only || !items.length) fail(`Назови цель и скиллы: node skills.mjs ${command} проект пак-или-скилл`);
-  let id = only === 'global' ? only : Object.keys(config.projects ??= {}).find(p => p === only || path.basename(path.resolve(HOME, p)) === only);
+  config.projects ??= {};
+  let id = targetId(only);
   if (!id) {
     const root = real(path.resolve(only)) ?? path.resolve(only);
     if (command !== 'add' || !fs.existsSync(path.join(root, '.git'))) fail(`В skills.json нет цели ${only}. Новый проект назови путём к его репозиторию`);
