@@ -92,7 +92,7 @@ function All({ kind, set, selected, setSelected }: { kind: Kind; set: (c: Partia
         <div className="bulk" role="toolbar" aria-label={L('Chosen skills', 'Выбранные скиллы')}>
           <b>{selected.size}</b>
           {mine.length > 0 ? <>
-            <Btn kind="small primary" onClick={() => put(mine, clear)}>{L('Install in…', 'Поставить в…')}</Btn>
+            <Btn kind="small primary" onClick={() => put(mine, clear)}>{L('Install', 'Поставить')}</Btn>
             <Btn kind="small" onClick={() => toPack(mine, clear)}>{L('To a pack', 'В пак')}</Btn>
             <Menu label={L('More', 'Ещё')} items={[
               { icon: 'pack', text: L('New pack of these', 'Новый пак из них'), run: () => open(<PackDialog start={mine} />) },

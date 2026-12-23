@@ -22,7 +22,7 @@ export function useSkillMenu() {
     const here = path[0] === 'skill';
     return [
       here ? { icon: 'edit', text: L('Open the folder', 'Открыть папку'), run: () => act('open', { skill: x.id }) } : { icon: 'skill', text: L('Open', 'Открыть'), run: () => go('skill', x.id) },
-      { icon: 'plus', text: L('Install in…', 'Поставить в…'), run: () => place([x.id]) },
+      { icon: 'plus', text: L('Install', 'Поставить'), run: () => place([x.id]) },
       { icon: 'pack', text: L('Add to a pack', 'Добавить в пак'), run: () => toPack([x.id]) },
       { icon: 'name', text: x.byName ? L('Let the agent choose it', 'Пусть агент выбирает сам') : L('By name only', 'Только по имени'), run: () => act('mode', { ids: [x.id], byName: !x.byName }, L('Written', 'Записано')) },
       ...(x.source === 'own' ? [{ icon: 'edit' as const, text: L('Rename', 'Переименовать'), run: () => open(<Rename name={x.name} />) }] : []),
