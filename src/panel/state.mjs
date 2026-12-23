@@ -109,8 +109,9 @@ export function state() {
     t.chars = t.flat ? { agent: null, chars: 0, limit: null } : tightest(visible);
     t.byAgent = t.flat ? [] : AGENTS.map(id => usage(id, visible));
     t.count = visible.length;
-    for (const r of t.rows) delete r.dir;
   }
+  // Only now: the global rows are counted in every project.
+  for (const t of targets) for (const r of t.rows) delete r.dir;
 
   const found = findAgents();
   const updates = shown();

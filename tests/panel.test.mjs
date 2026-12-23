@@ -104,6 +104,21 @@ test('sync takes only the chosen rows and refuses a stale list', async t => {
   match(read(path.join(w.at(w.user, 'wiki'), 'SKILL.md')), /someone was faster/);
 });
 
+test('a project counts the descriptions of its own and of the global skills', async t => {
+  const w = world(t);
+  w.settings.global = ['own/wiki'];
+  w.settings.projects.hub.use = [];
+  w.save();
+  w.ready();
+  const { ask } = await panel(t, w);
+  const { targets, skills } = await ask('state');
+  const size = names => skills.filter(s => names.includes(s.name)).reduce((sum, s) => sum + s.name.length + s.description.length, 0);
+  const shop = targets.find(x => x.id === 'shop');
+  equal(shop.count, 3);
+  deepEqual(shop.byAgent.map(u => u.chars), [size(['wiki', 'build', 'test']), size(['wiki', 'build', 'test'])]);
+  equal(targets.find(x => x.id === 'hub').chars.chars, size(['wiki']));
+});
+
 test('a new version is shown, accepted and taken back', async t => {
   const w = world(t);
   w.ready();
