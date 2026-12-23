@@ -15,10 +15,28 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # GitHub often has no free ARM machines for macos-latest, and the release waits for this check.
-        os: [macos-15-intel, ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest]
         node: [20, 24]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ matrix.node }}
+          package-manager-cache: false
+      - run: npm test
+      # The package as a person gets it: installed from an archive into an empty home folder.
+      - run: node tests/package.mjs
+  # Separate from the release: GitHub can keep macOS jobs waiting for hours. Run the tests on a Mac before a tag.
+  macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [20, 24]
+    runs-on: macos-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6

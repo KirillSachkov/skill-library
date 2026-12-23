@@ -14,4 +14,4 @@ Check with `npm test`. Tests run the real command in temporary folders with `SKL
 
 This repository is public. Examples, tests and pictures use neutral names only.
 
-Release: raise `version` in `package.json`, push a tag `v<version>`; the workflow tests it and attaches `skill-library.tgz`.
+Release: raise `version` in `package.json`, push a tag `v<version>`; the workflow tests it and attaches `skill-library.tgz`. The macOS checks do not hold the release, so run `npm test` and `node tests/package.mjs` on a Mac before the tag, also with `npx -y node@20`.
