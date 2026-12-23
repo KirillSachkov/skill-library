@@ -4,9 +4,9 @@ import path from 'node:path';
 import * as act from '../actions.mjs';
 import { movedSince, sync, titleOf, wants } from '../apply.mjs';
 import { ask, canAsk, title, ALL, folderOf } from '../clients.mjs';
-import { AGENTS, config, device, saveDevice } from '../config.mjs';
+import { AGENTS, config, device, saveDevice, short } from '../config.mjs';
 import { usage } from '../context.mjs';
-import { checkAgents, findAgents } from '../device.mjs';
+import { checkAgents, findAgents, unknownHere } from '../device.mjs';
 import { fail } from '../errors.mjs';
 import { skillAt, temporaryDir } from '../files.mjs';
 import { decide, exclusive } from '../journal.mjs';
@@ -22,10 +22,11 @@ import { msg } from '../texts.mjs';
 export function status([only], on) {
   const places = plan(only);
   const clean = places.every(p => !p.todo.length && !p.stop.length && !p.warn.length);
+  const here = only ? null : unknownHere();
   return {
     code: on.check && !clean ? 1 : 0,
     get data() {
-      return { ...report(only), clean };
+      return { ...report(only), clean, ...(here && { notInLibrary: here }) };
     },
     say() {
       for (const { target: t, exists, rows } of places) {
@@ -47,6 +48,7 @@ export function status([only], on) {
       const absent = places.filter(p => !p.exists && p.target.manage).map(p => label(p.target));
       const rest = absent.length ? L(` Not on this computer: ${absent.join(', ')}.`, ` Нет на этом компьютере: ${absent.join(', ')}.`) : '';
       console.log(`\n${clean ? L('Everything matches the library.', 'Всё совпадает с библиотекой.') + rest : L('There are differences. Plan: skl sync', 'Есть расхождения. План: skl sync')}`);
+      if (here) console.log(L(`This project is not in the library: ${short(here)}. Add it: skl add ${short(here)} [pack or skill]`, `Этого проекта нет в библиотеке: ${short(here)}. Добавить: skl add ${short(here)} [пак или скилл]`));
     },
   };
 }
@@ -96,8 +98,10 @@ const shortNames = items => items.map(i => (isRef(i) && !isMinus(i) ? parse(i).n
 const placeName = (known, folder) => (known ? titleOf(known) : path.basename(path.resolve(folder)));
 
 export function add([only, ...items], on) {
-  if (!only || !items.length) fail(msg.nameTarget('add'));
+  if (!only) fail(msg.nameTarget('add'));
   const known = targetId(only);
+  // A new project may join without skills: its own ones become visible in the library.
+  if (known && !items.length) fail(msg.nameTarget('add'));
   const before = structuredClone(device);
   let id = known;
   const mutate = () => {
@@ -106,7 +110,7 @@ export function add([only, ...items], on) {
   };
   if (!known && !fs.existsSync(only))
     fail(L(`No target ${only}. Name a new project by the path to its folder`, `Нет цели ${only}. Новый проект назови путём к его папке`));
-  const answer = change({ on, what: shortNames(items), detail: L(`to ${placeName(known, only)}`, `в ${placeName(known, only)}`), goal: () => id }, mutate);
+  const answer = change({ on, what: shortNames(items) || placeName(known, only), detail: items.length ? L(`to ${placeName(known, only)}`, `в ${placeName(known, only)}`) : L('new project', 'новый проект'), goal: () => id }, mutate);
   if (!on.apply) Object.assign(device, before);
   return answer;
 }

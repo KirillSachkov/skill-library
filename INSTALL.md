@@ -19,10 +19,10 @@ When `skl` is not found after that, `npm prefix -g` shows the folder that must b
 
 ## 3. Create the library
 
-Agree on the folder with the user: a new folder of its own, or a `skills` folder inside a project where they keep shared rules. Then show the plan:
+The library goes to `~/skill-library`. Name another folder only when the user asks for one: `skl init <folder>`. Show the plan:
 
 ```sh
-skl init <folder>
+skl init
 ```
 
 It names the agents it found and the skills that already stand globally; it leaves those alone. `--agents claude-code,codex` chooses agents, `skl agents --all` lists the names. After the user agrees, repeat with `--apply`.
@@ -48,10 +48,10 @@ Add, move, update or remove skills in any project with the `skill-library` skill
 Install the command, then connect the user's repository:
 
 ```sh
-skl connect <owner/repository> --to <folder> --projects ~/work
+skl connect <owner/repository> --projects ~/work
 ```
 
-Projects are found by their Git addresses. `skl locate <project> <folder>` names one by hand, `skl locate <project> --skip` says it is not needed here. Then `skl status`, and after the user agrees `skl sync --apply`.
+It is cloned into `~/skill-library`; `--to <folder>` chooses another place. Projects are found by their Git addresses. `skl locate <project> <folder>` names one by hand, `skl locate <project> --skip` says it is not needed here. Then `skl status`, and after the user agrees `skl sync --apply`.
 
 ## Update
 

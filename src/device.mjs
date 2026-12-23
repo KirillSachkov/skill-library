@@ -79,14 +79,14 @@ export function refreshOwnSkill() {
 
 // --- Connect a library that exists
 
+export const isFolder = where => /^([.~]|\/|[a-z]:[\\/])/i.test(where) || fs.existsSync(where);
 export function connect(where, { to, agents }) {
-  const isFolder = /^([.~]|\/|[a-z]:[\\/])/i.test(where) || fs.existsSync(where);
   let at = path.resolve(where.replace(/^~(?=\/)/, cfg.USER));
-  if (!isFolder) {
+  if (!isFolder(where)) {
     const address = where.includes('://') || where.includes('@') ? where : url(where);
-    at = path.resolve(to ?? path.join(cfg.USER, path.basename(address).replace(/\.git$/, '')));
+    at = path.resolve((to ?? defaultFolder()).replace(/^~(?=\/|$)/, cfg.USER));
     // The program writes LF; with CRLF from Git on Windows a pull would see edits that are not there.
-    if (!fs.existsSync(at)) git(['clone', '-q', '-c', 'core.autocrlf=false', address, at], undefined, 600000);
+    if (!fs.existsSync(at) || !fs.readdirSync(at).length) git(['clone', '-q', '-c', 'core.autocrlf=false', address, at], undefined, 600000);
     else if (plainUrl(remoteOf(at) ?? '') !== plainUrl(address)) fail(L(`${at} exists and is another repository. Add --to <folder>`, `${at} уже есть, и это другой репозиторий. Добавь --to <папка>`));
   }
   // The library may lie in the repository root or in its skills folder.
@@ -190,4 +190,15 @@ export function nearby() {
     .map(real)
     .filter((at, i, list) => !known.has(at) && at !== cfg.LIB && list.indexOf(at) === i)
     .sort();
+}
+// The project a person stands in, when the library does not know it yet. A worktree of a known project is that project.
+export function unknownHere(folder = process.cwd()) {
+  let top = real(folder);
+  while (top && !stat(path.join(top, '.git')) && path.dirname(top) !== top) top = path.dirname(top);
+  if (!top || !stat(path.join(top, '.git')) || top === (real(cfg.USER) ?? cfg.USER) || inside(cfg.LIB, top) || inside(top, cfg.LIB)) return null;
+  if (Object.keys(cfg.config.projects).some(name => real(cfg.rootOf(name) ?? '') === top)) return null;
+  const full = r => plainUrl(/:/.test(r) ? r : `https://github.com/${r}`);
+  const remote = plainUrl(remoteOf(top) ?? '');
+  const known = remote && Object.values(cfg.config.projects).some(p => p.remote && full(p.remote) === remote);
+  return known || stat(path.join(top, '.git')).isFile() ? null : top;
 }

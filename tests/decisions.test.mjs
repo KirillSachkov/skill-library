@@ -1,6 +1,7 @@
 // Commands that change what is written: rows, packs, modes, the trash and the way back.
 import test from 'node:test';
-import { assert, exists, fs, git, isLink, path, read, skill, world, write } from './world.mjs';
+import { spawnSync } from 'node:child_process';
+import { assert, exists, fs, git, isLink, path, read, repository, skill, SKL, world, write } from './world.mjs';
 
 const { match, doesNotMatch, equal, deepEqual, ok } = assert;
 
@@ -17,6 +18,52 @@ test('add shows the plan, then writes and installs; a new project is named by it
   match(w.installed(w.site, 'build'), /build v1/);
   match(w.skl(['add', 'site', 'ghost'], 2), /No pack ghost/);
   match(w.skl(['add', w.root, 'dev'], 2), /git init/);
+});
+
+test('a project joins without skills, and status names the one that has not joined', t => {
+  const w = world(t);
+  w.ready();
+  const status = cwd => spawnSync(process.execPath, [SKL, 'status', '--json'], { cwd, encoding: 'utf8', env: w.env() });
+  const inside = path.join(w.site, 'src');
+  fs.mkdirSync(inside);
+  equal(JSON.parse(status(inside).stdout).notInLibrary, w.site);
+  equal(JSON.parse(status(w.shop).stdout).notInLibrary, undefined);
+  equal(JSON.parse(status(w.root).stdout).notInLibrary, undefined);
+  // Another clone of a known project is not a new project.
+  const clone = repository(path.join(w.root, 'clone'), 'git@github.com:Me/shop.git');
+  equal(JSON.parse(status(clone).stdout).notInLibrary, undefined);
+
+  skill(w.at(w.site, 'answers'));
+  w.skl(['add', w.site]);
+  equal(w.use('site'), undefined);
+  w.skl(['add', w.site, '--apply']);
+  deepEqual(w.json().projects.site, { remote: 'me/site', use: [] });
+  match(read(path.join(w.at(w.site, 'answers'), 'SKILL.md')), /v1/);
+  equal(JSON.parse(status(inside).stdout).notInLibrary, undefined);
+  match(w.skl(['add', 'site'], 2), /Name a target and skills/);
+  w.skl(['undo', '--apply']);
+  equal(w.use('site'), undefined);
+});
+
+test('a new skill of one project lives there and every agent sees it', t => {
+  const w = world(t);
+  w.ready();
+  const make = (...args) => ['new', 'deploy', '--when', 'Deploys', ...args];
+  match(w.skl(make('--in', w.site)), /site[\\/]\.agents[\\/]skills[\\/]deploy/);
+  ok(!exists(w.at(w.site, 'deploy')));
+  w.skl(make('--in', w.site, '--apply'));
+  match(w.installed(w.site, 'deploy'), /description: "Deploys"/);
+  ok(isLink(w.claude(w.site, 'deploy')));
+  ok(!exists(path.join(w.lib, 'own', 'deploy')));
+  deepEqual(w.use('site'), []);
+  w.skl(['status', 'site', '--check']);
+  w.skl(['sync', '--apply']);
+  ok(exists(w.at(w.site, 'deploy')));
+
+  match(w.skl(make('--in', 'site', '--apply'), 2), /exists/);
+  match(w.skl(make('--in', 'nowhere'), 2), /No project nowhere/);
+  match(w.skl(make('--in', 'global'), 2), /skl add global own\/deploy/);
+  match(w.skl(['new', 'build', '--when', 'x', '--in', 'shop', '--apply'], 2), /exists/);
 });
 
 test('a folder of a repository becomes a target inside its project', t => {

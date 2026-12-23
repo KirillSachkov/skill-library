@@ -15,7 +15,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, ubuntu-latest, windows-latest]
+        # GitHub often has no free ARM machines for macos-latest, and the release waits for this check.
+        os: [macos-15-intel, ubuntu-latest, windows-latest]
         node: [20, 24]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20

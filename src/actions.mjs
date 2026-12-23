@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { config, device, holdsLibrary, LIB, lock, rootOf, USER } from './config.mjs';
 import { fail } from './errors.mjs';
-import { files, hash, move, real, skillAt, stat } from './files.mjs';
+import { files, hash, link, move, real, skillAt, stat } from './files.mjs';
 import { linkFolders, mainFolder, ownDir } from './folders.mjs';
 import { inUse, ownNames } from './journal.mjs';
 import { L } from './lang.mjs';
@@ -205,17 +205,28 @@ const checkFree = name => {
   if (stat(ownDir(name))) fail(L(`own/${name} exists`, `own/${name} уже есть`));
 };
 
-export function newSkill(name, description) {
-  checkFree(name);
+// In the library, or in the one project that needs it: there the skill stays the project's own.
+export function newSkill(name, description, project) {
+  if (project) checkFreeIn(project, name);
+  else checkFree(name);
   if (!description?.trim())
     fail(L('Say when the agent should take it: --when "…"', 'Скажи, когда агенту его брать: --when "…"'));
   const text = JSON.stringify(description.trim().replace(/\s+/g, ' '));
-  fs.mkdirSync(ownDir(name), { recursive: true });
-  fs.writeFileSync(
-    path.join(ownDir(name), 'SKILL.md'),
-    `---\nname: ${name}\ndescription: ${text}\n---\n\n# ${name}\n\n`,
-  );
-  return ownDir(name);
+  const at = project ? path.join(mainFolder(rootOf(project)), name) : ownDir(name);
+  fs.mkdirSync(at, { recursive: true });
+  fs.writeFileSync(path.join(at, 'SKILL.md'), `---\nname: ${name}\ndescription: ${text}\n---\n\n# ${name}\n\n`);
+  // Agents with a folder of their own see it through a link.
+  if (project) for (const f of linkFolders(targets(project)[0])) if (f.use) link(at, path.join(f.dir, name));
+  return at;
+}
+function checkFreeIn(id, name) {
+  if (!goodName(name)) fail(`${name}: ${msg.badName()}`);
+  const target = targets(managed(id))[0];
+  if (!target.root || !stat(target.root)) fail(msg.projectAbsent());
+  const taken = [mainFolder(target.root), ...linkFolders(target).map(f => f.dir)].map(dir => path.join(dir, name)).find(stat);
+  if (taken) fail(L(`${taken} exists`, `${taken} уже есть`));
+  if ([...target.want.values()].some(s => s.name === name) || target.above.has(name))
+    fail(L(`${name} already comes to this project from the library. Choose another name`, `${name} уже приходит в этот проект из библиотеки. Выбери другое имя`));
 }
 
 // A skill folder from outside becomes your own skill.

@@ -42,6 +42,8 @@ Read https://github.com/KirillSachkov/skill-library/blob/main/INSTALL.md and ins
 - “Show which skills are installed here.”
 - “Find a skill for release notes and add it to this project.”
 - “Make my `design-review` skill available everywhere.”
+- “Create a skill for our releases, only for this project.”
+- “Add this project to the library with the `code` pack.”
 - “Collect these three into a pack and connect it to two projects.”
 - “Check my skills for new versions.”
 
@@ -55,7 +57,9 @@ Read https://github.com/KirillSachkov/skill-library/blob/main/INSTALL.md and ins
 skl get mattpocock/skills@tdd                    # download, check and read
 skl add ~/work/shop mattpocock/skills@tdd        # the plan
 skl add ~/work/shop mattpocock/skills@tdd --apply
-skl new release-notes --when "Writes release notes" --apply
+skl new release-notes --when "Writes release notes" --apply              # yours, for any project
+skl new deploy --when "Deploys the shop" --in ~/work/shop --apply        # lives in one project
+skl add ~/work/site                              # a new project, without skills yet
 skl pack new code --title Code --when "the project holds code" tdd code-review --apply
 skl add shop code --apply
 skl status                                       # what stands where
@@ -80,7 +84,8 @@ your library (a folder in Git)
 
 - **Global or in a project.** Agents see a global skill in every folder. A project skill takes no attention elsewhere.
 - **Copies in projects are real files.** A teammate without the library gets them with the repository.
-- **Skills that only one project needs** may stay in that project. The library shows them and leaves them alone.
+- **Skills that only one project needs** live in that project and travel with its Git. `skl new --in` creates one that every connected agent sees. The library shows them and leaves them alone.
+- **You choose the place.** One project, several, everywhere or a pack: when you do not say, the agent asks.
 - **By name only.** `skl mode <skill> name` hides a skill's description from the agent until you call it. The panel shows how much of the limit descriptions take, and `skl status` warns when they do not fit.
 
 ### Agents
@@ -95,7 +100,7 @@ An agent that is not on the list needs one line in `skills.json`:
 
 ### Several computers
 
-Keep the library in a private repository. On another computer:
+The library is `~/skill-library` unless you name another folder. Keep it in a private repository. On another computer:
 
 ```sh
 skl connect you/skills

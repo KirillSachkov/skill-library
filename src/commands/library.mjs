@@ -65,8 +65,11 @@ export async function init([folder], on) {
 
 export function connect([where], on) {
   if (!where) fail(L('Name a repository or a folder: skl connect <repository or folder>', 'Назови репозиторий или папку: skl connect <репозиторий или папка>'));
-  if (!on.apply)
-    return { data: { from: where }, say: () => console.log(`${L(`${where} becomes the library of this computer. Only the global set will be installed`, `${where} станет библиотекой этого компьютера. Поставится только глобальный набор`)}\n${again()}`) };
+  if (!on.apply) {
+    const to = dev.isFolder(where) ? where : cfg.short(path.resolve(on.to ?? dev.defaultFolder()));
+    const cloned = to === where ? '' : L(` It will be cloned into ${to}.`, ` Она ляжет в ${to}.`);
+    return { data: { from: where, to }, say: () => console.log(`${L(`${where} becomes the library of this computer.${cloned} Only the global set will be installed`, `${where} станет библиотекой этого компьютера.${cloned} Поставится только глобальный набор`)}\n${again()}`) };
+  }
   dev.connect(where, { to: on.to, agents: list(on.agents) });
   validate();
   const projects = dev.findProjects(list(on.projects) ?? []);

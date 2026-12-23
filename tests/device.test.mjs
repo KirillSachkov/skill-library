@@ -54,13 +54,13 @@ test('a second computer gets the same set, and what was removed on the first goe
   fs.mkdirSync(second.user);
   const shop2 = repository(path.join(w.root, 'elsewhere/code/shop'), 'git@github.com:Me/shop.git');
   as(second);
-  match(w.skl(['connect', `file://${bare}`, '--to', path.join(w.root, 'lib2'), '--agents', 'codex,claude-code', '--projects', path.join(w.root, 'elsewhere'), '--apply']), /Not found: site/);
+  match(w.skl(['connect', `file://${bare}`, '--agents', 'codex,claude-code', '--projects', path.join(w.root, 'elsewhere'), '--apply']), /Not found: site/);
   match(w.installed(second.user, 'test'), /test v1/);
   ok(isLink(w.at(second.user, 'wiki')));
   ok(!exists(path.join(shop2, '.agents')));
   w.skl(['sync', '--apply']);
   match(w.installed(shop2, 'build'), /build v1/);
-  equal(git(path.join(w.root, 'lib2'), 'diff'), '');
+  equal(git(path.join(second.user, 'skill-library'), 'diff'), '');
 
   as(w);
   w.skl(['drop', 'global', 'test', '--apply']);

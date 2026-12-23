@@ -7,7 +7,7 @@ import { titleOf } from '../apply.mjs';
 import * as catalog from '../catalog.mjs';
 import { lock, rootOf, saveLock, short, USER } from '../config.mjs';
 import { fail } from '../errors.mjs';
-import { hash, skillAt } from '../files.mjs';
+import { hash, skillAt, stat } from '../files.mjs';
 import { ownDir } from '../folders.mjs';
 import * as install from '../install.mjs';
 import { decide, exclusive } from '../journal.mjs';
@@ -79,9 +79,27 @@ const acceptAll = skills => skills.forEach(s => scan.accept(s.ref, s.findings));
 
 export function create([name], on) {
   if (!name || !on.when) fail(L('Name the skill and say when to take it: skl new <name> --when "…"', 'Назови скилл и скажи, когда его брать: skl new <имя> --when "…"'));
+  if (on.in) return createIn(name, on);
   if (!on.apply) return preview({ name }, L(`own/${name}/SKILL.md will be created`, `Появится own/${name}/SKILL.md`));
   const { result } = exclusive(() => decide({ what: name, detail: L('new skill', 'новый скилл'), undo: false }, () => act.newSkill(name, on.when)));
   return { data: { name, path: result }, say: () => console.log(`${short(result)}/SKILL.md\n${L(`Write the skill, then: skl add <target> own/${name}`, `Напиши скилл, затем: skl add <цель> own/${name}`)}`) };
+}
+
+// The skill of one project: it lives in that project's Git and is not in own/.
+function createIn(name, on) {
+  if (on.in === 'global')
+    fail(L(`A skill for every project lives in the library: skl new ${name} --when "…", then skl add global own/${name}`, `Скилл для всех проектов живёт в библиотеке: skl new ${name} --when "…", затем skl add global own/${name}`));
+  const known = targetId(on.in);
+  if (!known && !stat(on.in)?.isDirectory()) fail(L(`No project ${on.in}. Name it or the path to its folder`, `Нет проекта ${on.in}. Назови его или путь к его папке`));
+  const root = path.resolve(known ? (rootOf(known) ?? fail(msg.projectAbsent())) : on.in);
+  const place = path.join(root, '.agents', 'skills', name);
+  if (!on.apply) return preview({ name, project: known ?? root, path: place }, L(`${short(place)}/SKILL.md will be created, all connected agents will see it`, `Появится ${short(place)}/SKILL.md, его увидят все подключённые агенты`));
+  const answer = change({ on: { ...on, now: false }, what: name, detail: L(`new skill in ${path.basename(root)}`, `новый скилл в ${path.basename(root)}`), undo: false }, () => {
+    const project = known ?? act.newProject(on.in);
+    return { project, at: act.newSkill(name, on.when, project) };
+  });
+  const { project, at } = answer.result;
+  return { data: { name, project, path: at }, say: () => console.log(`${short(at)}/SKILL.md\n${L('Write the skill and commit it with the project', 'Напиши скилл и закоммить его вместе с проектом')}`) };
 }
 
 export function adopt([only, name], on) {
