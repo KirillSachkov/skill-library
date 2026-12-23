@@ -17,7 +17,7 @@ test('a skill put into a project by hand is found, recorded and shown to every a
   w.skl(['sync', '--apply']);
   ok(!exists(w.claude(w.shop, 'answers')));
 
-  w.skl(['keep', 'shop', 'answers']);
+  match(w.skl(['keep', 'shop', 'answers']), /live in shop[\s\S]*Changes: 1|live in shop[\s\S]*answers[\s\S]*--apply/);
   equal(own(w, 'shop'), undefined);
   w.skl(['keep', 'shop', 'answers', '--apply']);
   deepEqual(own(w, 'shop'), ['answers']);

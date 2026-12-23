@@ -250,10 +250,11 @@ export const leftBehind = (from, name) => (path.basename(from) === name ? [] : f
 export function takeFolder(from, name) {
   checkFree(name);
   // A SKILL.md may lie among a person's other files: then only the parts of a skill go with it.
-  const loose = path.basename(from) !== name;
   const base = real(from);
-  const filter = f => path.basename(f) !== '.git' && (!loose || f === base || SKILL_PARTS.has(path.relative(base, f).split(path.sep)[0]));
-  fs.cpSync(base, ownDir(name), { recursive: true, verbatimSymlinks: true, filter });
+  const loose = path.basename(from) !== name;
+  for (const part of fs.readdirSync(base))
+    if (part !== '.git' && (!loose || SKILL_PARTS.has(part)))
+      fs.cpSync(path.join(base, part), path.join(ownDir(name), part), { recursive: true, verbatimSymlinks: true });
   return ownDir(name);
 }
 

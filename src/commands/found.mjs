@@ -70,10 +70,10 @@ export function keep([only, ...names], on) {
   const list = names.length ? names : locals.foundIn(id);
   if (!list.length) return { data: { target: id, skills: [] }, say: () => console.log(L('Nothing to record', 'Записывать нечего')) };
   const place = id === 'global' ? L('stay in the global folder', 'останутся в глобальной папке') : L(`live in ${titleOf(id)}`, `живут в «${titleOf(id)}»`);
-  if (!on.apply) return { data: { target: id, skills: list }, say: () => console.log(`${list.join(', ')}: ${place}\n${again()}`) };
   const answer = change({ on, what: list.join(', '), detail: place, goal: id, undo: id === 'global' ? false : undefined }, () => locals.keep(id, list));
-  if (id === 'global') saveDevice();
-  return { ...answer, data: { target: id, skills: list, ...answer.data } };
+  if (id === 'global' && on.apply) saveDevice();
+  // Agents that did not see a skill of the project get it: the plan names them.
+  return { ...answer, data: { target: id, skills: list, ...answer.data }, say: () => (console.log(`${list.join(', ')}: ${place}`), answer.data.changes ? answer.say() : on.apply || console.log(again())) };
 }
 
 // Links are smaller and never drift apart, copies work where Git writes no links.
