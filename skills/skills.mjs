@@ -43,6 +43,11 @@ const saveLock = () => {
 
 // --- Скиллы и паки
 
+function checkSource(source) {
+  const key = value => value.toLowerCase().replace(/^(https|ssh):\/\/(git@)?github\.com\//, '').replace(/\/$/, '').replace(/\.git$/, '');
+  if (config.retiredSources?.some(old => key(old) === key(source))) fail(`${source}: источник выведен из использования, укажи репозиторий автора`);
+}
+
 function parse(ref) {
   const at = ref.lastIndexOf('@');
   const own = ref.startsWith('own/');
@@ -50,6 +55,7 @@ function parse(ref) {
   const source = own ? null : ref.slice(0, at);
   if (!/^[a-z0-9][a-z0-9._-]*$/i.test(name)) fail(`Непонятный скилл: ${ref}`);
   if (!own && !/^([\w.-]+\/[\w.-]+|(https|ssh|file):\/\/\S+)$/.test(source)) fail(`Непонятный источник: ${ref}`);
+  if (source) checkSource(source);
   return { ref, own, name, source };
 }
 
@@ -493,7 +499,7 @@ function update(only, apply, back) {
   if (only && !lock.sources[only]) fail(`Нет источника ${only}. Есть: ${Object.keys(lock.sources).join(', ')}`);
   if (apply) {
     const seen = readJson(PENDING, {});
-    const pending = Object.fromEntries(Object.entries(seen).filter(([source]) => !only || source === only));
+    const pending = Object.fromEntries(Object.entries(seen).filter(([source]) => Object.hasOwn(lock.sources, source) && (!only || source === only)));
     if (!Object.keys(pending).length) fail('Сначала посмотри изменения: node skills.mjs update');
     const used = new Set([config.global ?? [], ...Object.values(config.projects ?? {})].flatMap(items => { const { skills, rivals } = expand(items); return [...skills.keys(), ...[...rivals.values()].flat().map(x => x.ref)]; }));
     const next = new Map();
@@ -675,6 +681,10 @@ function share(to) {
   for (const agent of config.agents ?? []) if (fs.existsSync(path.join(LIB, 'icons', `${agent}.svg`))) fs.copyFileSync(path.join(LIB, 'icons', `${agent}.svg`), path.join(lib, 'icons', `${agent}.svg`));
   for (const s of skills) if (s.own) fs.cpSync(sourceDir(s), path.join(lib, 'own', s.name), { recursive: true, dereference: true });
   json('skills.json', { agents: config.agents, packs, needs, global: [], projects: { '.': [] } });
+  // Только версии опубликованных источников. История и установки остаются у владельца.
+  const sources = Object.fromEntries(skills.filter(s => !s.own && lock.sources[s.source])
+    .map(s => [s.source, lock.sources[s.source]]));
+  if (Object.keys(sources).length) json('skills.lock.json', { sources, before: {}, skills: {}, placed: {} });
   json('captions.json', { projects: {}, topics });
 
   // Второй заслон: имена своих проектов и домашняя папка в общих файлах.
@@ -692,6 +702,14 @@ const flag = name => rest.includes(`--${name}`);
 const apply = flag('apply');
 const args = rest.filter(a => !a.startsWith('--'));
 try {
+  if (config.retiredSources?.length) {
+    for (const source of Object.keys(lock.sources)) checkSource(source);
+    for (const ref of [...Object.keys(lock.skills), ...Object.keys(config.needs ?? {}), ...Object.values(config.needs ?? {}).flat(),
+      ...Object.values(config.packs ?? {}).flatMap(p => p.skills), ...Object.values(config.share ?? {}).flat(),
+      ...(config.global ?? []), ...Object.values(config.projects ?? {}).flat()]) {
+      if (ref.includes('@')) parse(ref.replace(/^-/, ''));
+    }
+  }
   if (command === 'status') status(args[0], { json: flag('json'), check: flag('check') });
   else if (command === 'sync') sync(args[0], apply);
   else if (command === 'add' || command === 'drop') edit(command, args, apply);

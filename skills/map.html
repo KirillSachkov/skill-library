@@ -188,7 +188,7 @@ function open(s) {
       ask('Убрать', `Убери скилл ${s.name} из <назови проект или «отовсюду»>. Сейчас стоит: ${where}. Проверь, кто его вызывает.${plan}`),
       el('button', { className: 'act', onclick: () => $('card').close() }, 'Закрыть')),
     el('details', {}, el('summary', {}, 'Подробнее'),
-      el('p', { className: 'dim' }, `${source ? `Автор: ${source}.` : 'Свой скилл.'} ${D.opened ? day ? `Последний раз открывали примерно ${day}.` : `Не открывали больше ${D.days} дней.` : ''}`),
+      el('p', { className: 'dim' }, `${source ? `Источник – ${source} · ${D.sources?.[source]?.slice(0, 8) ?? "версия не записана"}.` : 'Свой скилл.'} ${D.opened ? day ? `Последний раз открывали примерно ${day}.` : `Не открывали больше ${D.days} дней.` : ''}`),
       el('pre', {}, s.text)));
   $('card').showModal(); $('card').scrollTop = 0;
 }
