@@ -18,7 +18,15 @@ function run(command, args, cwd, ms = 60000) {
   });
 }
 
-const onPath = command => (process.env.PATH ?? '').split(path.delimiter).map(d => path.join(d, command)).find(f => fs.existsSync(f));
+function onPath(command) {
+  const extensions = process.platform === 'win32' ? (process.env.PATHEXT || '.EXE;.CMD;.BAT').split(';') : [''];
+  for (const dir of (process.env.PATH ?? '').split(path.delimiter).filter(Boolean)) {
+    for (const ext of extensions) {
+      const file = path.join(dir, command + ext);
+      if (fs.statSync(file, { throwIfNoEntry: false })?.isFile()) return file;
+    }
+  }
+}
 
 async function claude(dir) {
   // /cost выполняется без модели, а первое событие сессии перечисляет скиллы

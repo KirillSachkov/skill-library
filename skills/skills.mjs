@@ -11,7 +11,7 @@
 //   node skills.mjs update источник --back   показать возврат к прежней версии, затем update --apply
 //   node skills.mjs agents [цель]            спросить самих агентов, какие скиллы они видят
 //   node skills.mjs map [файл.html] [--fast] страница в браузере, с --fast без опроса агентов
-//   node skills.mjs export <новая папка>     чистая библиотека без скиллов и настроек пользователя
+//   node skills.mjs export <новая папка>     механизм и единственный управляющий скилл
 //
 // Цель: global, "." (сам home) или путь проекта из skills.json. Без цели – все.
 // Скилл: own/имя, владелец/репозиторий@имя или https://…@имя. Минус перед именем или ссылкой убирает скилл из паков проекта.
@@ -358,6 +358,7 @@ const untouched = t => (config.untouched ?? []).includes(t.id);
 const label = t => (t.id === 'global' ? 'Глобально' : t.id === '.' ? 'home' : path.basename(t.root));
 
 function table(rows) {
+  if (!rows.length) return;
   const width = rows[0].map((_, i) => Math.max(...rows.map(r => r[i].length)));
   for (const r of rows) console.log('  ' + r.map((c, i) => c.padEnd(width[i])).join('  ').trimEnd());
 }
@@ -408,9 +409,10 @@ function edit(command, [only, ...items], apply) {
   if (!only || !items.length) fail(`Назови цель и скиллы: node skills.mjs ${command} проект пак-или-скилл`);
   let id = only === 'global' ? only : Object.keys(config.projects ??= {}).find(p => p === only || path.basename(path.resolve(HOME, p)) === only);
   if (!id) {
-    const root = path.resolve(only);
+    const root = real(path.resolve(only)) ?? path.resolve(only);
     if (command !== 'add' || !fs.existsSync(path.join(root, '.git'))) fail(`В skills.json нет цели ${only}. Новый проект назови путём к его репозиторию`);
     id = path.relative(HOME, root).replaceAll(path.sep, '/') || '.';
+    if (path.isAbsolute(id)) fail('Библиотека и проект на разных дисках. Для переносимых путей размести их на одном диске.');
     config.projects[id] ??= [];
   }
   if (config.untouched?.includes(id)) fail(`${only}: набор этого проекта не меняем`);
@@ -575,6 +577,11 @@ async function agents(only) {
         r.missing.length && `НЕ ВИДИТ: ${r.missing.join(', ')}`, r.twice.length && `видит дважды: ${r.twice.join(', ')}`].filter(Boolean).join('; ')];
     }));
   }
+  if (!rows.some(r => !r.absent)) {
+    console.log('Не удалось проверить ни одного агента. Проверь agents в skills.json и PATH.');
+    process.exitCode = 1;
+    return;
+  }
   console.log(bad ? '\nЕсть расхождения.' : `\nАгенты видят всё, что стоит.${skipped.size ? ` Не проверены, нет на этом компьютере: ${[...skipped].join(', ')}.` : ''}`);
   if (bad) process.exitCode = 1;
 }
@@ -660,10 +667,16 @@ function share(to) {
   fs.copyFileSync(path.join(LIB, 'INSTALL.md'), path.join(temp, 'INSTALL.md'));
   for (const f of ['skills.mjs', 'agents.mjs', 'map.html', 'README.md']) fs.copyFileSync(path.join(LIB, f), path.join(lib, f));
   // Только файлы механизма. Содержимое пользовательского реестра остаётся на устройстве.
-  for (const file of ['README.md', 'LICENSE']) {
+  for (const file of ['README.md', 'LICENSE', 'tests/portable.test.mjs', '.github/workflows/portable.yml']) {
     const src = path.join(LIB, 'share', file);
-    if (fs.existsSync(src)) fs.copyFileSync(src, path.join(temp, file));
+    if (fs.existsSync(src)) {
+      fs.mkdirSync(path.dirname(path.join(temp, file)), { recursive: true });
+      fs.copyFileSync(src, path.join(temp, file));
+    }
   }
+  const manager = path.join(lib, 'own', 'skill-library');
+  fs.mkdirSync(manager, { recursive: true });
+  fs.copyFileSync(path.join(ownDir('skill-library'), 'SKILL.md'), path.join(manager, 'SKILL.md'));
   const agents = ['codex', 'claude-code', 'opencode', 'dsh'];
   for (const agent of agents) fs.copyFileSync(path.join(LIB, 'icons', agent + '.svg'), path.join(lib, 'icons', agent + '.svg'));
   json('skills.json', { agents, packs: {}, needs: {}, global: [], projects: { '.': [] } });

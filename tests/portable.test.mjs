@@ -1,0 +1,146 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { spawnSync } from 'node:child_process';
+
+const source = fileURLToPath(new URL('../skills/', import.meta.url));
+const json = file => JSON.parse(fs.readFileSync(file, 'utf8'));
+const put = (file, text) => {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, text);
+};
+const skill = (dir, name) => path.join(dir, '.agents', 'skills', name, 'SKILL.md');
+const fixture = (name, body) => `---\nname: ${name}\ndescription: Example\n---\n${body}\n`;
+
+function device(t, copy = source) {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'skill-test-')));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const lib = path.join(root, 'Мой дом', 'skills'), app = path.join(root, 'My app');
+  fs.cpSync(copy, lib, { recursive: true });
+  const config = path.join(lib, 'skills.json');
+  function run(cmd, args, expected = 0, cwd = root, extra = {}) {
+    const r = spawnSync(cmd, args, { cwd, encoding: 'utf8', env: { ...process.env,
+      SKILLS_USER_DIR: root, HOME: root, USERPROFILE: root, TMPDIR: root, TEMP: root, TMP: root, ...extra } });
+    assert.equal(r.status, expected, [r.error, r.stdout, r.stderr].join('\n'));
+    return r.stdout;
+  }
+  const git = (...args) => run('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', ...args]);
+  const cli = (args, code, env) => run(process.execPath, [path.join(lib, 'skills.mjs'), ...args], code, app, env);
+  git('init', '-q', app);
+  return { root, lib, app, config, git, cli };
+}
+
+test('one manager, no selected content, preview, install, repeat, remove', t => {
+  const { root, config, lib, cli } = device(t);
+  const initial = json(config);
+  assert.deepEqual(initial.global, []);
+  assert.deepEqual(initial.packs, {});
+  assert.deepEqual(fs.readdirSync(path.join(lib, 'own')), ['skill-library']);
+  const add = ['add', 'global', 'own/skill-library'];
+  cli(add);
+  assert.deepEqual(json(config), initial);
+  assert.ok(!fs.existsSync(skill(root, 'skill-library')));
+  cli([...add, '--apply']);
+  const manager = path.join(lib, 'own', 'skill-library', 'SKILL.md');
+  for (const dir of ['.agents', '.claude'])
+    assert.equal(fs.realpathSync(path.join(root, dir, 'skills', 'skill-library', 'SKILL.md')), fs.realpathSync(manager));
+  cli(['status', '--check']);
+  assert.match(cli(['sync']), /Менять нечего/);
+  const map = path.join(root, 'map.html');
+  cli(['map', map, '--fast']);
+  assert.match(fs.readFileSync(map, 'utf8'), /skill-library/);
+  cli(['drop', 'global', 'skill-library', '--apply']);
+  assert.ok(!fs.existsSync(skill(root, 'skill-library')));
+  assert.ok(fs.existsSync(manager));
+});
+
+test('custom pack, dependencies, directory alias, second device and local edits', t => {
+  const a = device(t);
+  for (const n of ['one', 'two']) put(path.join(a.lib, 'own', n, 'SKILL.md'), fixture(n, 'v1'));
+  put(a.config, JSON.stringify({ ...json(a.config), agents: ['codex'],
+    packs: { custom: { skills: ['own/one'] } }, needs: { 'own/one': ['own/two'] } }));
+  const alias = path.join(a.root, 'Alias');
+  fs.symlinkSync(a.app, alias, 'junction');
+  a.cli(['add', alias, 'custom', '--apply']);
+  assert.deepEqual(json(a.config).projects['../My app'], ['custom']);
+  assert.ok(!fs.existsSync(path.join(a.app, '.claude')));
+  const b = device(t, a.lib);
+  b.cli(['sync', '--apply']);
+  b.cli(['status', '--check']);
+  assert.ok(fs.existsSync(skill(b.app, 'two')));
+  put(skill(b.app, 'one'), 'local');
+  b.cli(['sync', '--apply'], 1);
+  assert.equal(fs.readFileSync(skill(b.app, 'one'), 'utf8'), 'local');
+  assert.match(fs.readFileSync(skill(a.app, 'one'), 'utf8'), /v1/);
+});
+
+test('local Git author, pinned update, license, rollback', t => {
+  const { root, app, git, cli } = device(t);
+  const repo = path.join(root, 'author');
+  git('init', '-q', repo);
+  const source = pathToFileURL(repo).href;
+  const publish = body => {
+    put(path.join(repo, 'dev', 'sample', 'SKILL.md'), fixture('sample', body));
+    git('-C', repo, 'add', '.');
+    git('-C', repo, 'commit', '-qm', body);
+  };
+  put(path.join(repo, 'LICENSE'), 'Sample license');
+  publish('first');
+  cli(['get', source + '@sample']);
+  cli(['add', app, source + '@sample', '--apply']);
+  const read = () => fs.readFileSync(skill(app, 'sample'), 'utf8');
+  assert.ok(fs.existsSync(path.join(path.dirname(skill(app, 'sample')), 'LICENSE')));
+  publish('second');
+  cli(['update']);
+  cli(['update', '--apply']);
+  assert.match(read(), /first/);
+  cli(['sync', '--apply']);
+  assert.match(read(), /second/);
+  cli(['update', source, '--back']);
+  cli(['update', '--apply']);
+  cli(['sync', '--apply']);
+  assert.match(read(), /first/);
+});
+
+test('detect a client on PATH, distinguish missing clients', t => {
+  const { root, cli, config } = device(t);
+  put(config, JSON.stringify({ ...json(config), agents: ['codex'] }));
+  cli(['add', 'global', 'own/skill-library', '--apply']);
+  const bin = path.join(root, 'bin');
+  fs.mkdirSync(bin);
+  cli(['agents', 'global'], 1, { PATH: bin });
+  const windows = process.platform === 'win32';
+  const exe = path.join(bin, windows ? 'codex.cmd' : 'codex');
+  const data = JSON.stringify(['<skills_instructions>\n- skill-library: manager\n</skills_instructions>']);
+  put(path.join(bin, 'response'), data);
+  put(exe, windows ? '@type "%~dp0response"\r\n' : '#!/bin/sh\n/bin/cat "' + bin + '/response"\n');
+  fs.chmodSync(exe, 0o755);
+  assert.match(cli(['agents', 'global'], 0, { PATH: bin }), /видит 1/);
+});
+
+test('foreign skill and unrelated project files survive a name conflict', t => {
+  const { root, cli } = device(t);
+  const local = skill(root, 'skill-library');
+  put(local, 'user copy');
+  cli(['add', 'global', 'own/skill-library'], 1);
+  assert.equal(fs.readFileSync(local, 'utf8'), 'user copy');
+});
+
+test('project-only installation, transfer to global scope, remove duplicates', t => {
+  const { root, app, lib, cli } = device(t);
+  const name = 'example';
+  put(path.join(lib, 'own', name, 'SKILL.md'), fixture(name, 'local'));
+  const local = skill(app, name);
+  cli(['add', app, 'own/example', '--apply']);
+  assert.ok(fs.existsSync(local));
+  assert.ok(!fs.existsSync(skill(root, name)));
+  cli(['add', 'global', 'own/example', '--apply']);
+  assert.ok(fs.existsSync(skill(root, name)));
+  assert.ok(!fs.existsSync(local));
+  cli(['drop', 'global', name, '--apply']);
+  assert.ok(fs.existsSync(local));
+  cli(['status', '--check']);
+});
