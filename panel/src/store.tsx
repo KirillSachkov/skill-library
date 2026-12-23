@@ -68,6 +68,10 @@ export function Provider({ children, empty }: { children: ReactNode; empty: (why
     setBusy(action);
     try {
       const result = await call<any>(action, data);
+      if (action === 'leave') {
+        setProblem('left');
+        return result;
+      }
       const next = await refresh();
       const line = typeof text === 'function' ? text(result) : text;
       const left = pending(next).length;

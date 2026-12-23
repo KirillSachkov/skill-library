@@ -36,13 +36,13 @@ test('a copy carries the license, --json and --check tell the truth', t => {
 
 test('your own skill is a link where the library lives and a copy elsewhere', t => {
   const w = world(t);
-  w.settings.projects.shop.use.push('own/wiki');
+  w.settings.projects.shop.use.push('skills/wiki');
   w.save();
   w.ready();
-  equal(fs.realpathSync(w.at(w.hub, 'wiki')), path.join(w.lib, 'own', 'wiki'));
+  equal(fs.realpathSync(w.at(w.hub, 'wiki')), path.join(w.lib, 'skills', 'wiki'));
   ok(!isLink(w.at(w.shop, 'wiki')));
   match(w.skl(['status']), /Everything matches/);
-  skill(path.join(w.lib, 'own', 'wiki'), 'v2');
+  skill(path.join(w.lib, 'skills', 'wiki'), 'v2');
   match(w.installed(w.hub, 'wiki'), /v2/);
   match(w.skl(['status', 'shop']), /old version/);
   w.skl(['sync', '--apply']);
@@ -76,12 +76,12 @@ test('settle: the library version returns and the edit waits in the trash', t =>
 
 test('settle: an edited copy of your own skill becomes the library version', t => {
   const w = world(t);
-  w.settings.projects.shop.use = ['own/wiki'];
+  w.settings.projects.shop.use = ['skills/wiki'];
   w.save();
   w.skl(['sync', '--apply']);
   fs.appendFileSync(path.join(w.at(w.shop, 'wiki'), 'SKILL.md'), 'better\n');
   w.skl(['settle', 'shop', 'wiki', '--keep-mine', '--apply']);
-  match(read(path.join(w.lib, 'own/wiki/SKILL.md')), /better/);
+  match(read(path.join(w.lib, 'skills/wiki/SKILL.md')), /better/);
   w.skl(['status', '--check']);
 });
 
@@ -101,17 +101,17 @@ test('the global level replaces a project copy and leaves strangers alone', t =>
   w.ready();
   skill(w.claude(w.user, 'stranger'), 'not mine');
   skill(w.at(w.shop, 'answers'), 'only here');
-  w.settings.global = [`${w.src}@test`, 'own/wiki'];
+  w.settings.global = [`${w.src}@test`, 'skills/wiki'];
   w.save();
   match(w.skl(['sync']), /not installed yet/);
   w.skl(['sync', 'global', '--apply']);
   match(w.skl(['status', 'shop']), /duplicate of a global skill/);
   w.skl(['sync', '--apply']);
   match(w.installed(w.user, 'test'), /test v1/);
-  equal(fs.realpathSync(w.at(w.user, 'wiki')), path.join(w.lib, 'own', 'wiki'));
+  equal(fs.realpathSync(w.at(w.user, 'wiki')), path.join(w.lib, 'skills', 'wiki'));
   ok(!exists(w.at(w.shop, 'test')));
   ok(!isLink(w.at(w.hub, 'wiki')));
-  ok(exists(path.join(w.lib, 'own/wiki/SKILL.md')));
+  ok(exists(path.join(w.lib, 'skills/wiki/SKILL.md')));
   ok(exists(path.join(w.claude(w.user, 'stranger'), 'SKILL.md')));
   match(w.skl(['status', 'shop']), /only here/);
 });

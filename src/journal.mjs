@@ -3,11 +3,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { config, DEVICE_DIR, LIB, lock, saveConfig, saveLock } from './config.mjs';
 import { fail } from './errors.mjs';
-import { skillAt, writeWhole } from './files.mjs';
+import { hash, skillAt, writeWhole } from './files.mjs';
 import { ownDir } from './folders.mjs';
 import { L } from './lang.mjs';
-import { expand, isMinus, isRef, rows, validate } from './packs.mjs';
+import { expand, isMinus, isOwn, isRef, OWN, parse, rows, validate } from './packs.mjs';
 import { details, setManual } from './skill-file.mjs';
+import { remember, sourceDir } from './sources.mjs';
 
 const FILE = path.join(DEVICE_DIR, 'journal.jsonl');
 const KEEP = 500;
@@ -83,7 +84,7 @@ function snapshot() {
 }
 
 export const ownNames = () => {
-  const dir = path.join(LIB, 'own');
+  const dir = path.join(LIB, OWN);
   return fs.existsSync(dir) ? fs.readdirSync(dir).filter(n => skillAt(path.join(dir, n))).sort() : [];
 };
 
@@ -116,7 +117,7 @@ export const inUse = () =>
   ]);
 function shelve(before, gone) {
   const now = inUse();
-  const left = [...before].filter(ref => !now.has(ref) && !ref.startsWith('own/') && !gone.includes(ref));
+  const left = [...before].filter(ref => !now.has(ref) && !isOwn(ref) && !gone.includes(ref));
   const shelf = [...new Set([...(config.shelf ?? []), ...left])].filter(ref => !now.has(ref) && !gone.includes(ref));
   if (shelf.length) config.shelf = shelf.sort();
   else delete config.shelf;
@@ -165,6 +166,16 @@ export const entries = () =>
 
 // --- Undo
 
+function currentAgain(source) {
+  if (!lock.sources[source]) return;
+  for (const ref of Object.keys(lock.skills)) {
+    const skill = parse(ref);
+    if (skill.source !== source) continue;
+    if (lock.manual) delete lock.manual[ref];
+    remember(skill, hash(sourceDir(skill)));
+  }
+}
+
 export const canUndo = entry =>
   Boolean(entry.undo !== false && entry.changes?.length && !entry.undone && entry.library === LIB);
 
@@ -184,6 +195,8 @@ export function undo(id, by) {
   }
   for (const c of entry.changes) put(c.key, c.before);
   validate();
+  // The version that must stand now follows the source, so that sync brings the files back too.
+  for (const { key } of entry.changes) if (key.startsWith('lock/sources/')) currentAgain(key.slice('lock/sources/'.length));
   saveConfig();
   saveLock();
   writeWhole(FILE, all.map(e => JSON.stringify(e.id === entry.id ? { ...e, undone: true } : e)).join('\n') + '\n');

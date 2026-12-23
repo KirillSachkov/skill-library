@@ -2,49 +2,49 @@
 
 English · [Русский](INSTALL.ru.md)
 
-For the agent that installs it. Commands that write show a plan; `--apply` carries it out.
+For the agent that installs, updates or removes it. A command that writes shows its plan first; show the plan to the user and repeat it with `--apply` after they agree.
 
-## 1. Look
+## Install
 
-Run `node --version` (20 or newer) and `git --version`. Run `skl status`: if it answers, the library is already here, go to “Update”. If the user has a library in a repository, go to “Another computer”.
+1. **Look.** Run `skl doctor`.
+   - The command is missing: go on with step 2.
+   - There is no command `doctor`: the program is older than version 3, go to “Update”.
+   - It names a library: stop, everything is installed. Tell the user what `doctor` shows and offer to repair what it marks.
+   - It says that the library was left or its folder is gone: go to “Another computer, or back again”.
+2. **Put the program.** It needs Git and Node.js 20 or newer and says so when they are missing.
 
-## 2. Install the command
+   ```sh
+   curl -fsSL https://raw.githubusercontent.com/KirillSachkov/skill-library/main/install.sh | sh     # macOS, Linux
+   irm https://raw.githubusercontent.com/KirillSachkov/skill-library/main/install.ps1 | iex          # Windows, PowerShell
+   ```
 
-```sh
-npm install -g https://github.com/KirillSachkov/skill-library/releases/latest/download/skill-library.tgz
-skl help
-```
+   Where a policy forbids scripts from the network: `npm install -g https://github.com/KirillSachkov/skill-library/releases/latest/download/skill-library.tgz`.
+3. **Ask whether the user already has a library** in a repository, from another computer. If so, go to “Another computer, or back again”.
+4. **Create the library.** `skl init` shows the folder, the agents it found and the skills that already stand globally; it leaves those alone. The folder is `~/skill-library`; name another one only when the user asks: `skl init <folder>`. `--agents claude-code,codex` chooses agents.
+5. **Check.** `skl doctor` ends without `✗`.
+6. **Set up.** Read `skills/skill-library/setup.md` in the library folder and follow it with the user in this chat. When they want to do it later, give them the phrase for a new chat: “set up my skill library”.
 
-When `skl` is not found after that, `npm prefix -g` shows the folder that must be in `PATH`.
+## Another computer, or back again
 
-## 3. Create the library
-
-The library goes to `~/skill-library`. Name another folder only when the user asks for one: `skl init <folder>`. Show the plan:
-
-```sh
-skl init
-```
-
-It names the agents it found and the skills that already stand globally; it leaves those alone. `--agents claude-code,codex` chooses agents, `skl agents --all` lists the names. After the user agrees, repeat with `--apply`.
-
-## 4. Check and go on
-
-`skl agents global` shows `skill-library` for each agent; name the ones that were skipped. That skill teaches the agents to use the library.
-
-Then set the library up with the user: read `own/skill-library/setup.md` in the library folder and follow it in this chat. When the user wants to do it later, tell them the phrase for a new chat: “set up my skill library”.
-
-## Another computer
-
-Install the command, then connect the user's repository:
+Install the program, then connect the user's repository or the folder that is still here. After `skl leave` the command knows the place itself: `skl connect`.
 
 ```sh
-skl connect <owner/repository> --projects ~/work
+skl connect <owner/repository or folder> --projects ~/work
 ```
 
-It is cloned into `~/skill-library`; `--to <folder>` chooses another place. Projects are found by their Git addresses. `skl locate <project> <folder>` names one by hand, `skl locate <project> --skip` says it is not needed here. Then `skl status`, and after the user agrees `skl sync --apply`.
+A repository is cloned into `~/skill-library`; `--to <folder>` chooses another place. Projects are found by their Git addresses. `skl locate <project> <folder>` names one by hand, `skl locate <project> --skip` says it is not needed here. Then show `skl sync`, apply it after the user agrees, and finish with `skl doctor`.
 
 ## Update
 
-Repeat the installation command of step 2, then `skl sync`. An untouched copy of the managing skill is refreshed by itself.
+`skl upgrade`, then the same with `--apply`. A library of an earlier format is converted, links included, and an untouched managing skill is refreshed. When it prints a plan for skills, continue with `skl sync`.
 
-**From version 1** (a `skills` folder with `skills.mjs`): `skl use <that folder>` converts `skills.json`, and files in projects stay the same. Afterwards `skl status --check` must pass. Then `skills.mjs`, `src/`, `icons/`, `map.html` and `INSTALL*.md` in the library are no longer needed; remove them after the user agrees.
+Versions before 3 have no `upgrade`: repeat the installation line, then run `skl use --apply`. **From version 1** (a `skills` folder with `skills.mjs`): `skl use <that folder> --apply`; afterwards `skills.mjs`, `src/`, `icons/`, `map.html` and `INSTALL*.md` in the library are no longer needed, remove them after the user agrees.
+
+## Turn off or remove
+
+Ask which one the user means when it is not clear.
+
+- **For a while:** `skl leave`. The agents keep their skills as ordinary files, `skl connect` brings everything back.
+- **For good:** `skl uninstall`. The same, and the program, its settings, journal, trash and cache are deleted.
+
+Then finish by hand what the command names: take the rule about the library out of the listed instruction files. The library folder stays; delete it only when the user asks for exactly that and the command has not warned about unsaved work.

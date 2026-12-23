@@ -120,7 +120,7 @@ const ACTIONS = {
   adopt({ target: id, name }) {
     const lines = act.outward(act.local(target(id), name));
     write({ what: name, detail: L(`from ${quoted([id])} to the library`, `из ${quoted([id])} в библиотеку`), undo: false }, () => void act.adopt(id, name));
-    return { id: `own/${name}`, outward: lines };
+    return { id: `skills/${name}`, outward: lines };
   },
   rename({ from, to }) {
     const it = home(from);
@@ -130,11 +130,11 @@ const ACTIONS = {
       return { id: locals.refOf({ ...it, name: to }), mentions };
     }
     const mentions = write({ what: from, detail: `→ ${to}`, undo: false }, () => act.rename(from, to));
-    return { id: `own/${to}`, mentions };
+    return { id: `skills/${to}`, mentions };
   },
   // Skills that live in a project
   keep({ target: id, names: list }) {
-    write({ what: names(list.map(n => `own/${n}`)), detail: L(`stay in ${quoted([id])}`, `остаются в ${quoted([id])}`), undo: id !== 'global' }, () => locals.keep(target(id), list.filter(n => locals.foundIn(id).includes(n))));
+    write({ what: names(list.map(n => `skills/${n}`)), detail: L(`stay in ${quoted([id])}`, `остаются в ${quoted([id])}`), undo: id !== 'global' }, () => locals.keep(target(id), list.filter(n => locals.foundIn(id).includes(n))));
   },
   move({ id, to }) {
     const it = home(id) ?? fail(`? ${id}`);
@@ -148,7 +148,7 @@ const ACTIONS = {
   take({ path: at }) {
     const { from, name } = act.outside(at);
     write({ what: name, detail: L('to the library', 'в библиотеку'), undo: false }, () => void act.takeFolder(from, name));
-    return { id: `own/${name}` };
+    return { id: `skills/${name}` };
   },
   search: ({ folder }) => search(folder?.trim() || cfg.USER),
   remove({ id }) {

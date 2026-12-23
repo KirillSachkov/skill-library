@@ -11,13 +11,20 @@ import { inside, real, writeJson } from './files.mjs';
 import { L, setLang } from './lang.mjs';
 
 export const USER = process.env.SKL_HOME || os.homedir();
-const windowsData = process.platform === 'win32' && !process.env.SKL_HOME && process.env.APPDATA;
-export const DEVICE_DIR =
-  process.env.SKL_CONFIG_DIR ||
-  (windowsData ? path.join(windowsData, 'skill-library') : path.join(USER, '.config', 'skill-library'));
-export const CACHE_DIR = process.env.SKL_CACHE_DIR || path.join(USER, '.cache', 'skill-library');
+// Where programs keep their settings and caches: XDG folders when they are set, APPDATA on Windows.
+// Settings that already stand in ~/.config stay there.
+function serviceFolder(own, xdg, home, windows) {
+  if (process.env[own]) return process.env[own];
+  const plain = path.join(USER, home, 'skill-library');
+  if (process.env.SKL_HOME) return plain;
+  if (process.platform === 'win32' && windows) return path.join(windows, 'skill-library');
+  const set = process.env[xdg];
+  return set && path.isAbsolute(set) && !fs.existsSync(plain) ? path.join(set, 'skill-library') : plain;
+}
+export const DEVICE_DIR = serviceFolder('SKL_CONFIG_DIR', 'XDG_CONFIG_HOME', '.config', process.env.APPDATA);
+export const CACHE_DIR = serviceFolder('SKL_CACHE_DIR', 'XDG_CACHE_HOME', '.cache');
 const DEVICE = path.join(DEVICE_DIR, 'device.json');
-export const VERSION = 2;
+export const VERSION = 3;
 
 // Filled by open(). Other modules read these names, they always show the open library.
 export let LIB = null;
@@ -40,6 +47,16 @@ export function readJson(file, empty) {
     return JSON.parse(text);
   } catch (e) {
     return fail(`${file}: ${e.message}`);
+  }
+}
+
+// Before a library is opened: the language chosen here, or that of the library this computer knows.
+export function languageHere() {
+  const at = device.library ?? device.left?.library;
+  try {
+    return device.lang ?? (at && JSON.parse(fs.readFileSync(path.join(at, 'skills.json'), 'utf8')).lang);
+  } catch {
+    return undefined;
   }
 }
 
@@ -66,26 +83,28 @@ export function open(folder = device.library) {
   if (!at)
     fail(
       L(
-        `The library folder is gone: ${folder}. If it moved: skl use <folder>. If it was deleted, bring it back from its repository: skl connect <repository>`,
-        `Папки библиотеки нет: ${folder}. Если её перенесли: skl use <папка>. Если удалили, верни из репозитория: skl connect <репозиторий>`,
+        `The library folder is gone: ${folder}. If it moved: skl use <folder>. If it was deleted, bring it back from its repository: skl connect <repository>. If it is not needed: skl leave --apply`,
+        `Папки библиотеки нет: ${folder}. Если её перенесли: skl use <папка>. Если удалили, верни из репозитория: skl connect <репозиторий>. Если не нужна: skl leave --apply`,
       ),
       'no-library',
     );
   LIB = at;
   config = readJson(path.join(LIB, 'skills.json'));
+  setLang(config.lang);
+  setLang(device.lang);
   if ((config.version ?? 1) < VERSION)
     fail(
       L(
-        `${LIB} has the previous format. Convert it: skl use ${LIB} --apply`,
-        `${LIB} – в прежнем формате. Перевести: skl use ${LIB} --apply`,
+        `${short(LIB)} has the previous format. Convert it, skills stay where they are: skl use ${short(LIB)} --apply`,
+        `${short(LIB)} – в прежнем формате. Перевести, скиллы останутся на местах: skl use ${short(LIB)} --apply`,
       ),
       'old-format',
     );
   if (config.version > VERSION)
     fail(
       L(
-        'skills.json was written by a newer version of the program. Update it: npm install -g @kirillsachkov/skill-library',
-        'skills.json записан более новой программой. Обнови её: npm install -g @kirillsachkov/skill-library',
+        'skills.json was written by a newer version of the program. Update the program: skl upgrade --apply',
+        'skills.json записан более новой программой. Обнови программу: skl upgrade --apply',
       ),
     );
   config.global ??= [];
@@ -93,8 +112,6 @@ export function open(folder = device.library) {
   config.projects ??= {};
   dropOld();
   lock = { ...emptyLock(), ...readJson(path.join(LIB, 'skills.lock.json'), {}) };
-  setLang(config.lang);
-  setLang(device.lang);
   AGENTS = device.agents ?? ['claude-code'];
   const stranger = AGENTS.find(id => !known(id) && !config.folders?.[id]);
   if (stranger !== undefined)

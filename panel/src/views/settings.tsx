@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { ago, L } from '../i18n';
 import { setTheme, theme } from '../theme';
 import { useStore } from '../store';
-import { Btn, Confirm, Page, Segment, Tabs } from '../ui';
+import { Btn, Confirm, Page, Section, Segment, Tabs } from '../ui';
 import { Window } from './control';
 import { SaveLibrary } from './overview';
 
@@ -30,10 +30,16 @@ function Common() {
     [L('Language', 'Язык'), L('Panel and command', 'Панель и команда'), <Segment label={L('Language', 'Язык')} value={s.lang} onChange={lang => act('settings', { lang })} items={[['ru', 'Русский'], ['en', 'English']]} />],
     [L('Theme', 'Тема'), '', <Segment label={L('Theme', 'Тема')} value={look} onChange={v => (setTheme(v), setLook(v))} items={[['auto', L('System', 'Как в системе')], ['light', L('Light', 'Светлая')], ['dark', L('Dark', 'Тёмная')]]} />],
     [L('Model window', 'Окно модели'), L('The limit of descriptions depends on it', 'От него зависит лимит описаний'), <Window />],
-    [L('Leave the library', 'Отключить библиотеку'), L('Links become ordinary copies, agents keep their skills', 'Ссылки станут обычными копиями, скиллы у агентов останутся'), <Btn kind="small danger" onClick={() => open(
-      <Confirm title={L('Leave the library?', 'Отключить библиотеку?')} ok={L('Leave', 'Отключить')} danger onOk={() => act('leave', {}, L('Links are replaced with copies', 'Ссылки заменены копиями'))}>{L('The library folder stays. Connect it again with skl use.', 'Папка библиотеки останется. Подключить снова: skl use.')}</Confirm>)}>{L('Leave', 'Отключить')}</Btn>],
+    [L('Leave the library', 'Отключить библиотеку'), L('Agents keep their skills as ordinary files, the library folder stays', 'Скиллы останутся у агентов обычными файлами, папка библиотеки – на месте'), <Btn kind="small danger" onClick={() => open(
+      <Confirm title={L('Leave the library?', 'Отключить библиотеку?')} ok={L('Leave', 'Отключить')} danger onOk={() => act('leave')}>{L('Links become ordinary copies. Bring it back with skl connect.', 'Ссылки станут обычными копиями. Вернуть: skl connect.')}</Confirm>)}>{L('Leave', 'Отключить')}</Btn>],
   ];
-  return <><div className="box">{rows.map(([title, about, side]) => <div className="row wrap setting" key={title}><div className="grow"><b>{title}</b>{about && <div className="dim">{about}</div>}</div>{side}</div>)}</div><p className="dim mono">skl {s.version}</p></>;
+  return <>
+    <div className="box">{rows.map(([title, about, side]) => <div className="row wrap setting" key={title}><div className="grow"><b>{title}</b>{about && <div className="dim">{about}</div>}</div>{side}</div>)}</div>
+    <Section title={L('What is where', 'Что где лежит')}>
+      <div className="box">{s.storage.map(p => <div className="row" key={p.id}><div className="grow"><span className="mono">{p.path}</span><div className="dim two-lines">{p.what}</div></div></div>)}</div>
+    </Section>
+    <p className="dim mono">skl {s.version}</p>
+  </>;
 }
 
 function Journal() {

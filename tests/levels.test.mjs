@@ -31,13 +31,13 @@ test('an edit on the Claude side survives a removal and a broken link', { skip: 
 test('a skills folder that leads into the library never loses the originals', { skip: process.platform === 'win32' }, t => {
   const w = world(t);
   fs.mkdirSync(path.join(w.user, '.claude'));
-  fs.symlinkSync(path.join(w.lib, 'own'), path.join(w.user, '.claude/skills'));
-  for (const global of [['own/wiki'], []]) {
+  fs.symlinkSync(path.join(w.lib, 'skills'), path.join(w.user, '.claude/skills'));
+  for (const global of [['skills/wiki'], []]) {
     w.settings.global = global;
     w.save();
     w.skl(['sync', 'global', '--apply'], global.length ? 1 : 0);
-    match(read(path.join(w.lib, 'own/wiki/SKILL.md')), /v1/);
-    ok(!isLink(path.join(w.lib, 'own/wiki')));
+    match(read(path.join(w.lib, 'skills/wiki/SKILL.md')), /v1/);
+    ok(!isLink(path.join(w.lib, 'skills/wiki')));
   }
 });
 

@@ -9,7 +9,12 @@ import { msg } from './texts.mjs';
 export const isRef = item => /[/@]/.test(item);
 export const isMinus = item => item.startsWith('-');
 
-// --- One entry: own/name or source@name
+// --- One entry: skills/name for your own, source@name for someone's
+
+// The folder with your own skills in the library. skills/repo@name is still a repository on GitHub.
+export const OWN = 'skills';
+export const ownRef = name => `${OWN}/${name}`;
+export const isOwn = ref => /^skills\/[^/@]+$/.test(ref);
 
 function checkSource(source) {
   const key = value =>
@@ -22,9 +27,10 @@ function checkSource(source) {
 }
 
 export function parse(ref) {
+  if (/^own\/[^/@]+$/.test(ref)) fail(L(`Your own skills live in skills/ now: ${ownRef(ref.slice(4))}`, `Свои скиллы теперь лежат в skills/: ${ownRef(ref.slice(4))}`));
   const at = ref.lastIndexOf('@');
-  const own = ref.startsWith('own/');
-  const name = own ? ref.slice(4) : ref.slice(at + 1);
+  const own = isOwn(ref);
+  const name = own ? ref.slice(OWN.length + 1) : ref.slice(at + 1);
   const source = own ? null : ref.slice(0, at);
   if (!/^[a-z0-9][a-z0-9._-]*$/i.test(name)) fail(msg.notASkill(ref));
   if (!own && !/^([\w.-]+\/[\w.-]+|(https|ssh|file):\/\/\S+)$/.test(source)) fail(msg.notASource(ref));

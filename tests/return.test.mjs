@@ -29,11 +29,11 @@ function inUse(t) {
   const lib = path.join(w.user, 'skill-library');
   fs.renameSync(w.lib, lib);
   Object.assign(w, { lib });
-  skill(path.join(lib, 'own', 'solo'));
+  skill(path.join(lib, 'skills', 'solo'));
   w.settings = {
     ...w.settings,
-    global: ['own/wiki', `${w.src}@plan`],
-    projects: { hub: { remote: 'me/hub', use: ['own/solo'] }, shop: { remote: 'me/shop', use: ['dev'] }, site: { remote: 'me/site', use: [] } },
+    global: ['skills/wiki', `${w.src}@plan`],
+    projects: { hub: { remote: 'me/hub', use: ['skills/solo'] }, shop: { remote: 'me/shop', use: ['dev'] }, site: { remote: 'me/site', use: [] } },
   };
   w.device = { ...w.device, library: lib, skip: ['site'] };
   w.save();
@@ -41,9 +41,9 @@ function inUse(t) {
   w.skl(['get', `${w.src}@plan`]);
   w.ready();
   w.skl(['mode', 'plan', 'name', '--apply']);
-  w.skl(['only', 'own/solo', 'claude-code', '--apply']);
+  w.skl(['only', 'skills/solo', 'claude-code', '--apply']);
   fs.mkdirSync(path.join(lib, 'server'));
-  w.skl(['add', path.join(lib, 'server'), 'own/wiki', '--flat', '--apply']);
+  w.skl(['add', path.join(lib, 'server'), 'skills/wiki', '--flat', '--apply']);
   w.skl(['sync', '--apply']);
   w.skl(['status', '--check']);
   w.cloud = repository(path.join(w.root, 'cloud'));
@@ -122,7 +122,6 @@ test('another library for a while, then the former one', t => {
   fs.renameSync(w.lib, `${w.lib}-new`);
   fs.renameSync(`${w.lib}-old`, w.lib);
   w.skl(['connect', w.lib, '--apply']);
-  w.skl(['remove', 'global:skill-library', '--apply']);
   w.everythingIsBack();
 });
 

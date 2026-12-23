@@ -8,13 +8,14 @@ import { L } from './lang.mjs';
 import { open as findings } from './scan.mjs';
 import { details, flaws, declaredName } from './skill-file.mjs';
 import { fetchSource, head, readAddress, skillsIn, withNotices } from './sources.mjs';
+import { ownRef } from './packs.mjs';
 
 // { source, commit, skills: [{ name, ref, description, flaws, findings, have, dir }] }
 export function look(address, only) {
   const { folder, source, name } = readAddress(address);
   const all = new Set(known());
   const wanted = only ?? (name && name !== '*' ? [name] : null);
-  if (folder) return { folder, skills: inFolder(folder).filter(s => !wanted || wanted.includes(s.name)).map(s => about(s.dir, s.name, `own/${s.name}`, all)) };
+  if (folder) return { folder, skills: inFolder(folder).filter(s => !wanted || wanted.includes(s.name)).map(s => about(s.dir, s.name, ownRef(s.name), all)) };
   const commit = lock.sources[source] ?? head(source);
   const repo = fetchSource(source, commit);
   const skills = [];

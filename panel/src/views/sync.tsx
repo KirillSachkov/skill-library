@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ago, changes, L } from '../i18n';
-import { globalOf, pending, problems, type Pending, type Problem } from '../model';
+import { globalOf, isOwnRef, pending, problems, type Pending, type Problem } from '../model';
 import { useStore } from '../store';
 import { Btn, Check, Confirm, Empty, Mark, Page, Section } from '../ui';
 
@@ -60,13 +60,13 @@ export function Decide({ p }: { p: Problem }) {
   const { s, act, open, go } = useStore();
   const { target: t, row } = p;
   const settle = (keep: string) => act('settle', { target: t.id, name: row.name, keep }, L(`${row.name} – settled`, `${row.name} – решено`));
-  const own = row.ref?.startsWith('own/');
+  const own = isOwnRef(row.ref);
   return (
     <div className="row top wrap">
       <Mark icon="alert" />
       <div className="grow"><b className="mono">{row.name}</b> <span className="dim">{t.title}</span><div>{row.rivals ? L('Two different skills with one name', 'Два разных скилла с одним именем') : row.state}</div>{!TWO.has(row.code) && !row.rivals && row.advice && <div className="dim">{row.advice}</div>}</div>
       <div className="actions">
-        {row.rivals?.map(r => <Btn key={r.ref} kind="small" onClick={() => settle(r.ref)}>{r.ref.startsWith('own/') ? L('Keep mine', 'Оставить свой') : L(`Keep ${r.ref.split('@')[0]}`, `Оставить ${r.ref.split('@')[0]}`)}{r.above ? L(' (from above)', ' (общий)') : ''}</Btn>)}
+        {row.rivals?.map(r => <Btn key={r.ref} kind="small" onClick={() => settle(r.ref)}>{isOwnRef(r.ref) ? L('Keep mine', 'Оставить свой') : L(`Keep ${r.ref.split('@')[0]}`, `Оставить ${r.ref.split('@')[0]}`)}{r.above ? L(' (from above)', ' (общий)') : ''}</Btn>)}
         {TWO.has(row.code) && <>
           <Btn kind="small" onClick={() => settle('mine')}>{row.code === 'foreign' ? L('Keep the project’s', 'Оставить свой') : own && t.id !== globalOf(s).id ? L('Take the edit into the library', 'Забрать правку в библиотеку') : L('Keep the edited one', 'Оставить с правкой')}</Btn>
           <Btn kind="small" onClick={() => open(<Confirm title={L(`Replace ${row.name}?`, `Заменить ${row.name}?`)} ok={L('Replace', 'Заменить')} onOk={() => settle('library')}>{L('The present copy will wait in the trash for 30 days.', 'Нынешняя копия 30 дней полежит в корзине.')}</Confirm>)}>{row.code === 'dropped-edited' ? L('Remove', 'Убрать') : L('Take from the library', 'Взять из библиотеки')}</Btn>

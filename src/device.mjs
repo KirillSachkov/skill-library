@@ -2,19 +2,21 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ALL, detected } from './clients.mjs';
+import { ALL, detected, folderOf } from './clients.mjs';
 import * as cfg from './config.mjs';
 import { fail } from './errors.mjs';
 import { hash, inside, link, names, real, skillAt, stat, writeJson } from './files.mjs';
 import { linkFolders, mainFolder, ownDir } from './folders.mjs';
 import { L } from './lang.mjs';
-import { migrate } from './migrate.mjs';
-import { targets } from './packs.mjs';
+import { migrate, moveOwn } from './migrate.mjs';
+import { OWN, ownRef, targets } from './packs.mjs';
 import { git, plainUrl, remoteOf, url } from './sources.mjs';
 import { knownSource } from './actions.mjs';
 
-const PACKAGE = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-const BUNDLED = path.join(PACKAGE, 'skill', 'skill-library');
+export const PACKAGE = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+// The managing skill: it teaches the agents to use the program.
+export const MANAGER = 'skill-library';
+const BUNDLED = path.join(PACKAGE, 'skill', MANAGER);
 export const packageVersion = () => cfg.readJson(path.join(PACKAGE, 'package.json')).version;
 
 export const defaultFolder = () => path.join(cfg.USER, 'skill-library');
@@ -45,10 +47,10 @@ export function create(folder, agents) {
   if (fs.existsSync(at) && fs.readdirSync(at).some(n => !n.startsWith('.')))
     fail(L(`${at} is not empty, name a new folder`, `${at} – папка не пустая, назови новую`));
   fs.mkdirSync(at, { recursive: true });
-  writeJson(path.join(at, 'skills.json'), { version: cfg.VERSION, global: ['own/skill-library'], packs: {}, projects: {} });
+  writeJson(path.join(at, 'skills.json'), { version: cfg.VERSION, global: [ownRef(MANAGER)], packs: {}, projects: {} });
   writeJson(path.join(at, 'skills.lock.json'), cfg.emptyLock());
   fs.writeFileSync(path.join(at, '.gitattributes'), '* text=auto eol=lf\n');
-  fs.cpSync(BUNDLED, path.join(at, 'own', 'skill-library'), { recursive: true });
+  fs.cpSync(BUNDLED, path.join(at, OWN, MANAGER), { recursive: true });
   let inGit = true;
   try {
     git(['rev-parse', '--show-toplevel'], at);
@@ -66,7 +68,7 @@ function register(at, agents) {
 
 // The managing skill travels with the program: an untouched older copy is replaced with the current one.
 export function refreshOwnSkill() {
-  const at = ownDir('skill-library');
+  const at = ownDir(MANAGER);
   if (!skillAt(at) || stat(at).isSymbolicLink()) return false;
   const now = hash(at);
   if (now === hash(BUNDLED)) return false;
@@ -100,15 +102,39 @@ export function connect(where, { to, agents }) {
 export function move(folder, agents) {
   const at = real(path.resolve(folder));
   if (!at || !fs.existsSync(path.join(at, 'skills.json'))) fail(L(`No skills.json in ${folder}`, `В ${folder} нет skills.json`));
-  const old = (cfg.readJson(path.join(at, 'skills.json')).version ?? 1) < cfg.VERSION;
+  const old = isOld(at);
   if (old) {
     const next = migrate(at);
+    moveOwn(at);
     writeJson(path.join(at, 'skills.json'), next.config);
     writeJson(path.join(at, 'skills.lock.json'), next.lock);
     cfg.saveDevice({ projects: { ...cfg.device.projects, ...next.projects }, agents: agents ?? cfg.device.agents ?? next.agents });
   }
   register(at, agents ?? cfg.device.agents ?? findAgents());
+  if (old) relink();
   return old;
+}
+export const isOld = at => (cfg.readJson(path.join(at, 'skills.json')).version ?? 1) < cfg.VERSION;
+
+// Links to own/ of this library lead to skills/ at once: the agents must not lose a skill in between.
+function relink() {
+  const before = path.join(cfg.LIB, 'own');
+  const lead = p => path.resolve(path.dirname(p), fs.readlinkSync(p));
+  for (const t of targets()) {
+    if (!t.root || !fs.existsSync(t.root)) continue;
+    for (const dir of [mainFolder(t.root), ...linkFolders(t).map(f => f.dir)]) {
+      if (stat(dir)?.isSymbolicLink() && lead(dir) === before) replaceLink(dir, path.dirname(ownDir('x')));
+      if (!real(dir)) continue;
+      for (const name of fs.readdirSync(dir)) {
+        const at = path.join(real(dir), name);
+        if (stat(at).isSymbolicLink() && path.dirname(lead(at)) === before && skillAt(ownDir(path.basename(lead(at))))) replaceLink(at, ownDir(path.basename(lead(at))));
+      }
+    }
+  }
+}
+function replaceLink(at, to) {
+  fs.unlinkSync(at);
+  link(to, at);
 }
 
 // --- Projects on this computer
@@ -165,18 +191,20 @@ export function links() {
     for (const dir of [main, ...linkFolders(t).map(f => f.dir)])
       for (const name of names(dir)) {
         const at = path.join(dir, name);
-        if (stat(at).isSymbolicLink() && real(at) && inside(real(at), cfg.LIB)) found.push({ at, main: path.join(main, name) });
+        if (stat(at).isSymbolicLink() && real(at) && inside(real(at), cfg.LIB)) found.push({ at, main: path.join(main, name), manager: t.id === 'global' && name === MANAGER });
       }
   }
   return found;
 }
 // The computer remembers its agents and projects, so a library that comes back finds everything in place.
+// The managing skill goes: without the library it would call a command that has nothing to manage.
 export function leave() {
   const list = links();
   const left = { library: cfg.LIB, remote: remoteOf(cfg.LIB)?.replace(/^(https?:\/\/)[^@/]+@/, '$1') };
-  for (const { at, main } of list) {
+  for (const { at, main, manager } of list) {
     const from = real(at);
     fs.unlinkSync(at);
+    if (manager) continue;
     // The shared folder comes first and gets the copy, an agent's own folder leads to it.
     if (at !== main && skillAt(main)) link(main, at);
     else fs.cpSync(from, at, { recursive: true, verbatimSymlinks: true });
@@ -184,6 +212,49 @@ export function leave() {
   cfg.saveDevice({ library: undefined, left });
   return list;
 }
+
+// The library folder was deleted first. Its skills.json is gone too, so all known places of agents are looked at.
+export function deadLinks() {
+  const lib = cfg.device.library;
+  const places = [[cfg.USER, 'global'], ...Object.values(cfg.device.projects ?? {}).map(root => [root, 'project'])];
+  const dirs = places.flatMap(([root, level]) => [mainFolder(root), ...ALL.map(id => folderOf(id, level)).filter(Boolean).map(rel => path.join(root, rel))]);
+  const seen = new Map();
+  for (const dir of new Set(dirs.map(real).filter(Boolean)))
+    for (const name of fs.readdirSync(dir)) {
+      const at = path.join(dir, name);
+      if (stat(at)?.isSymbolicLink() && !real(at)) seen.set(at, path.resolve(dir, fs.readlinkSync(at)));
+    }
+  // An agent's link leads to the shared folder, and that one to the library.
+  const dead = at => inside(seen.get(at), lib) || (seen.has(seen.get(at)) && dead(seen.get(at)));
+  return [...seen.keys()].filter(dead);
+}
+export function leaveGone() {
+  const list = deadLinks();
+  list.forEach(at => fs.unlinkSync(at));
+  cfg.saveDevice({ library: undefined, left: { library: cfg.device.library } });
+  return list;
+}
+
+// Where things are, for a person.
+export const storage = () => [
+  ...(cfg.device.library ? [{ id: 'library', at: cfg.device.library, what: L('your skills and what stands where', 'твои скиллы и что где стоит') }] : []),
+  { id: 'global', at: path.join(cfg.USER, '.agents', 'skills'), what: L('skills for all projects; other agents have links to them', 'скиллы для всех проектов; у остальных агентов ссылки на них') },
+  { id: 'project', at: null, path: L('<project>/.agents/skills', '<проект>/.agents/skills'), what: L('skills of one project, in its own Git', 'скиллы одного проекта, в его Git') },
+  { id: 'settings', at: cfg.DEVICE_DIR, what: L('settings of this computer, journal, trash', 'настройки этого компьютера, журнал, корзина') },
+  { id: 'cache', at: cfg.CACHE_DIR, what: L('downloaded skills of others, may be deleted', 'скачанные чужие скиллы, можно удалить') },
+  { id: 'program', at: PACKAGE, what: L('the program', 'программа') },
+].map(({ at, path: place = cfg.short(at), ...about }) => ({ ...about, path: place }));
+
+// Everything the program keeps on this computer apart from the library: settings, journal, trash, downloaded skills.
+const RECORDS = ['device.json', 'journal.jsonl', 'updates.json', 'trash', 'busy'];
+const CACHED = ['sources', 'opened.json'];
+export function forgetComputer() {
+  for (const [dir, list] of [[cfg.DEVICE_DIR, RECORDS], [cfg.CACHE_DIR, CACHED]]) {
+    for (const name of list) fs.rmSync(path.join(dir, name), { recursive: true, force: true });
+    if (fs.existsSync(dir) && !fs.readdirSync(dir).length) fs.rmdirSync(dir);
+  }
+}
+
 // Repositories next to the known projects: suggestions for "add a project".
 export function nearby() {
   const known = new Set(Object.keys(cfg.config.projects).map(n => real(cfg.rootOf(n) ?? '')).filter(Boolean));

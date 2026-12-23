@@ -1,11 +1,11 @@
 ---
 name: skill-library
-description: Manage agent skills in any project or globally with the skl command, in place of npx skills or copying folders by hand. Use to set the library up, add, remove, update, move, pack, create or check skills and to see what is installed where, including «настрой библиотеку скиллов», «добавь скилл», «поставь пак», «убери скилл», «обнови скиллы», «верни как было», «проверь скиллы», «покажи скиллы».
+description: Manage agent skills in any project or globally with the skl command, in place of npx skills or copying folders by hand. Use to set the library up, turn it off or uninstall it, add, remove, update, move, pack, create or check skills and to see what is installed where, including «настрой библиотеку скиллов», «удали библиотеку скиллов», «добавь скилл», «поставь пак», «убери скилл», «обнови скиллы», «верни как было», «проверь скиллы», «покажи скиллы».
 ---
 
 # Skill library
 
-One library knows every skill of the agents and connected projects, and `skl` places, moves and deletes them. It works from any folder. When the command is missing, ask the user to install it: https://github.com/KirillSachkov/skill-library.
+One library knows every skill of the agents and connected projects, and `skl` places, moves and deletes them. It works from any folder. When the command is missing, follow https://github.com/KirillSachkov/skill-library/blob/main/INSTALL.md.
 
 Setting it up for the first time, or no project is connected yet and the user asks what to do next: follow [setup.md](setup.md). For everything else:
 
@@ -31,7 +31,7 @@ Done when `skl status --check` passes for the changed targets, or every remainin
 | Someone's skill | `skl find <words>`, `skl get <owner/repo@name>`, then `add` |
 | A found skill stays in its project, under control | `skl keep <project> [skill]` |
 | Take a project's skill into the library, to use it elsewhere | `skl adopt <project> <skill>` |
-| A skill of one project moves to another | `skl move <project>:<skill> <other project>`; your own unused elsewhere: `skl move own/<skill> <project>` |
+| A skill of one project moves to another | `skl move <project>:<skill> <other project>`; your own unused elsewhere: `skl move skills/<skill> <project>` |
 | Find skills on the disk, only when the user asks | `skl scan <folder>`, the home folder `skl scan --all`; then `skl add <project folder>` or `skl adopt <skill folder>` |
 | Agents' folders in a project hold files, for colleagues on Windows | `skl files <project> copies`, back with `links` |
 | Rename, delete | `skl rename`, `skl remove`, back with `skl restore` |
@@ -41,11 +41,14 @@ Done when `skl status --check` passes for the changed targets, or every remainin
 | Skills for an agent that lives elsewhere, a server for example | `skl add <folder in the library> <skill>... --flat`: that folder holds the skills themselves, and the agent reads it from a clone of the library |
 | Call by name only | `skl mode <skill> name`, back with `auto` |
 | Two versions compete | `skl settle <target> <skill>` |
-| Stop using the library, or bring it back | `skl leave`: every skill stays as a copy; back with `skl connect <folder or repository>` |
+| Something does not work, or “what is where” | `skl doctor`: each problem comes with its repair |
+| Update the program | `skl upgrade` |
+| Turn the library off for a while, and back | `skl leave`, `skl connect`; the agents keep their skills as files |
+| Remove the program | `skl uninstall`; then take the rule about the library out of the files it lists. The library folder is the user's: delete it only when they ask for exactly that |
 | Undo | `skl undo`, then `skl sync` |
 | Show everything to the user | `skl ui` |
 
 A target is `global`, a project name or the path to a project folder. A skill that lives in a project is `<project>:<skill>`; `rename`, `remove`, `restore`, `mode` and `check` take it too. `skl help` lists the rest.
 
 - Read someone's skill whole, scripts included, in the folder that `skl get` prints before you install it. The built-in check knows only common tricks. Pass `--accept` only after the user has seen the finding.
-- Edit your user's own skill in `own/<name>` of the library, then run `skl sync`. A copy in a project is replaced by the next sync. A skill that `status` calls the project's own is edited right in the project and committed there; it is created, renamed, moved and deleted with `skl`.
+- Edit your user's own skill in `skills/<name>` of the library, then run `skl sync`. A copy in a project is replaced by the next sync. A skill that `status` calls the project's own is edited right in the project and committed there; it is created, renamed, moved and deleted with `skl`.

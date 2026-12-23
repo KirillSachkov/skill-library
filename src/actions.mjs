@@ -9,7 +9,7 @@ import { connect, linkFolders, mainFolder, ownDir } from './folders.mjs';
 import { inUse, ownNames } from './journal.mjs';
 import { L } from './lang.mjs';
 import * as locals from './locals.mjs';
-import { expand, isMinus, isRef, parse, targetId, targets } from './packs.mjs';
+import { expand, isMinus, isOwn, isRef, OWN, ownRef, parse, targetId, targets } from './packs.mjs';
 import { accept, open } from './scan.mjs';
 import { declaredName, details, flaws, rename as renameFile, setManual } from './skill-file.mjs';
 import { current, isManual, remember, remoteOf, sourceDir } from './sources.mjs';
@@ -19,7 +19,7 @@ import * as trash from './trash.mjs';
 // --- The library as a list
 
 export const known = () =>
-  [...new Set([...ownNames().map(n => `own/${n}`), ...inUse(), ...(config.shelf ?? [])])].sort();
+  [...new Set([...ownNames().map(n => ownRef(n)), ...inUse(), ...(config.shelf ?? [])])].sort();
 
 // A skill by its reference, or by its name when only one has it.
 export function skillRef(item) {
@@ -129,7 +129,7 @@ function newFlat(root, wanted) {
   if (!from) fail(L(`${root} is outside the library and the home folder`, `${root} – вне библиотеки и домашней папки`));
   const name = freeName(wanted ?? path.basename(root));
   const flat = from[1] + path.relative(from[0], root).split(path.sep).join('/');
-  if (inside(root, path.join(LIB, 'own'))) fail(L('own/ holds the originals. Choose another folder', 'В own/ лежат оригиналы. Выбери другую папку'));
+  if (inside(root, path.join(LIB, OWN))) fail(L('skills/ holds the originals. Choose another folder', 'В skills/ лежат оригиналы. Выбери другую папку'));
   config.projects[name] = { flat, use: [] };
   locals.keep(name, locals.foundIn(name));
   return name;
@@ -197,7 +197,7 @@ function dropIdle(id) {
 // --- How the skill is called
 
 export function setMode(ref, byName) {
-  if (ref.startsWith('own/')) return setManual(ownDir(parse(ref).name), byName);
+  if (isOwn(ref)) return setManual(ownDir(parse(ref).name), byName);
   const list = (config.manual ?? []).filter(r => r !== ref);
   if (byName) list.push(ref);
   if (list.length) config.manual = list.sort();
@@ -222,7 +222,7 @@ export function setOnly(ref, list) {
 export const goodName = name => /^[a-z0-9]+(-[a-z0-9]+)*$/.test(name) && name.length <= 64;
 const checkFree = name => {
   if (!goodName(name)) fail(`${name}: ${msg.badName()}`);
-  if (stat(ownDir(name))) fail(L(`own/${name} exists`, `own/${name} уже есть`));
+  if (stat(ownDir(name))) fail(L(`skills/${name} exists`, `skills/${name} уже есть`));
 };
 
 // In the library, or in the one project that needs it: there the skill stays the project's own.
@@ -308,7 +308,7 @@ export function adopt(id, name) {
   const from = local(id, name);
   if (real(from).startsWith(LIB + path.sep)) fail(L(`${name} is already in the library`, `${name} уже в библиотеке`));
   const at = takeFolder(from, name);
-  const ref = `own/${name}`;
+  const ref = ownRef(name);
   remember(parse(ref), hash(at));
   setRow(id, [...row(id).filter(i => i !== `-${name}`), ref]);
   lock.placed[id] = [...new Set([...(lock.placed[id] ?? []), name])].sort();
@@ -322,7 +322,7 @@ export function rename(from, to) {
   checkFree(to);
   move(ownDir(from), ownDir(to));
   renameFile(ownDir(to), to);
-  const [a, b] = [`own/${from}`, `own/${to}`];
+  const [a, b] = [ownRef(from), ownRef(to)];
   const swap = i => ({ [a]: b, [`-${a}`]: `-${b}`, [`-${from}`]: `-${to}` })[i] ?? i;
   replaceRefs(swap);
   for (const id of ids()) setRow(id, row(id).map(swap));
@@ -331,7 +331,7 @@ export function rename(from, to) {
   return ownNames().flatMap(n =>
     files(ownDir(n)).flatMap(f => {
       const body = fs.readFileSync(path.join(ownDir(n), f));
-      return body.includes(0) ? [] : body.toString('utf8').split('\n').flatMap((l, i) => (word.test(l) ? [`own/${n}/${f}:${i + 1}`] : []));
+      return body.includes(0) ? [] : body.toString('utf8').split('\n').flatMap((l, i) => (word.test(l) ? [`skills/${n}/${f}:${i + 1}`] : []));
     }),
   );
 }
@@ -388,7 +388,7 @@ export function restoreSkill(key) {
   if (entry.copy) return restoreCopy(entry);
   const { ref, name } = entry;
   if (entry.folder) {
-    if (stat(ownDir(name))) fail(L(`own/${name} exists`, `own/${name} уже есть`));
+    if (stat(ownDir(name))) fail(L(`skills/${name} exists`, `skills/${name} уже есть`));
     move(trash.folderOf(entry), ownDir(name));
   } else {
     const { source } = parse(ref);

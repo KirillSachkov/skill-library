@@ -24,7 +24,7 @@ export type Update = {
 export type Pack = { id: string; when: string; skills: string[] };
 export type LogEntry = { id: number; at: string; what: string; detail: string; undone: boolean; canUndo: boolean };
 export type State = {
-  version: string; lang: 'en' | 'ru'; window: number | null; days: number; opened: boolean;
+  version: string; storage: { id: string; path: string; what: string }[]; lang: 'en' | 'ru'; window: number | null; days: number; opened: boolean;
   library: { path: string; git: { own: boolean; project: string; branch: string; remote: boolean; ahead: number; behind: number; dirty: string[] } | null };
   agents: Agent[]; readers: { id: string; title: string }[]; others: Agent[]; allAgents: { id: string; title: string }[]; targets: Target[]; skills: Skill[]; packs: Pack[];
   sources: { id: string; commit: string; before: string | null; update: Update | null }[];

@@ -64,14 +64,14 @@ test("sync names the project's branch and unsaved work", t => {
 
 test('mistakes in skills.json end with a short message', t => {
   const w = world(t);
-  for (const item of ['own/../../x', 'a/b@../x', 'no-such-pack']) {
+  for (const item of ['skills/../../x', 'a/b@../x', 'no-such-pack']) {
     w.settings.projects.shop.use = [item];
     w.save();
     doesNotMatch(w.skl(['status'], 2), /at .*\.mjs/);
   }
   write(path.join(w.lib, 'skills.json'), '<<<<<<< ours\n{}\n');
   match(w.skl(['status'], 2), /conflict/);
-  write(path.join(w.lib, 'skills.json'), '{"version": 3}');
+  write(path.join(w.lib, 'skills.json'), '{"version": 99}');
   match(w.skl(['status'], 2), /newer version/);
 });
 
@@ -120,7 +120,7 @@ test('an author keeps mirrors for clients and links inside a skill', { skip: pro
 
 test('a skill that strict clients would skip is reported', t => {
   const w = world(t);
-  write(path.join(w.lib, 'own/wiki/SKILL.md'), '---\nname: other\ndescription: x\n---\n');
+  write(path.join(w.lib, 'skills/wiki/SKILL.md'), '---\nname: other\ndescription: x\n---\n');
   match(w.skl(['sync', 'hub']), /name is other, the folder is wiki/);
   w.skl(['sync', 'hub', '--apply']);
   w.skl(['status', 'hub', '--check'], 1);
@@ -128,7 +128,7 @@ test('a skill that strict clients would skip is reported', t => {
 
 test('a skill in the parent project is not repeated in its folder', t => {
   const w = world(t);
-  w.settings.projects.web = { in: 'shop', folder: 'apps/web', use: ['dev', 'own/wiki'] };
+  w.settings.projects.web = { in: 'shop', folder: 'apps/web', use: ['dev', 'skills/wiki'] };
   w.save();
   w.skl(['get', `${w.src}@build`]);
   fs.mkdirSync(path.join(w.shop, 'apps/web'), { recursive: true });
@@ -137,7 +137,7 @@ test('a skill in the parent project is not repeated in its folder', t => {
   ok(!exists(w.at(web, 'build')));
   match(w.installed(web, 'wiki'), /v1/);
   // It moves up: the copy below goes only after the upper one stands.
-  w.skl(['add', 'shop', 'own/wiki', '--apply']);
+  w.skl(['add', 'shop', 'skills/wiki', '--apply']);
   ok(!exists(w.at(web, 'wiki')));
   match(w.installed(w.shop, 'wiki'), /v1/);
   w.skl(['status', '--check']);

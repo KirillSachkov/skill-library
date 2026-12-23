@@ -98,6 +98,15 @@ export function Shell() {
 // Before the state arrives, and when the program behind the page is gone.
 export function Nothing({ why }: { why: string }) {
   if (why === 'load') return <div className="nothing"><span className="spin" /></div>;
+  if (why === 'left')
+    return (
+      <div className="nothing">
+        <h1>{L('The library is turned off', 'Библиотека отключена')}</h1>
+        <p>{L('The agents keep their skills as ordinary files.', 'Скиллы остались у агентов обычными файлами.')}</p>
+        <p>{L('Bring it back:', 'Вернуть:')} <code>skl connect --apply</code></p>
+        <p>{L('Remove the program:', 'Удалить программу:')} <code>skl uninstall --apply</code></p>
+      </div>
+    );
   const stopped = why === 'stopped';
   const lost = why === 'key';
   return (

@@ -46,7 +46,7 @@ test("a global skill of another program is found, left or taken", t => {
   w.skl(['keep', 'global', 'vendor', '--apply']);
   deepEqual(w.data(['scan']).found[0].skills, ['mine']);
   w.skl(['adopt', 'global', 'mine', '--apply']);
-  ok(isLink(w.at(w.user, 'mine')) && exists(path.join(w.lib, 'own/mine')));
+  ok(isLink(w.at(w.user, 'mine')) && exists(path.join(w.lib, 'skills/mine')));
   deepEqual(w.data(['scan']).found, []);
 });
 
@@ -101,13 +101,13 @@ test('a skill moves: project → project → library → one project', t => {
   deepEqual(own(w, 'site'), ['deploy']);
 
   w.skl(['move', 'deploy', 'library', '--apply']);
-  ok(exists(path.join(w.lib, 'own/deploy')));
+  ok(exists(path.join(w.lib, 'skills/deploy')));
   equal(own(w, 'site'), undefined);
-  w.skl(['add', 'shop', 'own/deploy', '--apply']);
-  match(w.skl(['move', 'own/deploy', 'site', '--apply'], 2), /also used in: shop/);
+  w.skl(['add', 'shop', 'skills/deploy', '--apply']);
+  match(w.skl(['move', 'skills/deploy', 'site', '--apply'], 2), /also used in: shop/);
   w.skl(['drop', 'shop', 'deploy', '--apply']);
-  w.skl(['move', 'own/deploy', 'site', '--apply']);
-  ok(!exists(path.join(w.lib, 'own/deploy')));
+  w.skl(['move', 'skills/deploy', 'site', '--apply']);
+  ok(!exists(path.join(w.lib, 'skills/deploy')));
   deepEqual(w.json().projects.site, { remote: 'me/site', use: [], own: ['deploy'] });
   match(w.installed(w.site, 'deploy'), /Deploys/);
   w.skl(['sync', '--apply']);
@@ -175,7 +175,7 @@ test('copies replace one link for the whole folder of an agent', t => {
   skill(w.at(one, 'answers'));
   fs.mkdirSync(path.join(one, '.claude'));
   fs.symlinkSync(path.join(one, '.agents/skills'), path.join(one, '.claude/skills'), 'junction');
-  w.skl(['add', one, 'own/wiki', '--apply']);
+  w.skl(['add', one, 'skills/wiki', '--apply']);
   w.skl(['files', 'one', 'copies', '--apply']);
   ok(!isLink(path.join(one, '.claude/skills')));
   for (const name of ['answers', 'wiki']) match(read(path.join(w.claude(one, name), 'SKILL.md')), /v1/);
@@ -212,7 +212,7 @@ test('scan of a folder: projects, loose skills and programs, copies once', t => 
 
   match(w.skl(['adopt', at('desk')]), /photo\.txt/);
   w.skl(['adopt', at('desk'), '--apply']);
-  deepEqual(fs.readdirSync(path.join(w.lib, 'own/planner')), ['SKILL.md']);
+  deepEqual(fs.readdirSync(path.join(w.lib, 'skills/planner')), ['SKILL.md']);
   ok(exists(at('desk/photo.txt')));
 });
 
@@ -224,7 +224,7 @@ test('one skill of two projects gets an original in the library, and neither rec
   w.skl(['add', w.site, '--apply']);
   deepEqual([own(w, 'shop'), own(w, 'site')], [['notes'], ['notes']]);
   w.skl(['adopt', 'site', 'notes', '--apply']);
-  w.skl(['add', 'shop', 'own/notes', '--apply']);
+  w.skl(['add', 'shop', 'skills/notes', '--apply']);
   deepEqual([own(w, 'shop'), own(w, 'site')], [undefined, undefined]);
   w.skl(['status', '--check']);
 });

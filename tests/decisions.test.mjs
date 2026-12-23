@@ -54,7 +54,7 @@ test('a new skill of one project lives there and every agent sees it', t => {
   w.skl(make('--in', w.site, '--apply'));
   match(w.installed(w.site, 'deploy'), /description: "Deploys"/);
   ok(isLink(w.claude(w.site, 'deploy')));
-  ok(!exists(path.join(w.lib, 'own', 'deploy')));
+  ok(!exists(path.join(w.lib, 'skills', 'deploy')));
   deepEqual(w.use('site'), []);
   w.skl(['status', 'site', '--check']);
   w.skl(['sync', '--apply']);
@@ -71,15 +71,15 @@ test('a new skill of one project lives there and every agent sees it', t => {
 
   match(w.skl(make('--in', 'site', '--apply'), 2), /exists/);
   match(w.skl(make('--in', 'nowhere'), 2), /No project nowhere/);
-  match(w.skl(make('--in', 'global'), 2), /skl add global own\/deploy/);
+  match(w.skl(make('--in', 'global'), 2), /skl add global skills\/deploy/);
   match(w.skl(['new', 'build', '--when', 'x', '--in', 'shop', '--apply'], 2), /exists/);
 });
 
 test('a folder of a repository becomes a target inside its project', t => {
   const w = world(t);
   fs.mkdirSync(path.join(w.shop, 'apps/web'), { recursive: true });
-  w.skl(['add', path.join(w.shop, 'apps/web'), 'own/wiki', '--apply']);
-  deepEqual(w.json().projects.web, { in: 'shop', folder: 'apps/web', use: ['own/wiki'] });
+  w.skl(['add', path.join(w.shop, 'apps/web'), 'skills/wiki', '--apply']);
+  deepEqual(w.json().projects.web, { in: 'shop', folder: 'apps/web', use: ['skills/wiki'] });
   match(w.installed(path.join(w.shop, 'apps/web'), 'wiki'), /v1/);
 });
 
@@ -111,9 +111,9 @@ test('a skill travels: project → library → two projects → global → back'
   w.saveDevice();
   w.skl(['sync', '--apply']);
   match(w.skl(['adopt', 'shop', 'release']), /lead outside[\s\S]*list\.md/);
-  ok(!exists(path.join(w.lib, 'own/release')));
+  ok(!exists(path.join(w.lib, 'skills/release')));
   w.skl(['adopt', 'shop', 'release', '--apply']);
-  match(read(path.join(w.lib, 'own/release/SKILL.md')), /steps/);
+  match(read(path.join(w.lib, 'skills/release/SKILL.md')), /steps/);
   match(w.installed(w.shop, 'release'), /steps/);
   w.skl(['add', 'site', 'release', '--apply']);
   match(w.installed(w.site, 'release'), /steps/);
@@ -129,7 +129,7 @@ test('a skill travels: project → library → two projects → global → back'
 test('a global change leaves other pending work in projects for their own sync', t => {
   const w = world(t);
   w.ready();
-  w.settings.projects.shop.use.push('own/wiki');
+  w.settings.projects.shop.use.push('skills/wiki');
   w.save();
   w.skl(['add', 'global', 'test', '--apply']);
   ok(!exists(w.at(w.shop, 'test')) && !exists(w.at(w.shop, 'wiki')));
@@ -139,8 +139,8 @@ test('a global change leaves other pending work in projects for their own sync',
 test('a pack is created, tried in one project, given to all, renamed and deleted both ways', t => {
   const w = world(t);
   w.skl(['get', `${w.src}@plan`]);
-  match(w.skl(['pack', 'new', 'think', 'own/wiki', '--apply'], 2), /when/);
-  w.skl(['pack', 'new', 'think', 'own/wiki', '--when', 'before the work', '--apply']);
+  match(w.skl(['pack', 'new', 'think', 'skills/wiki', '--apply'], 2), /when/);
+  w.skl(['pack', 'new', 'think', 'skills/wiki', '--when', 'before the work', '--apply']);
   w.skl(['add', 'shop', 'think', '--apply']);
   w.settings = w.json();
   w.settings.projects.site = { use: ['think'] };
@@ -153,7 +153,7 @@ test('a pack is created, tried in one project, given to all, renamed and deleted
   deepEqual(w.use('site'), ['before']);
   match(w.skl(['pack', 'delete', 'before', '--apply'], 2), /--remove[\s\S]*--unpack/);
   w.skl(['pack', 'delete', 'before', '--unpack', '--apply']);
-  deepEqual(w.use('site'), ['own/wiki', `${w.src}@plan`]);
+  deepEqual(w.use('site'), ['skills/wiki', `${w.src}@plan`]);
   match(w.installed(w.site, 'plan'), /plan v1/);
   w.skl(['undo', '--apply']);
   deepEqual(w.use('site'), ['before']);
@@ -190,41 +190,41 @@ test("someone's skill by name only: the copy changes, the original version stays
 test('your own skill by name only and back, with undo', t => {
   const w = world(t);
   w.ready();
-  const file = path.join(w.lib, 'own/wiki/SKILL.md');
+  const file = path.join(w.lib, 'skills/wiki/SKILL.md');
   const before = read(file);
   w.skl(['mode', 'wiki', 'name', '--apply']);
   match(read(file), /disable-model-invocation: true/);
   w.skl(['undo', '--apply']);
   equal(read(file), before);
-  ok(!exists(path.join(w.lib, 'own/wiki/agents')));
+  ok(!exists(path.join(w.lib, 'skills/wiki/agents')));
 });
 
 test('rename changes the folder, the name and every row', t => {
   const w = world(t);
-  skill(path.join(w.lib, 'own/helper'), 'first call wiki, then wiki-extra');
+  skill(path.join(w.lib, 'skills/helper'), 'first call wiki, then wiki-extra');
   w.skl(['sync', 'hub', '--apply']);
-  match(w.skl(['rename', 'wiki', 'notes', '--apply']), /own\/helper\/SKILL\.md:5/);
-  deepEqual(w.use('hub'), ['own/notes']);
-  match(read(path.join(w.lib, 'own/notes/SKILL.md')), /^name: notes$/m);
+  match(w.skl(['rename', 'wiki', 'notes', '--apply']), /skills\/helper\/SKILL\.md:5/);
+  deepEqual(w.use('hub'), ['skills/notes']);
+  match(read(path.join(w.lib, 'skills/notes/SKILL.md')), /^name: notes$/m);
   ok(!isLink(w.at(w.hub, 'wiki')) && isLink(w.at(w.hub, 'notes')));
 });
 
 test('a deleted skill leaves every project and returns with them', t => {
   const w = world(t);
-  w.settings.packs.dev.skills.push('own/wiki');
+  w.settings.packs.dev.skills.push('skills/wiki');
   w.save();
   w.ready();
   match(w.skl(['remove', 'wiki']), /shop, hub|hub, shop/);
   w.skl(['remove', 'wiki', '--apply']);
-  ok(!exists(path.join(w.lib, 'own/wiki')) && !exists(w.at(w.shop, 'wiki')) && !isLink(w.at(w.hub, 'wiki')));
+  ok(!exists(path.join(w.lib, 'skills/wiki')) && !exists(w.at(w.shop, 'wiki')) && !isLink(w.at(w.hub, 'wiki')));
   deepEqual(w.use('hub'), []);
   w.skl(['restore', 'wiki', '--apply']);
-  deepEqual(w.use('hub'), ['own/wiki']);
-  ok(w.json().packs.dev.skills.includes('own/wiki'));
+  deepEqual(w.use('hub'), ['skills/wiki']);
+  ok(w.json().packs.dev.skills.includes('skills/wiki'));
   match(w.installed(w.shop, 'wiki'), /v1/);
   // Someone's skill comes back from its source.
   w.skl(['remove', 'build', '--apply']);
-  deepEqual(w.json().packs.dev.skills, ['own/wiki']);
+  deepEqual(w.json().packs.dev.skills, ['skills/wiki']);
   equal(w.json().shelf.includes(`${w.src}@build`), false);
   w.skl(['restore', 'build', '--apply']);
   match(w.installed(w.shop, 'build'), /build v1/);
@@ -234,7 +234,7 @@ test('a deleted skill leaves every project and returns with them', t => {
 test('undo returns an installation; an operation covered by another one is named', t => {
   const w = world(t);
   w.ready();
-  w.skl(['add', 'shop', 'own/wiki', '--apply']);
+  w.skl(['add', 'shop', 'skills/wiki', '--apply']);
   w.skl(['drop', 'shop', 'test', '--apply']);
   const first = w.data(['log']).find(e => e.what === 'wiki');
   match(w.skl(['undo', String(first.id), '--apply'], 2), /changed later: \d+ – test/);
@@ -311,7 +311,7 @@ test('a folder with skills becomes your own skills', t => {
   skill(path.join(from, 'cover'));
   match(w.skl(['get', from]), /cover/);
   w.skl(['new', 'video', '--when', 'Makes "videos": yes', '--apply']);
-  match(read(path.join(w.lib, 'own/video/SKILL.md')), /^description: "Makes \\"videos\\": yes"$/m);
+  match(read(path.join(w.lib, 'skills/video/SKILL.md')), /^description: "Makes \\"videos\\": yes"$/m);
   match(w.skl(['new', 'Bad Name', '--when', 'x', '--apply'], 2), /a–z/);
 });
 

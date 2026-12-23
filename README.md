@@ -21,24 +21,28 @@ No account, no server, no telemetry. The library is a plain folder in Git.
 
 ## Start
 
-You need Git and Node.js 20 or newer. Your agent can do everything, from the installation on. Send it this:
+You need Git and Node.js 20 or newer. Choose one way.
+
+**With your agent.** Send it this, it does the rest and asks you where a choice is yours:
 
 ```text
 Read https://github.com/KirillSachkov/skill-library/blob/main/INSTALL.md and install the skill library for me. Show me the plan first.
 ```
 
-Or install it yourself:
+**By hand.** Two commands:
 
 ```sh
-npm install -g https://github.com/KirillSachkov/skill-library/releases/latest/download/skill-library.tgz
+curl -fsSL https://raw.githubusercontent.com/KirillSachkov/skill-library/main/install.sh | sh     # macOS, Linux
 skl init
 ```
+
+On Windows the first one is `irm https://raw.githubusercontent.com/KirillSachkov/skill-library/main/install.ps1 | iex`. The script only checks Git and Node.js and runs `npm install -g` with the [latest release](https://github.com/KirillSachkov/skill-library/releases/latest).
 
 ### What happens next
 
 | Step | You | What it does |
 | --- | --- | --- |
-| 1. Install | send the text above or run the two commands | `skl init` creates the library folder, finds the agents on this computer and gives each of them one skill, `skill-library`. Skills you already have stay untouched |
+| 1. Install | send the text or run the two commands | `skl init` creates the library folder, finds the agents on this computer and gives each of them one skill, `skill-library`. Skills you already have stay untouched |
 | 2. Set up | open a new chat and say “set up my skill library” | the agent takes `skill-library` and goes through its [setup guide](skill/skill-library/setup.md) with you: agents, projects, the skills you have, packs, a private repository. It proposes, you decide |
 | 3. Every day | ask in plain words, in any project | the same skill turns the request into a plan of `skl`, asks where to put the skill if you did not say, and carries it out |
 | 4. Look | `skl ui` | the panel shows every skill, project and agent, switches skills on and off, and tells what needs a decision |
@@ -86,7 +90,7 @@ skl undo                                         # take the last decision back
 your library (a folder in Git)
 ├── skills.json        which skill stands where
 ├── skills.lock.json   exact versions of someone's skills
-└── own/               your skills
+└── skills/            your skills
         │
         │  skl sync
         ├── ~/.agents/skills, ~/.claude/skills, …   for all projects: links to your skills
@@ -99,6 +103,18 @@ your library (a folder in Git)
 - **You choose the place.** One project, several, everywhere or a pack: when you do not say, the agent asks.
 - **For some agents only.** `skl only <skill> claude-code` leaves a skill to the agents you name. Codex, Cursor and many others read one folder, `.agents/skills`, so they get it together.
 - **By name only.** `skl mode <skill> name` hides a skill's description from the agent until you call it. The panel shows how much of the limit descriptions take, and `skl status` warns when they do not fit.
+
+### What is where
+
+| Place | What it holds | Who changes it |
+| --- | --- | --- |
+| `~/skill-library` | your skills in `skills/`, the list of what stands where, versions. Keep it in a private repository | you, your agent and `skl` |
+| `~/.agents/skills`, `~/.claude/skills` and the like | skills for all projects | `skl` |
+| `<project>/.agents/skills`, `.claude/skills` | skills of one project, saved in its Git | `skl` places library skills, the project's own ones are edited there |
+| `~/.config/skill-library` | settings of this computer: agents, project folders; the journal and the trash | `skl` |
+| `~/.cache/skill-library` | downloaded skills of others, may be deleted | `skl` |
+
+`skl doctor` shows these places on your computer. `XDG_CONFIG_HOME` and `XDG_CACHE_HOME` are respected; on Windows the settings are in `%APPDATA%`.
 
 ### What the library watches
 
@@ -118,7 +134,7 @@ An agent that is not on the list needs one line in `skills.json`:
 { "folders": { "my-agent": { "global": ".my-agent/skills", "project": ".my-agent/skills" } } }
 ```
 
-An agent that lives elsewhere, on a server for example, gets a folder of its own inside the library: `skl add ~/skill-library/server own/notes --flat`. The agent reads it from a clone of the library.
+An agent that lives elsewhere, on a server for example, gets a folder of its own inside the library: `skl add ~/skill-library/server skills/notes --flat`. The agent reads it from a clone of the library.
 
 ### Several computers
 
@@ -136,11 +152,23 @@ It finds your projects by their Git addresses. `skl save` sends changes, `skl pu
 
 The panel works on `127.0.0.1` only, needs a key from the command, refuses requests from other sites, and stops half an hour after its tab is closed.
 
-## Leaving
+## Check, update, leave
 
-`skl leave --apply` turns links into ordinary copies. Agents keep every skill, and you can remove the program and the library folder. When the folder holds something its repository does not, the command says so.
+| You want | Command |
+| --- | --- |
+| See what is wrong and what repairs it | `skl doctor` |
+| Update the program | `skl upgrade --apply` |
+| Turn the library off for a while | `skl leave --apply` |
+| Turn it on again | `skl connect --apply` |
+| Remove the program | `skl uninstall --apply` |
 
-To come back, install the program and run `skl connect <folder or repository>`. Skills, packs, projects and agents are as before; a skill you edited in the meantime waits for your decision. Leave before you delete the folder: links to your own skills lead into it.
+Without `--apply` each of them only shows what it would do. You can ask your agent for the same in plain words.
+
+**Your skills never leave with the program.** On `leave` and `uninstall` links turn into ordinary copies, so every agent and project keeps its skills. Only the skill `skill-library` goes, because it serves the program itself. `uninstall` also deletes the settings, the journal, the trash and the cache.
+
+**The library folder stays**, it is yours. The commands warn when it holds something its repository does not. Delete it by hand, after `skl leave`: links to your own skills lead into it.
+
+**To come back**, install the program and run `skl init` or `skl connect <folder or repository>`. Skills, packs and projects are as before. After `leave` the computer also remembers its agents and project folders. A skill you edited in the meantime waits for your decision.
 
 ## Development
 

@@ -39,7 +39,7 @@ test('only: a skill for one agent leaves the shared folder and comes back', t =>
 test('only: your own global skill is a link for the chosen agent, undo brings the others back', t => {
   const w = world(t);
   w.settings.projects.hub.use = [];
-  w.settings.global = ['own/wiki'];
+  w.settings.global = ['skills/wiki'];
   w.save();
   w.ready();
   // As on Windows, where the agent's link leads through the shared folder.
@@ -47,11 +47,11 @@ test('only: your own global skill is a link for the chosen agent, undo brings th
   fs.symlinkSync(w.at(w.user, 'wiki'), w.claude(w.user, 'wiki'), 'junction');
   w.skl(['only', 'wiki', 'claude-code', '--apply']);
   ok(!exists(w.at(w.user, 'wiki')));
-  equal(fs.realpathSync(w.claude(w.user, 'wiki')), path.join(w.lib, 'own', 'wiki'));
+  equal(fs.realpathSync(w.claude(w.user, 'wiki')), path.join(w.lib, 'skills', 'wiki'));
   w.skl(['status', '--check']);
   w.skl(['undo', '--apply']);
   w.skl(['sync', '--apply']);
-  equal(fs.realpathSync(w.at(w.user, 'wiki')), path.join(w.lib, 'own', 'wiki'));
+  equal(fs.realpathSync(w.at(w.user, 'wiki')), path.join(w.lib, 'skills', 'wiki'));
   ok(exists(w.claude(w.user, 'wiki')));
   w.skl(['status', '--check']);
 });
@@ -93,29 +93,29 @@ test('only: one linked folder for all agents asks for a decision', { skip: windo
 test('only: the choice follows a new name, goes to the trash and returns', t => {
   const w = world(t);
   w.ready();
-  w.skl(['only', 'own/wiki', 'claude-code', '--apply']);
+  w.skl(['only', 'skills/wiki', 'claude-code', '--apply']);
   w.skl(['rename', 'wiki', 'notes', '--apply']);
-  deepEqual(w.json().only, { 'own/notes': ['claude-code'] });
+  deepEqual(w.json().only, { 'skills/notes': ['claude-code'] });
   w.skl(['remove', 'notes', '--apply']);
   equal(w.json().only, undefined);
   w.skl(['restore', 'notes', '--apply']);
-  deepEqual(w.json().only, { 'own/notes': ['claude-code'] });
+  deepEqual(w.json().only, { 'skills/notes': ['claude-code'] });
   w.skl(['status', '--check']);
 });
 
 test('a flat folder in the library holds links to your skills and its own ones', t => {
   const w = world(t);
-  w.settings.global = ['own/wiki'];
+  w.settings.global = ['skills/wiki'];
   w.settings.projects.hub.use = [];
   w.save();
   w.ready();
   const bot = path.join(w.lib, 'server');
   skill(path.join(bot, 'reboot'));
-  w.skl(['add', bot, 'own/wiki', `${w.src}@plan`, '--flat', '--name', 'Bot', '--apply']);
-  deepEqual(w.json().projects.Bot, { flat: 'server', use: ['own/wiki', `${w.src}@plan`], own: ['reboot'] });
+  w.skl(['add', bot, 'skills/wiki', `${w.src}@plan`, '--flat', '--name', 'Bot', '--apply']);
+  deepEqual(w.json().projects.Bot, { flat: 'server', use: ['skills/wiki', `${w.src}@plan`], own: ['reboot'] });
   // The global copy of this computer does not count: the agent lives elsewhere.
-  equal(fs.realpathSync(path.join(bot, 'wiki')), path.join(w.lib, 'own', 'wiki'));
-  if (!windows) equal(fs.readlinkSync(path.join(bot, 'wiki')), '../own/wiki');
+  equal(fs.realpathSync(path.join(bot, 'wiki')), path.join(w.lib, 'skills', 'wiki'));
+  if (!windows) equal(fs.readlinkSync(path.join(bot, 'wiki')), '../skills/wiki');
   match(text(path.join(bot, 'plan')), /plan v1/);
   ok(!exists(path.join(bot, '.agents')) && !exists(path.join(bot, '.claude')));
   w.skl(['status', '--check']);
@@ -134,18 +134,18 @@ test('a flat folder in the library holds links to your skills and its own ones',
   ok(exists(w.at(w.shop, 'learned')));
   w.skl(['drop', 'Bot', 'wiki', 'plan', '--apply']);
   ok(!exists(path.join(bot, 'wiki')) && !exists(path.join(bot, 'plan')) && exists(path.join(bot, 'reboot')));
-  ok(exists(path.join(w.lib, 'own', 'wiki', 'SKILL.md')));
+  ok(exists(path.join(w.lib, 'skills', 'wiki', 'SKILL.md')));
   w.skl(['status', '--check']);
 });
 
-test('a flat folder outside the library gets copies, own/ cannot be one', t => {
+test('a flat folder outside the library gets copies, skills/ cannot be one', t => {
   const w = world(t);
   const bot = path.join(w.user, 'bot-skills');
   fs.mkdirSync(bot);
-  w.skl(['add', bot, 'own/wiki', '--flat', '--apply']);
-  deepEqual(w.json().projects['bot-skills'], { flat: '~/bot-skills', use: ['own/wiki'] });
+  w.skl(['add', bot, 'skills/wiki', '--flat', '--apply']);
+  deepEqual(w.json().projects['bot-skills'], { flat: '~/bot-skills', use: ['skills/wiki'] });
   ok(!isLink(path.join(bot, 'wiki')));
-  w.skl(['add', path.join(w.lib, 'own'), '--flat', '--apply'], 2);
+  w.skl(['add', path.join(w.lib, 'skills'), '--flat', '--apply'], 2);
   w.skl(['add', path.join(w.root, 'author'), '--flat', '--apply'], 2);
 });
 
@@ -157,7 +157,7 @@ test('save takes the new skills of a flat folder in the library, and no other ne
   const bot = path.join(w.lib, 'сервер один');
   skill(path.join(bot, 'reboot'));
   skill(path.join(w.lib, 'server-old', 'reboot'));
-  w.skl(['add', bot, 'own/wiki', '--flat', '--apply']);
+  w.skl(['add', bot, 'skills/wiki', '--flat', '--apply']);
   match(w.skl(['save']), /сервер один\/reboot\/SKILL\.md/);
   w.skl(['save', '--apply']);
   equal(git(w.lib, 'status', '--porcelain'), '?? server-old/');
@@ -167,9 +167,9 @@ test('leaving the program keeps the flat folder of the library', t => {
   const w = world(t);
   const bot = path.join(w.lib, 'server');
   fs.mkdirSync(bot);
-  w.skl(['add', bot, 'own/wiki', '--flat', '--apply']);
+  w.skl(['add', bot, 'skills/wiki', '--flat', '--apply']);
   w.skl(['leave', '--apply']);
-  equal(fs.realpathSync(path.join(bot, 'wiki')), path.join(w.lib, 'own', 'wiki'));
+  equal(fs.realpathSync(path.join(bot, 'wiki')), path.join(w.lib, 'skills', 'wiki'));
 });
 
 test('view-only places and titles of earlier versions go, files stay', t => {

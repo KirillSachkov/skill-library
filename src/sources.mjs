@@ -8,7 +8,7 @@ import { fail } from './errors.mjs';
 import { digest, files, hash, inside, real, skillAt, stat, temporaryDir } from './files.mjs';
 import { ownDir } from './folders.mjs';
 import { L } from './lang.mjs';
-import { parse } from './packs.mjs';
+import { isOwn, parse } from './packs.mjs';
 import { declaredName, setManual } from './skill-file.mjs';
 import { msg } from './texts.mjs';
 
@@ -231,7 +231,7 @@ export function readAddress(text) {
     const name = parts[0] === 'tree' || parts[0] === 'blob' ? parts.slice(2).at(-1) : parts.at(-1);
     return { source: `${owner}/${repo}`, name };
   }
-  if (input.startsWith('own/')) fail(msg.notASource(input));
+  if (isOwn(input)) fail(msg.notASource(input));
   const at = input.lastIndexOf('@');
   if (at > 0 && !/[/:]/.test(input.slice(at + 1))) {
     const { source, name } = parse(input);

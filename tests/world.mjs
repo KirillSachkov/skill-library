@@ -55,18 +55,18 @@ export function world(t, { library = 'inside' } = {}) {
   fs.mkdirSync(w.user, { recursive: true });
   for (const dir of [w.hub, w.shop, w.site]) repository(dir, `https://github.com/me/${path.basename(dir)}.git`);
   if (library !== 'inside') repository(w.lib);
-  skill(path.join(w.lib, 'own', 'wiki'));
+  skill(path.join(w.lib, 'skills', 'wiki'));
   repository(w.author);
   for (const name of ['build', 'test', 'plan']) skill(path.join(w.author, 'skills', 'dev', name), `${name} v1`);
   write(path.join(w.author, 'LICENSE'), 'MIT\n');
   commit(w.author);
 
   w.settings = {
-    version: 2,
+    version: 3,
     packs: { dev: { when: 'code is written', skills: [`${w.src}@build`] } },
     needs: { [`${w.src}@build`]: [`${w.src}@test`] },
     global: [],
-    projects: { hub: { remote: 'me/hub', use: ['own/wiki'] }, shop: { remote: 'me/shop', use: ['dev'] } },
+    projects: { hub: { remote: 'me/hub', use: ['skills/wiki'] }, shop: { remote: 'me/shop', use: ['dev'] } },
   };
   w.device = { library: w.lib, agents: ['codex', 'claude-code'], projects: { hub: w.hub, shop: w.shop } };
   w.save = () => write(path.join(w.lib, 'skills.json'), JSON.stringify(w.settings));

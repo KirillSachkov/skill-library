@@ -5,14 +5,14 @@ import * as act from '../actions.mjs';
 import { ALL, canAsk, limitOf, title } from '../clients.mjs';
 import { AGENTS, CACHE_DIR, config, device, LIB, lock, readJson, short } from '../config.mjs';
 import { tightest, usage } from '../context.mjs';
-import { findAgents, packageVersion } from '../device.mjs';
+import { findAgents, packageVersion, storage } from '../device.mjs';
 import { digest, files, real, skillAt } from '../files.mjs';
 import { ownDir, ownFolder, readers } from '../folders.mjs';
 import { canUndo, entries } from '../journal.mjs';
 import { L, lang } from '../lang.mjs';
 import { DAYS, remembered } from '../last-opened.mjs';
 import { state as gitOfLibrary } from '../library-git.mjs';
-import { GLOBAL, parse } from '../packs.mjs';
+import { GLOBAL, isOwn, parse } from '../packs.mjs';
 import { gitState, label, pathOf, plan, print } from '../plan.mjs';
 import { describe } from '../report.mjs';
 import { RULES, open as findings } from '../scan.mjs';
@@ -118,6 +118,7 @@ export function state() {
   const log = entries().filter(e => e.library === LIB).slice(-100).reverse();
   return {
     version: packageVersion(),
+    storage: storage(),
     lang: lang(),
     window: device.window ?? null,
     days: DAYS,
@@ -167,7 +168,7 @@ function cached(ref) {
 }
 export const folderOfSkill = id => {
   const all = plan();
-  if (id.startsWith('own/')) return ownDir(parse(id).name);
+  if (isOwn(id)) return ownDir(parse(id).name);
   for (const p of all)
     for (const row of p.rows) {
       const about = describe(row);

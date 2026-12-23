@@ -5,11 +5,11 @@ import { folderOf } from './clients.mjs';
 import { AGENTS, config, isFlat, LIB, lock, saveLock } from './config.mjs';
 import { fail } from './errors.mjs';
 import { brokenLink, hash, inside, link, move, real, skillAt, stat } from './files.mjs';
-import { parse } from './packs.mjs';
+import { OWN, parse } from './packs.mjs';
 import { msg } from './texts.mjs';
 
 export const mainFolder = root => (isFlat(root) ? root : path.join(root, '.agents', 'skills'));
-export const ownDir = name => path.join(LIB, 'own', name);
+export const ownDir = name => path.join(LIB, OWN, name);
 
 // The agent's own folder: from "folders" in skills.json or from agents.json. Without one it reads .agents/skills.
 export function ownFolder(agent, level) {
@@ -53,10 +53,10 @@ export const readers = () => {
   return [...(together.length ? [{ id: SHARED, agents: together }] : []), ...alone.map(id => ({ id, agents: [id] }))];
 };
 
-// A link into the own/ folder of a library, also of the previous one after a move: the original stays there.
+// A link to an original in a library, also in the previous one after a move: the original stays there.
 export function leadsToLibrary(p, name) {
   const own = path.dirname(real(p));
-  return path.basename(real(p)) === name && path.basename(own) === 'own' && Boolean(stat(path.join(own, '..', 'skills.json')));
+  return path.basename(real(p)) === name && [OWN, 'own'].includes(path.basename(own)) && Boolean(stat(path.join(own, '..', 'skills.json')));
 }
 
 // The library itself, apart from the flat folders inside it: what stands there was installed.

@@ -6,12 +6,13 @@ import { config, isFlat, LIB, rootOf } from './config.mjs';
 import { fail } from './errors.mjs';
 import { inside } from './files.mjs';
 import { L } from './lang.mjs';
+import { OWN } from './packs.mjs';
 import { git } from './sources.mjs';
 
 // What belongs to a library. In its own repository files that are already in Git are saved too;
 // a new file outside these parts stays unpublished until its owner adds it.
-const PARTS = ['skills.json', 'skills.lock.json', 'own', 'RULES.md', 'captions.json', 'README.md', '.gitignore', '.gitattributes'];
-// Flat folders inside the library belong to it as well as own/.
+const PARTS = ['skills.json', 'skills.lock.json', OWN, 'RULES.md', 'captions.json', 'README.md', '.gitignore', '.gitattributes'];
+// Flat folders inside the library belong to it as well as your skills.
 const parts = () => {
   const flat = Object.keys(config.projects).map(rootOf).filter(at => at && isFlat(at) && inside(at, LIB));
   return [...PARTS, ...flat.map(at => path.relative(LIB, at).replaceAll(path.sep, '/'))];

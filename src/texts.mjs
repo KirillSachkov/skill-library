@@ -64,7 +64,7 @@ export const msg = {
       `${source}: источник выведен из использования, укажи репозиторий автора`,
     ),
   noPack: name => L(`No pack ${name}`, `Нет пака ${name}`),
-  noOwn: name => L(`No folder own/${name}`, `Нет папки own/${name}`),
+  noOwn: name => L(`No folder skills/${name}`, `Нет папки skills/${name}`),
   readFirst: ref =>
     L(
       `${ref}: read it first: skl get ${ref}`,
@@ -103,13 +103,13 @@ export const msg = {
   // --- Advice
   fixFlaws: () =>
     L(
-      'fix it in own/; for a third-party skill keep a corrected copy in own/ under another name',
-      'исправь в own/, а от чужого скилла держи исправленную копию в own/ под другим именем',
+      'fix it in skills/; for a third-party skill keep a corrected copy in skills/ under another name',
+      'исправь в skills/, а от чужого скилла держи исправленную копию в skills/ под другим именем',
     ),
   saveEdits: () =>
     L(
-      'compare it with the original (own/ or get), move what you need there, then delete the copy and run sync again',
-      'сравни с оригиналом (own/ или get), нужное перенеси туда, затем удали копию и повтори sync',
+      'compare it with the original (skills/ or get), move what you need there, then delete the copy and run sync again',
+      'сравни с оригиналом (skills/ или get), нужное перенеси туда, затем удали копию и повтори sync',
     ),
   keepOrTake: () =>
     L(
@@ -170,8 +170,8 @@ export const msg = {
     ),
   noPackNameSkill: name =>
     L(
-      `No pack ${name}. Name a skill in full: own/${name} or owner/repo@${name}`,
-      `Нет пака ${name}. Скилл называй полностью: own/${name} или владелец/репозиторий@${name}`,
+      `No pack ${name}. Name a skill in full: skills/${name} or owner/repo@${name}`,
+      `Нет пака ${name}. Скилл называй полностью: skills/${name} или владелец/репозиторий@${name}`,
     ),
   notFromLibrary: (project, name) =>
     L(

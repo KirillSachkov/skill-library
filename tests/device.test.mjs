@@ -16,7 +16,7 @@ test('init creates a library, installs one skill and touches nothing else', t =>
   w.skl(['init', '--agents', 'claude-code,codex', '--apply']);
   const lib = path.join(w.user, 'skill-library');
   deepEqual(Object.keys(JSON.parse(read(path.join(lib, 'skills.json')))), ['version', 'global', 'packs', 'projects']);
-  equal(fs.realpathSync(w.at(w.user, 'skill-library')), path.join(lib, 'own/skill-library'));
+  equal(fs.realpathSync(w.at(w.user, 'skill-library')), path.join(lib, 'skills/skill-library'));
   match(read(path.join(w.claude(w.user, 'mine'), 'SKILL.md')), /before/);
   ok(exists(path.join(lib, '.git')));
   w.skl(['status', '--check']);
@@ -24,7 +24,7 @@ test('init creates a library, installs one skill and touches nothing else', t =>
   // What was there before can be taken in.
   w.skl(['adopt', 'global', 'mine', '--apply']);
   ok(isLink(w.claude(w.user, 'mine')));
-  match(read(path.join(lib, 'own/mine/SKILL.md')), /before/);
+  match(read(path.join(lib, 'skills/mine/SKILL.md')), /before/);
 });
 
 test('init refuses a folder with files and an unknown agent', t => {
@@ -36,7 +36,7 @@ test('init refuses a folder with files and an unknown agent', t => {
 
 test('a second computer gets the same set, and what was removed on the first goes there too', t => {
   const w = world(t, { library: 'own' });
-  w.settings.global = [`${w.src}@test`, 'own/wiki'];
+  w.settings.global = [`${w.src}@test`, 'skills/wiki'];
   w.settings.projects = { shop: { remote: 'me/shop', use: ['dev'] }, site: { remote: 'me/site', use: [] } };
   w.device.projects = { shop: w.shop, site: w.site };
   w.save();
@@ -84,7 +84,7 @@ test('a library inside a project is saved by that project', t => {
 
 test('the library moves, and links follow it', t => {
   const w = world(t, { library: 'own' });
-  w.settings = { ...w.settings, global: ['own/wiki'], projects: {} };
+  w.settings = { ...w.settings, global: ['skills/wiki'], projects: {} };
   w.save();
   w.skl(['sync', '--apply']);
   const next = path.join(w.root, 'moved');
@@ -92,13 +92,13 @@ test('the library moves, and links follow it', t => {
   match(w.skl(['status'], 2), /folder is gone/);
   w.skl(['use', next, '--apply']);
   w.skl(['sync', '--apply']);
-  equal(fs.realpathSync(w.at(w.user, 'wiki')), path.join(next, 'own/wiki'));
+  equal(fs.realpathSync(w.at(w.user, 'wiki')), path.join(next, 'skills/wiki'));
 });
 
 test('a library leaves its project for a repository of its own', t => {
   const w = world(t);
-  w.settings = { ...w.settings, global: ['own/wiki'], projects: { ...w.settings.projects, hub: { use: ['own/note'] } } };
-  skill(path.join(w.lib, 'own', 'note'));
+  w.settings = { ...w.settings, global: ['skills/wiki'], projects: { ...w.settings.projects, hub: { use: ['skills/note'] } } };
+  skill(path.join(w.lib, 'skills', 'note'));
   w.save();
   w.ready();
   ok(isLink(w.at(w.hub, 'note')));
@@ -106,18 +106,18 @@ test('a library leaves its project for a repository of its own', t => {
   fs.cpSync(w.lib, next, { recursive: true });
   repository(next);
   // The old folder is still here, and the skill has changed since.
-  skill(path.join(next, 'own', 'wiki'), 'v2');
+  skill(path.join(next, 'skills', 'wiki'), 'v2');
   w.skl(['use', next, '--apply']);
   w.skl(['sync', '--apply']);
   w.skl(['status', '--check']);
-  equal(fs.realpathSync(w.at(w.user, 'wiki')), path.join(next, 'own/wiki'));
-  ok(!isLink(w.at(w.hub, 'note')) && exists(path.join(w.lib, 'own/note/SKILL.md')));
+  equal(fs.realpathSync(w.at(w.user, 'wiki')), path.join(next, 'skills/wiki'));
+  ok(!isLink(w.at(w.hub, 'note')) && exists(path.join(w.lib, 'skills/note/SKILL.md')));
 });
 
 test('format 1 is converted without a change in projects', t => {
   const w = world(t);
   w.ready();
-  const old = { lang: 'en', agents: w.device.agents, packs: w.settings.packs, needs: w.settings.needs, global: [], projects: { '.': ['own/wiki'], '../shop': ['dev'], '../site': [] }, untouched: ['../site'] };
+  const old = { lang: 'en', agents: w.device.agents, packs: w.settings.packs, needs: w.settings.needs, global: [], projects: { '.': ['skills/wiki'], '../shop': ['dev'], '../site': [] }, untouched: ['../site'] };
   write(path.join(w.lib, 'skills.json'), JSON.stringify(old));
   const { version, ...lock } = w.lock();
   write(path.join(w.lib, 'skills.lock.json'), JSON.stringify({ ...lock, placed: { '.': ['wiki'], '../shop': ['build', 'test'] } }));
@@ -125,13 +125,13 @@ test('format 1 is converted without a change in projects', t => {
   match(w.skl(['status', '--library', w.lib], 2), /skl use/);
   match(w.skl(['use', w.lib, '--apply']), /converted[\s\S]*Nothing to change/);
   w.skl(['status', '--check']);
-  deepEqual(w.json().projects, { home: { remote: 'me/hub', use: ['own/wiki'] }, shop: { remote: 'me/shop', use: ['dev'] } });
+  deepEqual(w.json().projects, { home: { remote: 'me/hub', use: ['skills/wiki'] }, shop: { remote: 'me/shop', use: ['dev'] } });
   deepEqual(w.lock().placed, { home: ['wiki'], shop: ['build', 'test'] });
 });
 
 test('leave turns links into copies, the agents see the same', t => {
   const w = world(t);
-  w.settings.global = ['own/wiki'];
+  w.settings.global = ['skills/wiki'];
   w.settings.projects.hub.use = [];
   w.save();
   w.ready();

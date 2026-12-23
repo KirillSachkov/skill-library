@@ -86,15 +86,15 @@ const acceptAll = skills => skills.forEach(s => scan.accept(s.ref, s.findings));
 export function create([name], on) {
   if (!name || !on.when) fail(L('Name the skill and say when to take it: skl new <name> --when "…"', 'Назови скилл и скажи, когда его брать: skl new <имя> --when "…"'));
   if (on.in) return createIn(name, on);
-  if (!on.apply) return preview({ name }, L(`own/${name}/SKILL.md will be created`, `Появится own/${name}/SKILL.md`));
+  if (!on.apply) return preview({ name }, L(`skills/${name}/SKILL.md will be created`, `Появится skills/${name}/SKILL.md`));
   const { result } = exclusive(() => decide({ what: name, detail: L('new skill', 'новый скилл'), undo: false }, () => act.newSkill(name, on.when)));
-  return { data: { name, path: result }, say: () => console.log(`${short(result)}/SKILL.md\n${L(`Write the skill, then: skl add <target> own/${name}`, `Напиши скилл, затем: skl add <цель> own/${name}`)}`) };
+  return { data: { name, path: result }, say: () => console.log(`${short(result)}/SKILL.md\n${L(`Write the skill, then: skl add <target> skills/${name}`, `Напиши скилл, затем: skl add <цель> skills/${name}`)}`) };
 }
 
-// The skill of one project: it lives in that project's Git and is not in own/.
+// The skill of one project: it lives in that project's Git and is not in skills/.
 function createIn(name, on) {
   if (on.in === 'global')
-    fail(L(`A skill for every project lives in the library: skl new ${name} --when "…", then skl add global own/${name}`, `Скилл для всех проектов живёт в библиотеке: skl new ${name} --when "…", затем skl add global own/${name}`));
+    fail(L(`A skill for every project lives in the library: skl new ${name} --when "…", then skl add global skills/${name}`, `Скилл для всех проектов живёт в библиотеке: skl new ${name} --when "…", затем skl add global skills/${name}`));
   const known = targetId(on.in);
   if (!known && !stat(on.in)?.isDirectory()) fail(L(`No project ${on.in}. Name it or the path to its folder`, `Нет проекта ${on.in}. Назови его или путь к его папке`));
   const root = path.resolve(known ? (rootOf(known) ?? fail(msg.projectAbsent())) : on.in);
@@ -124,7 +124,7 @@ export function adopt([only, name], on) {
   };
   const data = { project: id, name, from, outward: lines, source };
   if (!on.apply)
-    return { data, say: () => (console.log(L(`${short(from)} → own/${name}, the project keeps a copy`, `${short(from)} → own/${name}, в проекте останется копия`)), say(), console.log(again())) };
+    return { data, say: () => (console.log(L(`${short(from)} → skills/${name}, the project keeps a copy`, `${short(from)} → skills/${name}, в проекте останется копия`)), say(), console.log(again())) };
   const answer = change({ on, what: name, detail: L(`from ${titleOf(id)} to the library`, `из ${titleOf(id)} в библиотеку`), undo: false }, () => act.adopt(id, name));
   return { ...answer, data: { ...data, ...answer.data }, say: () => (answer.say(), say()) };
 }
@@ -133,15 +133,15 @@ export function adopt([only, name], on) {
 function adoptFolder(folder, on) {
   const { from, name } = act.outside(folder);
   const left = act.leftBehind(from, name);
-  const findings = scan.open(`own/${name}`, from);
+  const findings = scan.open(`skills/${name}`, from);
   const about = () => {
     if (left.length) console.log(L(`Other files of the folder are not taken: ${left.slice(0, 5).join(', ')}${left.length > 5 ? ` and ${left.length - 5} more` : ''}`, `Остальные файлы папки не берутся: ${left.slice(0, 5).join(', ')}${left.length > 5 ? ` и ещё ${left.length - 5}` : ''}`));
     sayFindings(findings);
   };
   const data = { name, from, left, findings };
-  if (!on.apply) return { data, say: () => (console.log(L(`${short(from)} → own/${name}, the folder stays`, `${short(from)} → own/${name}, папка останется`)), about(), console.log(again())) };
+  if (!on.apply) return { data, say: () => (console.log(L(`${short(from)} → skills/${name}, the folder stays`, `${short(from)} → skills/${name}, папка останется`)), about(), console.log(again())) };
   exclusive(() => decide({ what: name, detail: L('to the library', 'в библиотеку'), undo: false }, () => act.takeFolder(from, name)));
-  return { data, say: () => (about(), console.log(L(`In the library. Install it: skl add <target> own/${name}`, `В библиотеке. Поставить: skl add <цель> own/${name}`))) };
+  return { data, say: () => (about(), console.log(L(`In the library. Install it: skl add <target> skills/${name}`, `В библиотеке. Поставить: skl add <цель> skills/${name}`))) };
 }
 
 const sayMentions = list => list.length && console.log(`${L('The old name is still mentioned:', 'Старое имя ещё упомянуто:')}\n${list.map(m => `  ${m}`).join('\n')}`);
@@ -156,7 +156,7 @@ export function rename([from, to], on) {
   if (!from || !to) fail(L('Name both: skl rename <old> <new>', 'Назови оба: skl rename <старое> <новое>'));
   if (!skillAt(ownDir(from))) fail(msg.noOwn(from));
   if (!act.goodName(to)) fail(`${to}: ${msg.badName()}`);
-  if (!on.apply) return preview({ from, to }, L(`own/${from} → own/${to} in packs, needs and projects`, `own/${from} → own/${to} в паках, связях и проектах`));
+  if (!on.apply) return preview({ from, to }, L(`skills/${from} → skills/${to} in packs, needs and projects`, `skills/${from} → skills/${to} в паках, связях и проектах`));
   const answer = change({ on, what: from, detail: `→ ${to}`, undo: false }, () => act.rename(from, to));
   return {
     ...answer,
@@ -278,9 +278,9 @@ export function check(items, on) {
 }
 const allLocals = () => targets().flatMap(t => locals.localsOf(t.id).map(r => ({ id: t.id, name: r.name })));
 
-// project:skill → another project, own/skill → the project that becomes its home, project:skill → library.
+// project:skill → another project, skills/skill → the project that becomes its home, project:skill → library.
 export function moveSkill([item, to], on) {
-  if (!item || !to) fail(L('skl move <project:skill> <project>, skl move own/<skill> <project>', 'skl move <проект:скилл> <проект>, skl move own/<скилл> <проект>'));
+  if (!item || !to) fail(L('skl move <project:skill> <project>, skl move skills/<skill> <project>', 'skl move <проект:скилл> <проект>, skl move skills/<скилл> <проект>'));
   const it = inProject(item);
   if (to === 'library') {
     if (!it) fail(L(`${item} is already in the library`, `${item} уже в библиотеке`));

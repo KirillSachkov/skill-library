@@ -4,6 +4,7 @@ import type { Row, Skill, State, Target } from './types';
 
 export const nameOf = (ref: string) => ref.split(/[@/]/).pop()!;
 export const isLibrary = (s: Skill) => s.source !== 'project';
+export const isOwnRef = (ref?: string | null) => /^skills\/[^/@]+$/.test(ref ?? '');
 export const isForeign = (s: Skill) => s.source !== 'project' && s.source !== 'own';
 export const sourceName = (source: string) => (source === 'own' ? L('My skills', 'Свои') : source === 'project' ? L('Live in projects', 'Живут в проектах') : source.replace(/^\w+:\/\/(github\.com\/)?/, ''));
 
