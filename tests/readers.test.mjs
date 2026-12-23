@@ -1,6 +1,6 @@
 // Which agents get a skill, folders of agents that live elsewhere, and libraries of earlier versions.
 import { test } from 'node:test';
-import { assert, exists, fs, isLink, path, read, skill, world } from './world.mjs';
+import { assert, exists, fs, git, isLink, path, read, skill, world } from './world.mjs';
 
 const { equal, deepEqual, match, ok } = assert;
 const windows = process.platform === 'win32';
@@ -147,6 +147,20 @@ test('a flat folder outside the library gets copies, own/ cannot be one', t => {
   ok(!isLink(path.join(bot, 'wiki')));
   w.skl(['add', path.join(w.lib, 'own'), '--flat', '--apply'], 2);
   w.skl(['add', path.join(w.root, 'author'), '--flat', '--apply'], 2);
+});
+
+test('save takes the new skills of a flat folder in the library, and no other new files', t => {
+  const w = world(t);
+  git(w.lib, 'init', '-q');
+  git(w.lib, 'add', '-A');
+  git(w.lib, 'commit', '-qm', 'start');
+  const bot = path.join(w.lib, 'сервер один');
+  skill(path.join(bot, 'reboot'));
+  skill(path.join(w.lib, 'server-old', 'reboot'));
+  w.skl(['add', bot, 'own/wiki', '--flat', '--apply']);
+  match(w.skl(['save']), /сервер один\/reboot\/SKILL\.md/);
+  w.skl(['save', '--apply']);
+  equal(git(w.lib, 'status', '--porcelain'), '?? server-old/');
 });
 
 test('leaving the program keeps the flat folder of the library', t => {
