@@ -41,6 +41,7 @@ Done when `skl status --check` passes for the changed targets, or every remainin
 | Skills for an agent that lives elsewhere, a server for example | `skl add <folder in the library> <skill>... --flat`: that folder holds the skills themselves, and the agent reads it from a clone of the library |
 | Call by name only | `skl mode <skill> name`, back with `auto` |
 | Two versions compete | `skl settle <target> <skill>` |
+| Stop using the library, or bring it back | `skl leave`: every skill stays as a copy; back with `skl connect <folder or repository>` |
 | Undo | `skl undo`, then `skl sync` |
 | Show everything to the user | `skl ui` |
 

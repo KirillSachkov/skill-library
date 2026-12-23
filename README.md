@@ -138,7 +138,9 @@ The panel works on `127.0.0.1` only, needs a key from the command, refuses reque
 
 ## Leaving
 
-`skl leave --apply` turns links into ordinary copies. Agents keep every skill, and you can remove the program.
+`skl leave --apply` turns links into ordinary copies. Agents keep every skill, and you can remove the program and the library folder. When the folder holds something its repository does not, the command says so.
+
+To come back, install the program and run `skl connect <folder or repository>`. Skills, packs, projects and agents are as before; a skill you edited in the meantime waits for your decision. Leave before you delete the folder: links to your own skills lead into it.
 
 ## Development
 

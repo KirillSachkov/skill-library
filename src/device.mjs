@@ -60,7 +60,7 @@ export function create(folder, agents) {
 }
 
 function register(at, agents) {
-  cfg.saveDevice({ library: real(at), agents: checkAgents(agents) });
+  cfg.saveDevice({ library: real(at), agents: checkAgents(agents), left: undefined });
   cfg.open();
 }
 
@@ -170,8 +170,10 @@ export function links() {
   }
   return found;
 }
+// The computer remembers its agents and projects, so a library that comes back finds everything in place.
 export function leave() {
   const list = links();
+  const left = { library: cfg.LIB, remote: remoteOf(cfg.LIB)?.replace(/^(https?:\/\/)[^@/]+@/, '$1') };
   for (const { at, main } of list) {
     const from = real(at);
     fs.unlinkSync(at);
@@ -179,7 +181,7 @@ export function leave() {
     if (at !== main && skillAt(main)) link(main, at);
     else fs.cpSync(from, at, { recursive: true, verbatimSymlinks: true });
   }
-  fs.rmSync(path.join(cfg.DEVICE_DIR, 'device.json'), { force: true });
+  cfg.saveDevice({ library: undefined, left });
   return list;
 }
 // Repositories next to the known projects: suggestions for "add a project".

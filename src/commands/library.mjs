@@ -32,10 +32,12 @@ export async function init([folder], on) {
   if (!at && talk() && !on.apply) at = await askLine(L(`Folder for your library [${dev.defaultFolder()}]: `, `Папка для библиотеки [${dev.defaultFolder()}]: `));
   at = path.resolve((at || dev.defaultFolder()).replace(/^~(?=\/|$)/, cfg.USER));
   if (fs.existsSync(path.join(at, 'skills.json'))) return connect([at], on);
-  const agents = dev.checkAgents(list(on.agents) ?? dev.findAgents());
+  const agents = dev.checkAgents(list(on.agents) ?? cfg.device.agents ?? dev.findAgents());
   const there = dev.standing();
   const data = { library: at, agents, standing: there };
   const about = () => {
+    if (cfg.device.left) console.log(L(`This creates a new, empty library. To bring the former one back: skl connect ${cfg.wayBack()}\n`, `Это новая, пустая библиотека. Вернуть прежнюю: skl connect ${cfg.wayBack()}\n`));
+    else if (cfg.device.library) console.log(L(`This creates a new, empty library. The former one was in ${cfg.device.library}; to bring it back: skl connect <repository>\n`, `Это новая, пустая библиотека. Прежняя была в ${cfg.device.library}; вернуть её: skl connect <репозиторий>\n`));
     console.log(`${L('Library', 'Библиотека')}: ${cfg.short(at)}\n${L('Agents', 'Агенты')}: ${agents.map(title).join(', ')}`);
     if (there.length) {
       console.log(L(`\nAlready installed globally, the program leaves them alone (${there.length}):`, `\nУже стоят глобально, программа их не трогает (${there.length}):`));
@@ -109,11 +111,19 @@ export function use([folder], on) {
   return { code: answer.code, data: { library: cfg.LIB, converted, ...answer.data }, say: () => (console.log(`${L('Library', 'Библиотека')}: ${cfg.short(cfg.LIB)}${converted ? L(' (converted to the new format)', ' (переведена в новый формат)') : ''}`), answer.say()) };
 }
 
+// Everything the library holds is in a repository elsewhere, so its folder may be deleted.
+function saved() {
+  const now = repo.state();
+  return Boolean(now?.remote && !now.ahead && !now.dirty.length);
+}
+
 export function leave(_, on) {
   const links = dev.links();
-  if (!on.apply) return { data: { links: links.map(l => l.at) }, say: () => console.log(`${L(`${links.length} links become copies. The library folder and all skills stay`, `Ссылок станет копиями: ${links.length}. Папка библиотеки и все скиллы останутся`)}\n${again()}`) };
+  const data = { links: links.map(l => l.at), saved: saved() };
+  const warn = () => data.saved || console.log(L('Do not delete the library folder yet: it holds what its repository does not. Save first: skl save', 'Папку библиотеки пока не удаляй: в ней есть то, чего нет в репозитории. Сначала сохрани: skl save'));
+  if (!on.apply) return { data, say: () => (console.log(L(`${links.length} links become copies. The library folder and all skills stay`, `Ссылок станет копиями: ${links.length}. Папка библиотеки и все скиллы останутся`)), warn(), console.log(again())) };
   dev.leave();
-  return { data: { links: links.map(l => l.at) }, say: () => console.log(L('Done. The agents see the same skills, the program no longer manages them', 'Готово. Агенты видят те же скиллы, программа ими больше не управляет')) };
+  return { data, say: () => (console.log(L(`Done. The agents see the same skills, the program no longer manages them.\nTo bring the library back: skl connect ${cfg.wayBack()}`, `Готово. Агенты видят те же скиллы, программа ими больше не управляет.\nВернуть библиотеку: skl connect ${cfg.wayBack()}`)), warn()) };
 }
 
 export function pull() {

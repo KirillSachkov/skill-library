@@ -139,7 +139,7 @@ test('leave turns links into copies, the agents see the same', t => {
   ok(!isLink(w.at(w.user, 'wiki')));
   match(w.installed(w.user, 'wiki'), /v1/);
   match(w.installed(w.shop, 'build'), /build v1/);
-  match(w.skl(['status'], 2), /skl init/);
+  match(w.skl(['status'], 2), /taken off this computer/);
 });
 
 test('forget leaves the copies or takes them away', t => {

@@ -46,6 +46,14 @@ export function readJson(file, empty) {
 export const emptyLock = () => ({ version: VERSION, sources: {}, before: {}, skills: {}, placed: {} });
 
 export function open(folder = device.library) {
+  if (!folder && device.left)
+    fail(
+      L(
+        `The library was taken off this computer. Bring it back: skl connect ${wayBack()}`,
+        `Библиотеку на этом компьютере отключили. Вернуть: skl connect ${wayBack()}`,
+      ),
+      'no-library',
+    );
   if (!folder)
     fail(
       L(
@@ -55,7 +63,14 @@ export function open(folder = device.library) {
       'no-library',
     );
   const at = real(path.resolve(folder));
-  if (!at) fail(L(`The library folder is gone: ${folder}`, `Папки библиотеки нет: ${folder}`), 'no-library');
+  if (!at)
+    fail(
+      L(
+        `The library folder is gone: ${folder}. If it moved: skl use <folder>. If it was deleted, bring it back from its repository: skl connect <repository>`,
+        `Папки библиотеки нет: ${folder}. Если её перенесли: skl use <папка>. Если удалили, верни из репозитория: skl connect <репозиторий>`,
+      ),
+      'no-library',
+    );
   LIB = at;
   config = readJson(path.join(LIB, 'skills.json'));
   if ((config.version ?? 1) < VERSION)
@@ -100,6 +115,12 @@ function dropOld() {
   for (const [id, p] of Object.entries(config.projects)) if (gone.has(p.in)) gone.add(id);
   for (const id of gone) delete config.projects[id];
 }
+
+// Where a library that was taken off this computer comes back from: its folder, or its repository when the folder is gone.
+export const wayBack = () => {
+  const { library, remote } = device.left;
+  return fs.existsSync(path.join(library, 'skills.json')) ? short(library) : (remote ?? L('<repository or folder>', '<репозиторий или папка>'));
+};
 
 const sorted = o => Object.fromEntries(Object.entries(o ?? {}).sort(([a], [b]) => (a < b ? -1 : 1)));
 
