@@ -4,27 +4,28 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { LIB } from './config.mjs';
 import { fail } from './errors.mjs';
-import { real } from './files.mjs';
 import { L } from './lang.mjs';
 import { git } from './sources.mjs';
 
+// What belongs to a library. In its own repository files that are already in Git are saved too;
+// a new file outside these parts stays unpublished until its owner adds it.
 const PARTS = ['skills.json', 'skills.lock.json', 'own', 'RULES.md', 'captions.json', 'README.md', '.gitignore'];
 
 export function state() {
   try {
-    const top = real(git(['rev-parse', '--show-toplevel'], LIB));
-    const parts = PARTS.filter(p => fs.existsSync(path.join(LIB, p)));
-    const [first, ...dirty] = git(['status', '--porcelain', '--branch', '-uall', '--', ...PARTS], LIB).split('\n').filter(Boolean);
+    const top = git(['rev-parse', '--show-toplevel'], LIB);
+    // Not a comparison of paths: Windows writes one folder in two ways (RUNNER~1).
+    const own = !git(['rev-parse', '--show-cdup'], LIB);
+    const [first, ...dirty] = git(['status', '--porcelain', '--branch', '-uall', '--', ...(own ? ['.'] : PARTS)], LIB).split('\n').filter(Boolean);
     const far = word => Number(first.match(new RegExp(`${word} (\\d+)`))?.[1] ?? 0);
     return {
-      own: top === LIB,
+      own,
       project: path.basename(top),
       branch: first.replace(/^## (No commits yet on )?/, '').split('...')[0],
       remote: first.includes('...'),
       ahead: far('ahead'),
       behind: far('behind'),
-      dirty: dirty.map(l => l.slice(3)),
-      parts,
+      dirty: dirty.filter(l => !l.startsWith('??') || PARTS.includes(l.slice(3).replace(/^"/, '').split('/')[0])).map(l => l.slice(3)),
     };
   } catch {
     return null;
@@ -54,8 +55,9 @@ export const toSave = () => separate();
 export function save(message) {
   const now = separate();
   if (now.dirty.length) {
-    git(['add', '--', ...now.parts], LIB);
-    git(['commit', '-q', '-m', message, '--', ...PARTS.filter(p => git(['ls-files', '--', p], LIB) || now.parts.includes(p))], LIB);
+    git(['add', '-u'], LIB);
+    git(['add', '--', ...PARTS.filter(p => fs.existsSync(path.join(LIB, p)))], LIB);
+    git(['commit', '-q', '-m', message], LIB);
   }
   if (now.remote) git(['push', '-q'], LIB);
   return state();

@@ -70,7 +70,7 @@ function patch(before, after) {
     .split(/^diff --git .*$/m)
     .slice(1)
     .map(part => {
-      const names = [...part.matchAll(/^(?:---|\+\+\+) (?:"?[ab]\/?)?(.*?)"?\t?$/gm)].map(m => m[1]).filter(n => n !== '/dev/null' && n !== 'dev/null');
+      const names = [...part.matchAll(/^(?:---|\+\+\+) (?:"?[ab]\/?)?(.*?)"?\t?$/gm)].map(m => m[1]).filter(n => n !== '/dev/null' && n !== 'dev/null').map(n => (process.platform === 'win32' ? n.replace(/\\+/g, '/') : n));
       const file = names.length ? names.at(-1).split(`/${path.basename(before)}/`).pop() : L('binary file', 'двоичный файл');
       const body = part.slice(Math.max(0, part.search(/^@@/m)));
       const lines = /^@@/m.test(part) ? body.split('\n').filter(l => l && !l.startsWith('\\')).map(l => (l.startsWith('@@') ? '@' : l)) : [];

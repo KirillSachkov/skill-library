@@ -65,6 +65,8 @@ test('a second computer gets the same set, and what was removed on the first goe
   w.skl(['drop', 'global', 'test', '--apply']);
   match(w.skl(['save']), /skills\.json/);
   write(path.join(w.lib, 'notes.txt'), 'private');
+  write(path.join(w.lib, 'AGENTS.md'), 'v1');
+  git(w.lib, 'add', 'AGENTS.md');
   w.skl(['save', '--apply']);
   equal(git(w.lib, 'status', '--porcelain'), '?? notes.txt');
   as(second);
