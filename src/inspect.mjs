@@ -119,7 +119,7 @@ function notListed(row, place, there, safe) {
     nameStranger(row, place, there, safe, managed);
   }
 
-  const isOwnLink = p => stat(p).isSymbolicLink() && real(p) === real(ownDir(name));
+  const isOwnLink = p => stat(p).isSymbolicLink() && real(p) && real(p) === real(ownDir(name));
   const ours = managed || (place.isGlobal && there.some(isOwnLink));
   if (place.insideLibrary || !ours) return;
   if (!twin) mark(row, safe ? 'dropped' : 'dropped-edited');

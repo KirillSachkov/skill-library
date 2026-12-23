@@ -161,6 +161,20 @@ test('sync --at works in another checkout of the project only', t => {
   match(w.skl(['sync', 'shop', '--at', w.site, '--apply'], 2), /not a checkout/);
 });
 
+test('traces of other installers are not agents, and dead links of others stay', posix, t => {
+  const w = world(t);
+  fs.rmSync(w.config, { recursive: true });
+  write(path.join(w.user, '.junie', 'settings', 'cli.json'), '{}');
+  skill(path.join(w.user, '.pi', 'agent', 'skills', 'other'));
+  w.skl(['init', '--apply']);
+  const { agents } = JSON.parse(read(path.join(w.config, 'device.json')));
+  ok(agents.includes('junie') && !agents.includes('pi'));
+  const dead = path.join(w.user, '.junie', 'skills', 'gone');
+  fs.symlinkSync('../nowhere', dead);
+  w.skl(['sync', '--apply']);
+  ok(isLink(dead));
+});
+
 test('an agent with its own folder, a custom one and an unknown one', t => {
   const w = world(t);
   w.ready();
