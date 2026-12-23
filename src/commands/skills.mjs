@@ -124,7 +124,7 @@ export function adopt([only, name], on) {
   };
   const data = { project: id, name, from, outward: lines, source };
   if (!on.apply)
-    return { data, say: () => (console.log(L(`${short(from)} → skills/${name}, the project keeps a copy`, `${short(from)} → skills/${name}, в проекте останется копия`)), say(), console.log(again())) };
+    return { data, say: () => (console.log(id === 'global' ? L(`${short(from)} → skills/${name}, a link to it takes its place`, `${short(from)} → skills/${name}, на его месте будет ссылка`) : L(`${short(from)} → skills/${name}, the project keeps a copy`, `${short(from)} → skills/${name}, в проекте останется копия`)), say(), console.log(again())) };
   const answer = change({ on, what: name, detail: L(`from ${titleOf(id)} to the library`, `из ${titleOf(id)} в библиотеку`), undo: false }, () => act.adopt(id, name));
   return { ...answer, data: { ...data, ...answer.data }, say: () => (answer.say(), say()) };
 }

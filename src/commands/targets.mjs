@@ -31,7 +31,7 @@ export function status([only], on) {
     },
     say() {
       for (const { target: t, exists, rows } of places) {
-        console.log(`\n${label(t)}${label(t) === t.id ? '' : ` (${t.id})`}  ${t.items.join(', ') || msg.empty()}`);
+        console.log(`\n${label(t)}${label(t) === t.id ? '' : ` (${t.id})`}  ${t.items.join(', ') || (rows.length ? '' : msg.empty())}`);
         if (!exists) {
           console.log(`  ${msg.projectAbsent()}`);
           continue;
@@ -83,16 +83,28 @@ export function change({ on, what, detail, goal, gone, undo, names }, mutate) {
     return { changes, result, plan };
   };
   const { changes, result, plan } = on.apply ? exclusive(work) : work();
-  const readable = text => (text === undefined ? '–' : text);
   return {
     code: plan?.code ?? 0,
     result,
     data: { decision: changes.map(c => ({ key: c.key, before: c.before && JSON.parse(c.before), after: c.after && JSON.parse(c.after) })), ...plan?.data },
     say() {
-      for (const c of changes) if (c.key.startsWith('config/')) console.log(`${c.key.slice(7)}: ${readable(c.before)} → ${readable(c.after)}`);
+      for (const c of changes) if (c.key.startsWith('config/')) console.log(spoken(c));
       plan?.say();
     },
   };
+}
+
+// A new project is told in words, other changes of skills.json as they are written there.
+function spoken({ key, before, after }) {
+  const [, group, ...rest] = key.split('/');
+  if (group !== 'projects' || before !== undefined) return `${[group, ...rest].join('/')}: ${before ?? '–'} → ${after ?? '–'}`;
+  const { use = [], own = [] } = JSON.parse(after);
+  const name = rest.join('/');
+  return [
+    L(`New project: ${name}`, `Новый проект: ${name}`),
+    ...(use.length ? [L(`  from the library: ${use.join(', ')}`, `  из библиотеки: ${use.join(', ')}`)] : []),
+    ...(own.length ? [L(`  its own skills, they stay in it: ${own.join(', ')}`, `  свои скиллы, останутся в нём: ${own.join(', ')}`)] : []),
+  ].join('\n');
 }
 
 // In the journal: names of skills and packs without their sources, projects by their names.

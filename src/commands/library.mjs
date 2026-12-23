@@ -34,10 +34,13 @@ export async function init([folder], on) {
   if (fs.existsSync(path.join(at, 'skills.json'))) return connect([at], on);
   const agents = dev.checkAgents(list(on.agents) ?? cfg.device.agents ?? dev.findAgents());
   const there = dev.standing();
+  // Said before and after the creation, so it is found out once: afterwards the computer knows the new library only.
+  const { left, library: lost } = cfg.device;
+  const former = left ? L(`This creates a new, empty library. To bring the former one back: skl connect ${cfg.wayBack()}\n`, `Это новая, пустая библиотека. Вернуть прежнюю: skl connect ${cfg.wayBack()}\n`)
+    : lost ? L(`This creates a new, empty library. The former one was in ${lost}; to bring it back: skl connect <repository>\n`, `Это новая, пустая библиотека. Прежняя была в ${lost}; вернуть её: skl connect <репозиторий>\n`) : null;
   const data = { library: at, agents, standing: there };
   const about = () => {
-    if (cfg.device.left) console.log(L(`This creates a new, empty library. To bring the former one back: skl connect ${cfg.wayBack()}\n`, `Это новая, пустая библиотека. Вернуть прежнюю: skl connect ${cfg.wayBack()}\n`));
-    else if (cfg.device.library) console.log(L(`This creates a new, empty library. The former one was in ${cfg.device.library}; to bring it back: skl connect <repository>\n`, `Это новая, пустая библиотека. Прежняя была в ${cfg.device.library}; вернуть её: skl connect <репозиторий>\n`));
+    if (former) console.log(former);
     console.log(`${L('Library', 'Библиотека')}: ${cfg.short(at)}\n${L('Agents', 'Агенты')}: ${agents.map(title).join(', ')}`);
     if (there.length) {
       console.log(L(`\nAlready installed globally, the program leaves them alone (${there.length}):`, `\nУже стоят глобально, программа их не трогает (${there.length}):`));
@@ -120,15 +123,20 @@ export function use([folder], on) {
 
 // --- Leave
 
-// Everything the library holds is in a repository elsewhere, so its folder may be deleted.
-function saved() {
+// Whether the folder may be deleted: "saved" in a repository elsewhere, "changed" since then, or "local" – it exists only here.
+function safety() {
   const now = repo.state();
-  return Boolean(now?.remote && !now.ahead && !now.dirty.length);
+  if (!now?.remote) return 'local';
+  return now.ahead || now.dirty.length ? 'changed' : 'saved';
 }
 
 // The rule about the library that the setup puts into the agents' common instructions: only the person may take it out.
-const RULES = ['.claude/CLAUDE.md', '.codex/AGENTS.md', '.config/opencode/AGENTS.md', '.gemini/GEMINI.md', '.agents/AGENTS.md'];
-const mentions = () => RULES.map(f => path.join(cfg.USER, f)).filter(f => fs.existsSync(f) && /`skl`|skill-library/.test(fs.readFileSync(f, 'utf8')));
+const RULES = ['.claude/CLAUDE.md', '.codex/AGENTS.md', '.config/opencode/AGENTS.md', '.dsh/AGENTS.md', '.gemini/GEMINI.md', '.agents/AGENTS.md'];
+const claudeRules = () => {
+  const dir = path.join(cfg.USER, '.claude', 'rules');
+  return fs.existsSync(dir) ? fs.readdirSync(dir).filter(f => f.endsWith('.md')).map(f => `.claude/rules/${f}`) : [];
+};
+const mentions = () => [...RULES, ...claudeRules()].map(f => path.join(cfg.USER, f)).filter(f => fs.existsSync(f) && /`skl`|skill-library/.test(fs.readFileSync(f, 'utf8')));
 
 // What leaving means now: with a library, after its folder was deleted, or when it was left before.
 export function goodbye() {
@@ -137,7 +145,7 @@ export function goodbye() {
   if (library && !gone) cfg.open();
   const links = !library ? [] : gone ? dev.deadLinks() : dev.links();
   const copies = gone ? [] : links.filter(l => !l.manager).map(l => l.at);
-  const data = { library: library ?? cfg.device.left?.library ?? null, gone, copies, removed: gone ? links : links.filter(l => l.manager).map(l => l.at), saved: library && !gone ? saved() : null, mentions: mentions() };
+  const data = { library: library ?? cfg.device.left?.library ?? null, gone, copies, removed: gone ? links : links.filter(l => l.manager).map(l => l.at), folder: library && !gone ? safety() : null, mentions: mentions() };
   return {
     data,
     plan() {
@@ -150,7 +158,8 @@ export function goodbye() {
     keeps() {
       if (!gone && data.library && fs.existsSync(data.library)) {
         console.log(L(`\nThe library folder stays, it is yours: ${cfg.short(data.library)}`, `\nПапка библиотеки останется, она твоя: ${cfg.short(data.library)}`));
-        if (data.saved === false) console.log(L('Do not delete the library folder yet: it holds what its repository does not. Save first: skl save', 'Пока не удаляй её: в ней есть то, чего нет в репозитории. Сначала сохрани: skl save'));
+        if (data.folder === 'local') console.log(L('Do not delete it if you want to come back: it exists only here, there is no copy in a repository elsewhere', 'Не удаляй её, если захочешь вернуться: она есть только здесь, копии в удалённом репозитории нет'));
+        else if (data.folder === 'changed') console.log(L('Do not delete it yet: it holds changes that its repository does not. Commit and push them first', 'Пока не удаляй её: в ней есть изменения, которых нет в репозитории. Сначала закоммить и отправь их'));
         else console.log(L('Delete it yourself when you do not need it', 'Удали её сам, если не нужна'));
       }
       if (data.mentions.length) console.log(L(`Take the rule about the library out of: ${data.mentions.map(cfg.short).join(', ')}`, `Убери правило о библиотеке из: ${data.mentions.map(cfg.short).join(', ')}`));

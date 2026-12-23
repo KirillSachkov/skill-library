@@ -13,7 +13,7 @@ test('init creates a library, installs one skill and touches nothing else', t =>
   match(w.skl(['status'], 2), /skl init/);
   match(w.skl(['init', '--agents', 'claude-code']), /leaves them alone \(1\)[\s\S]*mine/);
   ok(!exists(path.join(w.user, 'skill-library')));
-  w.skl(['init', '--agents', 'claude-code,codex', '--apply']);
+  doesNotMatch(w.skl(['init', '--agents', 'claude-code,codex', '--apply']), /former/);
   const lib = path.join(w.user, 'skill-library');
   deepEqual(Object.keys(JSON.parse(read(path.join(lib, 'skills.json')))), ['version', 'global', 'packs', 'projects']);
   equal(fs.realpathSync(w.at(w.user, 'skill-library')), path.join(lib, 'skills/skill-library'));

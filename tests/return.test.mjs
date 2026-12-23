@@ -42,8 +42,11 @@ function inUse(t) {
   w.ready();
   w.skl(['mode', 'plan', 'name', '--apply']);
   w.skl(['only', 'skills/solo', 'claude-code', '--apply']);
-  fs.mkdirSync(path.join(lib, 'server'));
-  w.skl(['add', path.join(lib, 'server'), 'skills/wiki', '--flat', '--apply']);
+  // Git for Windows saves a link in the library as a folder, and a clone needs a sync there.
+  if (process.platform !== 'win32') {
+    fs.mkdirSync(path.join(lib, 'server'));
+    w.skl(['add', path.join(lib, 'server'), 'skills/wiki', '--flat', '--apply']);
+  }
   w.skl(['sync', '--apply']);
   w.skl(['status', '--check']);
   w.cloud = repository(path.join(w.root, 'cloud'));
@@ -118,7 +121,7 @@ test('another library for a while, then the former one', t => {
   deepEqual(w.json().projects, {});
   w.skl(['adopt', 'global', 'wiki', '--apply']);
   w.skl(['status', '--check']);
-  match(w.skl(['leave', '--apply']), /Do not delete the library folder yet/);
+  match(w.skl(['leave', '--apply']), /exists only here/);
   fs.renameSync(w.lib, `${w.lib}-new`);
   fs.renameSync(`${w.lib}-old`, w.lib);
   w.skl(['connect', w.lib, '--apply']);

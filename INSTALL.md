@@ -9,6 +9,7 @@ For the agent that installs, updates or removes it. A command that writes shows 
 1. **Look.** Run `skl doctor`.
    - The command is missing: go on with step 2.
    - There is no command `doctor`: the program is older than version 3, go to “Update”.
+   - It says that there is no library yet: go to step 3.
    - It names a library: stop, everything is installed. Tell the user what `doctor` shows and offer to repair what it marks.
    - It says that the library was left or its folder is gone: go to “Another computer, or back again”.
 2. **Put the program.** It needs Git and Node.js 20 or newer and says so when they are missing.
@@ -44,7 +45,7 @@ Versions before 3 have no `upgrade`: repeat the installation line, then run `skl
 
 Ask which one the user means when it is not clear.
 
-- **For a while:** `skl leave`. The agents keep their skills as ordinary files, `skl connect` brings everything back.
+- **For a while:** `skl leave`. The agents keep their skills as ordinary files, only the skill `skill-library` goes. `skl connect` brings everything back.
 - **For good:** `skl uninstall`. The same, and the program, its settings, journal, trash and cache are deleted.
 
 Then finish by hand what the command names: take the rule about the library out of the listed instruction files. The library folder stays; delete it only when the user asks for exactly that and the command has not warned about unsaved work.
