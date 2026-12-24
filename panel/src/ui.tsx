@@ -107,7 +107,7 @@ export const Logo = ({ id, title }: { id: string; title: string }) => LOGOS[id]
   : <span className="logo-mark letter">{title[0]}</span>;
 export const Mark = ({ icon }: { icon: IconName }) => <span className="mark"><Icon n={icon} /></span>;
 // The colour names the source: mine, someone else's, a project's.
-export const Dot = ({ skill }: { skill: Pick<Skill, 'source'> }) => <span className={`dot ${skill.source === 'own' ? 'own' : skill.source === 'project' ? 'local' : 'foreign'}`} />;
+export const Dot = ({ skill }: { skill: Pick<Skill, 'mine' | 'found'> }) => <span className={`dot ${skill.mine ? 'own' : skill.found ? 'local' : 'foreign'}`} />;
 
 export function Status({ target }: { target: Target }) {
   const n = pendingAt(target);

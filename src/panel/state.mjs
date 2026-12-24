@@ -16,7 +16,7 @@ import { gitState, label, pathOf, plan, print } from '../plan.mjs';
 import { describe } from '../report.mjs';
 import { RULES, open as findings } from '../scan.mjs';
 import { details, flaws } from '../skill-file.mjs';
-import { withNotices } from '../sources.mjs';
+import { plainUrl, withNotices } from '../sources.mjs';
 import * as trash from '../trash.mjs';
 import { shown } from '../updates.mjs';
 import * as used from '../usage.mjs';
@@ -92,17 +92,24 @@ export function state() {
       /* unreadable: its row already says so */
     }
   };
+  // A repository that is also a connected project keeps its skills there: they are the person's own.
+  const full = r => plainUrl(/:/.test(r) ? r : `https://github.com/${r}`);
+  const keepers = new Map(Object.entries(config.projects).filter(([, p]) => p.remote).map(([id, p]) => [full(p.remote), id]));
+  const given = new Map();
   for (const ref of act.known()) {
     const { name, own, source } = parse(ref);
     const dir = own ? ownDir(name) : (dirs.get(ref) ?? cached(ref));
     add(ref, name, own ? 'own' : source, dir, { needs: config.needs?.[ref] ?? [], neededBy: act.neededBy(ref) });
     if (!skills.has(ref)) skills.set(ref, { id: ref, name, source: own ? 'own' : source, caption: words[name] ?? '', description: '', manual: {}, files: 0, lines: 0, size: 0, findings: [], needs: [], neededBy: [], absent: true });
+    const home = own ? 'library' : (keepers.get(full(source)) ?? null);
+    Object.assign(skills.get(ref), { home, mine: Boolean(home) });
+    if (home && !own) given.set(localId(home, name), ref);
     skills.get(ref).only = config.only?.[ref] ?? null;
     skills.get(ref).byName = config.manual?.includes(ref) || Boolean(skills.get(ref).manual.claude);
   }
   for (const t of targets)
     for (const row of t.rows)
-      if (row.id && row.id === localId(t.id, row.name) && (row.local || !row.todo)) add(row.id, row.name, 'project', row.dir, { project: t.id, found: row.found });
+      if (row.id && row.id === localId(t.id, row.name) && (row.local || !row.todo)) add(row.id, row.name, 'project', row.dir, { project: t.id, found: row.found, home: t.id, mine: !row.found, same: given.get(row.id) ?? null });
   for (const s of skills.values()) {
     s.byName ??= Boolean(s.manual.claude);
     s.usage = loadsOf.has(s.id) ? used.sum(loadsOf.get(s.id)) : null;

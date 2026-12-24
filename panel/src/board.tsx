@@ -1,8 +1,8 @@
 // The board: one library, lines to every agent. Pins are drawn above the cards, so nothing covers them.
 import { useLayoutEffect, useRef, useState } from 'react';
-import { L, PACKS, PROJECTS, SKILLS, SOURCES, word } from './i18n';
+import { FOREIGN, L, PACKS, PROJECTS, SKILLS, word } from './i18n';
 import { AddAgent } from './dialogs';
-import { isForeign, isLibrary, pending, projectsOf } from './model';
+import { isForeign, listed, pending, projectsOf } from './model';
 import { useStore } from './store';
 import { Icon, Logo, type IconName } from './ui';
 
@@ -44,11 +44,13 @@ export function Board() {
     return () => watch.disconnect();
   }, [s]);
 
+  const all = listed(s).length;
+  const foreign = listed(s).filter(isForeign).length;
   const counts: [IconName, number, string, string[]][] = [
-    ['skill', s.skills.filter(isLibrary).length, word(s.skills.filter(isLibrary).length, SKILLS), ['skills']],
+    ['skill', all, word(all, SKILLS), ['skills']],
+    ['source', foreign, word(foreign, FOREIGN), ['skills', 'all', 'foreign']],
     ['pack', s.packs.length, word(s.packs.length, PACKS), ['packs']],
     ['folder', projectsOf(s).length, word(projectsOf(s).length, PROJECTS), ['projects']],
-    ['source', new Set(s.skills.filter(isForeign).map(x => x.source)).size, word(new Set(s.skills.filter(isForeign).map(x => x.source)).size, SOURCES), ['skills', 'all', 'foreign']],
   ];
   return (
     <div className="board" ref={board}>

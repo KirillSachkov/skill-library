@@ -1,14 +1,15 @@
 import { useMemo, useState } from 'react';
 import { PackDialog, usePlacing } from '../dialogs';
 import { ago, L, skills as skillsText } from '../i18n';
-import { isForeign, isLibrary, isUnused, news, places, sourceName, target, updates } from '../model';
+import { groupName, groupOf, isForeign, isLibrary, isUnused, listed, news, originOf, sourceName, stands, target, updates } from '../model';
 import { Matrix } from '../matrix';
-import { SkillCard, SkillRow, useSkillMenu, Where } from '../skill-parts';
+import { SkillCard, SkillRow, SourceSide, useSkillMenu, Where } from '../skill-parts';
 import { useStore } from '../store';
 import type { Skill, Update } from '../types';
 import { Btn, Chips, Confirm, Empty, FindingRow, Icon, IconBtn, Link, Menu, Page, Search, Segment, Tabs } from '../ui';
 
-type Kind = 'all' | 'own' | 'foreign' | 'local' | 'name' | 'old';
+const KINDS = ['all', 'own', 'foreign', 'found', 'name', 'old'] as const;
+type Kind = (typeof KINDS)[number];
 type View = 'cards' | 'list' | 'table';
 // The filters stay as they were when the person comes back to the list.
 const kept = { q: '', place: '', view: (localStorage.getItem('skl-view') ?? 'cards') as View };
@@ -18,7 +19,7 @@ export function Skills() {
   const tab = path[1] === 'updates' || path[1] === 'trash' ? path[1] : 'all';
   const [, again] = useState(0);
   const set = (change: Partial<typeof kept>) => (Object.assign(kept, change), again(n => n + 1));
-  const kind = (path[1] === 'all' && path[2] ? path[2] : 'all') as Kind;
+  const kind = KINDS.find(k => path[1] === 'all' && k === path[2]) ?? 'all';
   const [selected, setSelected] = useState(new Set<string>());
 
   return (
@@ -36,19 +37,19 @@ function All({ kind, set, selected, setSelected }: { kind: Kind; set: (c: Partia
   const { q, place, view } = kept;
 
   // Where each skill stands is counted once per state, not on every key press.
-  const at = useMemo(() => new Map(s.skills.map(x => [x.id, places(s, x.id).map(t => t.id)])), [s]);
+  const at = useMemo(() => new Map(s.skills.map(x => [x.id, stands(s, x).map(t => t.id)])), [s]);
+  const every = listed(s);
   const here = (x: Skill) => !place || (place === '-' ? isLibrary(x) && !at.get(x.id)!.length : at.get(x.id)!.includes(place));
   const is: Record<Kind, (x: Skill) => boolean> = {
-    all: x => Boolean(place) || view === 'table' || isLibrary(x),
-    own: x => x.source === 'own', foreign: isForeign, local: x => !isLibrary(x), name: x => x.byName, old: isUnused,
+    all: () => true, own: x => x.mine, foreign: isForeign, found: x => Boolean(x.found), name: x => x.byName, old: isUnused,
   };
-  const inPlace = s.skills.filter(here);
+  const inPlace = every.filter(here);
   const list = inPlace.filter(is[kind]).filter(x => `${x.name} ${x.caption} ${x.description}`.toLowerCase().includes(q.trim().toLowerCase()));
-  const chips = ([['all', place || view === 'table' ? L('All', 'Все') : L('In the library', 'В библиотеке')], ['own', L('Mine', 'Свои')], ['foreign', L('From others', 'Чужие')], ['local', L('Only in projects', 'Только в проектах')], ['name', L('By name', 'По имени')], ['old', L('Not used', 'Не использовались')]] as [Kind, string][])
+  const chips = ([['all', L('All', 'Все')], ['own', L('Mine', 'Мои')], ['foreign', L('From others', 'Чужие')], ['found', L('Not decided yet', 'Не разобраны')], ['name', L('By name', 'По имени')], ['old', L('Not used', 'Не использовались')]] as [Kind, string][])
     .map(([k, text]): [Kind, string, number] => [k, text, inPlace.filter(is[k]).length])
     .filter(([k, , n]) => n || k === 'all' || k === kind);
 
-  const groups = [...Map.groupBy(list, x => x.source)].sort(([a], [b]) => Number(b === 'own') - Number(a === 'own') || Number(a === 'project') - Number(b === 'project') || a.localeCompare(b));
+  const groups = [...Map.groupBy(list, groupOf)].sort(([a], [b]) => Number(b === 'mine') - Number(a === 'mine') || Number(a === 'found') - Number(b === 'found') || a.localeCompare(b));
   const flip = (ids: string[]) => {
     const next = new Set(selected);
     const all = ids.every(id => next.has(id));
@@ -60,9 +61,9 @@ function All({ kind, set, selected, setSelected }: { kind: Kind; set: (c: Partia
   const mine = chosen.filter(isLibrary).map(x => x.id);
 
   const spots: [string, string, number][] = [
-    ['', L('Anywhere', 'Любые'), (view === 'table' ? s.skills : s.skills.filter(isLibrary)).length],
-    ...s.targets.map((t): [string, string, number] => [t.id, t.title, s.skills.filter(x => at.get(x.id)!.includes(t.id)).length]),
-    ['-', L('Not installed', 'Нигде не стоят'), s.skills.filter(x => isLibrary(x) && !at.get(x.id)!.length).length],
+    ['', L('Everywhere', 'Везде'), every.length],
+    ...s.targets.map((t): [string, string, number] => [t.id, t.title, every.filter(x => at.get(x.id)!.includes(t.id)).length]),
+    ['-', L('Not installed', 'Нигде не стоят'), every.filter(x => isLibrary(x) && !at.get(x.id)!.length).length],
   ];
   return (
     <div className="browse">
@@ -76,17 +77,17 @@ function All({ kind, set, selected, setSelected }: { kind: Kind; set: (c: Partia
         </div>
         <Chips items={chips} value={kind} onChange={k => go(...(k === 'all' ? ['skills'] : ['skills', 'all', k]))} />
         {view === 'table' && list.length > 0 && <Matrix groups={groups} />}
-        {view !== 'table' && groups.map(([source, x]) => (
-          <section key={source}>
+        {view !== 'table' && groups.map(([group, x]) => (
+          <section key={group}>
             <div className="section-head">
-              <h2 className={source.includes('/') ? 'mono' : ''}>{sourceName(source)}</h2><span className="dim">{x.length}</span>
-              <SourceSide source={source} />
+              <h2 className={group.includes('/') ? 'mono' : ''}>{groupName(group)}</h2><span className="dim">{x.length}</span>
+              <SourceSide source={group} />
               <span className="grow" />
               <Link onClick={() => flip(x.map(y => y.id))}>{x.every(y => selected.has(y.id)) ? L('Clear', 'Снять') : L('Choose all', 'Выбрать все')}</Link>
             </div>
             {view === 'cards'
               ? <div className={`cards ${selected.size ? 'choosing' : ''}`}>{x.map(y => <SkillCard key={y.id} x={y} selected={selected.has(y.id)} onSelect={() => flip([y.id])} />)}</div>
-              : <div className={`box ${selected.size ? 'choosing' : ''}`}>{x.map(y => <SkillRow key={y.id} x={y} selected={selected.has(y.id)} onSelect={() => flip([y.id])} side={<><span className="place wide-only"><Where x={y} /></span><Menu label={L(`Actions: ${y.name}`, `Действия: ${y.name}`)} items={menu(y)} /></>} />)}</div>}
+              : <div className={`box ${selected.size ? 'choosing' : ''}`}><div className="row head wide-only"><span className="grow" /><span className="place">{L('Original', 'Оригинал')}</span><span className="place">{L('Installed', 'Стоит')}</span><span className="gap" /></div>{x.map(y => <SkillRow key={y.id} x={y} selected={selected.has(y.id)} onSelect={() => flip([y.id])} side={<><span className="place dim wide-only clip">{originOf(s, y)}</span><span className="place wide-only"><Where x={y} /></span><Menu label={L(`Actions: ${y.name}`, `Действия: ${y.name}`)} items={menu(y)} /></>} />)}</div>}
           </section>
         ))}
         {!list.length && <Empty icon="find" action={<Btn kind="small" onClick={() => (set({ q: '', place: '' }), go('skills'))}>{L('Reset the filters', 'Сбросить фильтры')}</Btn>}>{L('Nothing found', 'Ничего не нашлось')}</Empty>}
@@ -94,6 +95,7 @@ function All({ kind, set, selected, setSelected }: { kind: Kind; set: (c: Partia
       {selected.size > 0 && (
         <div className="bulk" role="toolbar" aria-label={L('Chosen skills', 'Выбранные скиллы')}>
           <b>{selected.size}</b>
+          {mine.length > 0 && mine.length < selected.size && <span className="dim">{L(`only for the library's: ${mine.length}`, `только для тех, что в библиотеке: ${mine.length}`)}</span>}
           {mine.length > 0 ? <>
             <Btn kind="small primary" onClick={() => put(mine, clear)}>{L('Install', 'Поставить')}</Btn>
             <Btn kind="small" onClick={() => toPack(mine, clear)}>{L('To a pack', 'В пак')}</Btn>
@@ -108,15 +110,6 @@ function All({ kind, set, selected, setSelected }: { kind: Kind; set: (c: Partia
       )}
     </div>
   );
-}
-
-function SourceSide({ source }: { source: string }) {
-  const { s, go, act } = useStore();
-  const x = s.sources.find(y => y.id === source);
-  if (!x) return null;
-  return x.update?.skills.length
-    ? <button className="tag wait" onClick={() => go('skills', 'updates')}>{L('new version', 'есть новая')}</button>
-    : <><span className="mono dim wide-only">{x.commit}</span>{x.before && <Menu label={L('Version', 'Версия')} items={[{ icon: 'back', text: L(`Back to ${x.before}`, `Вернуть ${x.before}`), run: () => act('updates', { source, back: true }).then(ok => ok && go('skills', 'updates')) }]} />}</>;
 }
 
 function Updates() {

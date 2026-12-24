@@ -47,7 +47,8 @@ function ProjectPage({ t }: { t: Target }) {
     fresh.forEach(r => used.add(r.name));
     if (fresh.length) groups.push([title, fresh, can]);
   };
-  add(L('Only in this project', 'Только в этом проекте'), rows(r => r.id!.startsWith(`${t.id}:`) && r.todo !== 'remove'));
+  add(L('Not decided yet', 'Не разобраны'), rows(r => r.found && r.todo !== 'remove'));
+  add(L('The original is here', 'Оригинал здесь'), rows(r => r.id!.startsWith(`${t.id}:`) && r.todo !== 'remove'));
   for (const p of s.packs) add(L(`Pack “${p.id}”`, `Пак «${p.id}»`), rows(r => r.todo !== 'remove' && r.packs.includes(p.id) || t.want.some(w => w.ref === r.id && w.packs[0] === p.id)), true);
   add(L('One by one', 'Отдельно'), rows(r => t.want.some(w => w.ref === r.id)), true);
   add(L('Will leave', 'Уйдут'), rows(r => r.todo === 'remove'));

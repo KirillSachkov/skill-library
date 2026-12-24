@@ -1,6 +1,6 @@
 // Skills by projects: one look shows what stands where. A mark switches a skill of the library on and off.
 import { L } from './i18n';
-import { isLibrary, sourceName, target } from './model';
+import { groupName, isLibrary, target } from './model';
 import { useStore } from './store';
 import type { Skill, Target } from './types';
 import { Dot, Icon } from './ui';
@@ -12,9 +12,9 @@ export function Matrix({ groups }: { groups: [string, Skill[]][] }) {
   const wants = new Map(columns.map(t => [t.id, new Map(t.want.map(w => [w.ref, w]))]));
 
   const cell = (x: Skill, t: Target) => {
-    const lives = x.project === t.id;
-    if (!isLibrary(x)) return lives ? <span className="spot home" title={L(`Lives in ${t.title}`, `Живёт в «${t.title}»`)}><Icon n="folder" /></span> : null;
     const want = wants.get(t.id)!.get(x.id);
+    if (x.home === t.id && !want) return <span className="spot home" title={L(`${x.name}: the original is in ${t.title}`, `${x.name}: оригинал в «${t.title}»`)}><Icon n="folder" /></span>;
+    if (!isLibrary(x)) return null;
     const above = t.id !== 'global' && !t.flat && everywhere.has(x.id);
     const pack = s.packs.find(p => p.id === want?.packs[0])?.id;
     const how = want ? (pack ? L(`pack “${pack}”`, `пак «${pack}»`) : want.by ? L('needed by another skill', 'нужен другому скиллу') : L('installed', 'стоит')) : above ? L('global', 'стоит глобально') : L('not installed', 'не стоит');
@@ -26,9 +26,9 @@ export function Matrix({ groups }: { groups: [string, Skill[]][] }) {
     <div className="box matrix" tabIndex={0} role="region" aria-label={L('Skills by projects', 'Скиллы по проектам')}>
       <table>
         <thead><tr><th scope="col" />{columns.map(t => <th scope="col" key={t.id}><button onClick={() => go('projects', t.id)} title={t.title}><span>{t.title}</span></button></th>)}</tr></thead>
-        {groups.map(([source, list]) => (
-          <tbody key={source}>
-            <tr className="part"><th scope="colgroup" colSpan={columns.length + 1}><span>{sourceName(source)}</span></th></tr>
+        {groups.map(([group, list]) => (
+          <tbody key={group}>
+            <tr className="part"><th scope="colgroup" colSpan={columns.length + 1}><span>{groupName(group)}</span></th></tr>
             {list.map(x => <tr key={x.id}><th scope="row"><button className="line" onClick={() => go('skill', x.id)}><Dot skill={x} /><span className="mono clip">{x.name}</span></button></th>{columns.map(t => <td key={t.id}>{cell(x, t)}</td>)}</tr>)}
           </tbody>
         ))}

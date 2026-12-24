@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { call } from '../api';
 import { files, L, num } from '../i18n';
-import { isGlobal, isLibrary, places, sourceName, target } from '../model';
+import { isGlobal, isLibrary, places, sourceName, stands, target } from '../model';
 import { Markdown } from '../markdown';
-import { UsageText, useSkillMenu } from '../skill-parts';
+import { SourceSide, UsageText, useSkillMenu } from '../skill-parts';
 import { useStore } from '../store';
 import type { Skill, Target } from '../types';
 import { Btn, Empty, FindingRow, Link, Menu, Page, Section, Segment, Switch, Tabs } from '../ui';
@@ -57,7 +57,16 @@ function Places({ x }: { x: Skill }) {
   const { s, act, go } = useStore();
   if (!isLibrary(x)) {
     const home = target(s, x.project!);
-    return <Section title={L('Where it stands', 'Где стоит')}><div className="box"><button className="row" onClick={() => go('projects', x.project!)}><b className="grow clip">{home?.title}</b><span className="dim">{L('lives here', 'живёт здесь')}</span></button></div></Section>;
+    const given = s.skills.find(y => y.id === x.same);
+    const others = given ? stands(s, given).filter(t => t.id !== x.project) : [];
+    return (
+      <Section title={L('Where it stands', 'Где стоит')}>
+        <div className="box">
+          <button className="row" onClick={() => go('projects', x.project!)}><b className="grow clip">{home?.title}</b><span className="dim">{x.found ? L('not decided yet', 'не разобран') : L('the original', 'оригинал')}</span></button>
+          {others.map(t => <button className="row" key={t.id} onClick={() => go('projects', t.id)}><b className="grow clip">{t.title}</b><span className="dim">{L('from the library', 'через библиотеку')}</span></button>)}
+        </div>
+      </Section>
+    );
   }
   const everywhere = isGlobal(s, x.id);
   const about = (t: Target) => {
@@ -72,6 +81,7 @@ function Places({ x }: { x: Skill }) {
         {s.targets.map(t => {
           const on = t.want.some(w => w.ref === x.id);
           const above = everywhere && t.id !== 'global' && !t.flat;
+          if (t.id === x.home && !on) return <button className="row" key={t.id} onClick={() => go('projects', t.id)}><b className="grow clip">{t.title}</b><span className="dim">{L('the original', 'оригинал')}</span></button>;
           return <label className="row" key={t.id}><span className="grow"><b className="clip">{t.title}</b>{about(t) && <span className="dim clip">{about(t)}</span>}</span><Switch on={on || above} disabled={above} label={`${x.name} – ${t.title}`} onChange={v => act('toggle', { target: t.id, item: x.id, on: v }, L(`${x.name} – written`, `${x.name} – записано`))} /></label>;
         })}
       </div>
@@ -102,8 +112,8 @@ function Facts({ x }: { x: Skill }) {
   const { s, go } = useStore();
   const source = s.sources.find(y => y.id === x.source);
   const rows: [string, React.ReactNode][] = [
-    [L('Source', 'Источник'), x.source === 'own' ? L('Mine', 'Свой') : x.source === 'project' ? L('Project', 'Проект') : <span className="mono">{sourceName(x.source)}</span>],
-    ...(source ? [[L('Version', 'Версия'), <span className="mono">{source.commit}</span>] as [string, React.ReactNode]] : []),
+    [L('Original', 'Оригинал'), x.home === 'library' ? L('in the library', 'в библиотеке') : x.home ? <Link onClick={() => go('projects', x.home!)}>{target(s, x.home)?.title ?? x.home}</Link> : <span className="mono">{sourceName(x.source)}</span>],
+    ...(source ? [[L('Version', 'Версия'), <SourceSide source={source.id} full />] as [string, React.ReactNode]] : []),
     [L('Size', 'Размер'), `${files(x.files)}, ${num(x.size)} ${L('characters', 'знаков')}`],
     [L('In context', 'В контексте'), x.byName ? L('nothing until called', 'ничего, пока не позвали') : L(`${num(x.name.length + x.description.length)} characters`, `${num(x.name.length + x.description.length)} знаков`)],
     ...(x.usage ? [[L(`In ${s.days} days`, `За ${s.days} дней`), <UsageText u={x.usage} full />] as [string, React.ReactNode]] : []),

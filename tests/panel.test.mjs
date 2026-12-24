@@ -2,7 +2,7 @@
 import test from 'node:test';
 import http from 'node:http';
 import { spawn } from 'node:child_process';
-import { assert, exists, fs, path, read, SKL, skill, world, write } from './world.mjs';
+import { assert, commit, exists, fs, git, path, read, SKL, skill, world, write } from './world.mjs';
 
 const { equal, deepEqual, match, ok } = assert;
 const KEY = 'test-key';
@@ -133,6 +133,37 @@ test('the panel counts loads after the page is shown', async t => {
   deepEqual(states(targets.find(x => x.id === 'shop').rows), { build: 'used', test: 'unused' });
   deepEqual(states(skills), { build: 'used', test: 'unused', wiki: 'unused' });
   equal(skills.find(x => x.name === 'build').usage.byPerson, 1);
+});
+
+test('the state names whose each skill is and where its original lies', async t => {
+  const w = world(t);
+  w.ready();
+  // The author's repository is a connected project now: what it gives to others is still mine.
+  skill(w.at(w.author, 'plan'), 'plan v2');
+  fs.rmSync(path.join(w.author, 'skills', 'dev', 'plan'), { recursive: true });
+  commit(w.author);
+  const elsewhere = w.rival();
+  skill(w.at(w.hub, 'status'));
+  skill(w.at(w.hub, 'stray'));
+  w.settings = { ...w.json(), projects: { ...w.json().projects, author: { remote: w.src, use: [], own: ['plan'] } } };
+  w.settings.projects.hub.own = ['status'];
+  w.settings.projects.site = { remote: 'me/site', use: [`${w.src}@plan`, elsewhere] };
+  Object.assign(w.device.projects, { author: w.author, site: w.site });
+  w.save();
+  w.saveDevice();
+  git(w.author, 'remote', 'add', 'origin', w.src);
+  w.skl(['get', elsewhere]);
+  const { ask } = await panel(t, w);
+  const { skills } = await ask('state');
+  const about = Object.fromEntries(skills.map(x => [x.id, [x.mine, x.home, x.same ?? null]]));
+  deepEqual(about['skills/wiki'], [true, 'library', null]);
+  deepEqual(about['hub:status'], [true, 'hub', null]);
+  deepEqual(about[elsewhere], [false, null, null]);
+  deepEqual(about[`${w.src}@plan`], [true, 'author', null]);
+  // One skill, although the project and the library both name it.
+  deepEqual(about['author:plan'], [true, 'author', `${w.src}@plan`]);
+  // Nobody has decided about this one yet.
+  deepEqual(about['hub:stray'], [false, 'hub', null]);
 });
 
 test('a new version is shown, accepted and taken back', async t => {

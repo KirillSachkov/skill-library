@@ -3,6 +3,9 @@ export type Skill = {
   id: string; name: string; source: string; project?: string; caption: string; description: string; byName: boolean;
   lines: number; size: number; files: number; flaws?: string; findings: Finding[]; usage: Loads | null;
   needs?: string[]; neededBy?: string[]; absent?: boolean; found?: boolean; only?: string[] | null;
+  // Mine: the original lies in the library or in a connected project. home: 'library', the project or null.
+  // same: the library gives this project's skill to others and names it so; it is one skill.
+  mine: boolean; home: string | null; same?: string | null;
 };
 export type LoadState = 'used' | 'unused' | 'unknown';
 // Null: it does not stand there. byAgent: the agent chose it, byPerson: the person named it.

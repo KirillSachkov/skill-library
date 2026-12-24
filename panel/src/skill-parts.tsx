@@ -1,7 +1,7 @@
 // A skill in lists: its card, its row and what can be done with it.
 import type { ReactNode } from 'react';
 import { day, L, loads, projects } from './i18n';
-import { isGlobal, isLibrary, places, target } from './model';
+import { isGlobal, isLibrary, originOf, places, stands, target } from './model';
 import { Pick, Rename, usePlacing } from './dialogs';
 import { useStore } from './store';
 import type { Loads, Skill } from './types';
@@ -72,11 +72,22 @@ export function useSkillMenu() {
 
 export function Where({ x }: { x: Skill }) {
   const { s } = useStore();
-  const at = places(s, x.id);
+  const at = stands(s, x);
   if (x.absent && !at.length) return <span className="dim">{L('not downloaded', 'не скачан')}</span>;
-  if (isGlobal(s, x.id)) return <span>{L('Global', 'Глобально')}</span>;
-  if (!at.length) return <span className="dim">{L('Not installed', 'Не стоит')}</span>;
-  return <span className="clip">{at.length === 1 ? at[0].title : projects(at.length)}</span>;
+  if (isGlobal(s, x.id)) return <span>{L('global', 'глобально')}</span>;
+  if (!at.length) return <span className="dim">{L('nowhere', 'нигде')}</span>;
+  if (at.length === 1) return <span className="clip">{at[0].id === x.home ? L('only there', 'только там') : at[0].title}</span>;
+  return <span className="clip" title={at.map(t => t.title).join(', ')}>{projects(at.length)}</span>;
+}
+
+// The version taken from an author, the way back to the former one, or a sign that there is a newer.
+export function SourceSide({ source, full }: { source: string; full?: boolean }) {
+  const { s, go, act } = useStore();
+  const x = s.sources.find(y => y.id === source);
+  if (!x) return null;
+  return x.update?.skills.length
+    ? <button className="tag wait" onClick={() => go('skills', 'updates')}>{L('new version', 'есть новая')}</button>
+    : <><span className={`mono ${full ? '' : 'dim wide-only'}`}>{x.commit}</span>{x.before && <Menu label={L('Version', 'Версия')} items={[{ icon: 'back', text: L(`Back to ${x.before}`, `Вернуть ${x.before}`), run: () => act('updates', { source, back: true }).then(ok => ok && go('skills', 'updates')) }]} />}</>;
 }
 
 // How often a skill was loaded; full adds who called it and when.
@@ -99,7 +110,7 @@ export function SkillRow({ x, side, selected, onSelect }: { x: Skill; side?: Rea
 }
 
 export function SkillCard({ x, selected, onSelect }: { x: Skill; selected: boolean; onSelect: () => void }) {
-  const { go } = useStore();
+  const { s, go } = useStore();
   const menu = useSkillMenu();
   return (
     <article className={`card ${selected ? 'on' : ''}`}>
@@ -109,7 +120,7 @@ export function SkillCard({ x, selected, onSelect }: { x: Skill; selected: boole
         <Menu label={L(`Actions: ${x.name}`, `Действия: ${x.name}`)} items={menu(x)} />
       </header>
       <p>{x.caption || L('No description', 'Без описания')}</p>
-      <footer><Where x={x} />{x.byName && <span className="tag">{L('by name', 'по имени')}</span>}{x.findings.length > 0 && <span className="tag wait">{L('look', 'проверить')}</span>}</footer>
+      <footer><i>{L('Original', 'Оригинал')}</i><span className="clip">{originOf(s, x)}</span><i>{L('Installed', 'Стоит')}</i><div><Where x={x} />{x.byName && <span className="tag">{L('by name', 'по имени')}</span>}{x.findings.length > 0 && <span className="tag wait">{L('look', 'проверить')}</span>}</div></footer>
     </article>
   );
 }
