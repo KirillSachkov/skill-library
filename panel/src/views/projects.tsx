@@ -115,7 +115,7 @@ function Options({ t }: { t: Target }) {
   return (
     <Section title={L('How it works here', 'Как здесь устроено')}>
       <div className="options">
-        <div><b>{L('Skill folders', 'Папки скиллов')}</b><Segment label={L('Skill folders', 'Папки скиллов')} value={t.files} onChange={set('files')} items={[['links', L('Links', 'Ссылки')], ['copies', L('Copies', 'Копии')]]} /><span className="dim">{filesAbout[t.files]}</span></div>
+        <div><b>{L('Folders of agents', 'Папки агентов')}</b><Segment label={L('Skill folders', 'Папки скиллов')} value={t.files} onChange={set('files')} items={[['links', L('Links', 'Ссылки')], ['copies', L('Copies', 'Копии')]]} /><span className="dim">{filesAbout[t.files]}</span></div>
         {!isAll && <div><b>{L('A skill edited in the project', 'Скилл поправили в проекте')}</b><Segment label={L('A skill edited in the project', 'Скилл поправили в проекте')} value={t.edits} onChange={set('edits')} items={[['ask', L('Ask', 'Спросить')], ['take', L('For all', 'Для всех')], ['leave', L('Leave', 'Не трогать')]]} /><span className="dim">{editsAbout[t.edits]}</span></div>}
         {!isAll && <div><b>{L('The project’s own skills', 'Свои скиллы проекта')}</b><Segment label={L('The project’s own skills', 'Свои скиллы проекта')} value={t.store} onChange={set('store')} items={[['yes', L('Keep in the library', 'Хранить в библиотеке')], ['no', L('Only here', 'Только здесь')]]} /></div>}
       </div>
