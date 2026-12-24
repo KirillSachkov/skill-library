@@ -123,6 +123,7 @@ export function keepEverything(lib, old) {
       ...(old.config.shelf ?? []),
     ].filter(item => !item.startsWith('-') && isRef(item)),
   );
+  const inUse = new Set([...(old.config.global ?? []), ...Object.values(projects).flatMap(p => p.use ?? []), ...Object.values(old.config.packs ?? {}).flatMap(p => p.skills ?? [])]);
   const keys = new Map();
   for (const ref of [...refs].filter(isOwnRef)) keys.set(ref, nameOfRef(ref));
   for (const [ref, key] of keys) versionsOf(ref, key);
@@ -135,6 +136,13 @@ export function keepEverything(lib, old) {
     const commit = old.lock.sources?.[source];
     if (!mine && !commit) fail(L(`${ref} has no recorded version. Read it first with the previous program: skl get ${ref}`, `У ${ref} нет записанной версии. Сначала прочитай его прежней программой: skl get ${ref}`));
     const dir = mine || withNotices(source, commit, name);
+    // The person's own copy is in use, and the author's text only lies aside: that is one skill with the person's edits.
+    if (!keeper && !inUse.has(ref) && keys.has(`${OWN}/${name}`) && has(name)) {
+      keys.set(ref, name);
+      remember(name, hash(dir), dir);
+      lock.origins[name] = { from: ref, commit, base: hash(dir) };
+      continue;
+    }
     const next = draft(name, dir);
     if (!mine && old.config.manual?.includes(ref)) setManual(next, true);
     // The same text may already be there, for example after an interrupted conversion.

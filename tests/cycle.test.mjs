@@ -200,3 +200,19 @@ test('uninstall leaves the skills and the library folder, and nothing of the pro
   // A second time there is nothing left to do, and it is not an error.
   w.skl(['uninstall', '--apply']);
 });
+
+test('from version 3: my own copy of a skill whose original lay aside is one skill with my edits', t => {
+  const w = world(t);
+  w.third(old => {
+    old.packs.dev.skills = ['skills/build'];
+    old.shelf = [`${w.src}@build`];
+    old.needs = {};
+    skill(path.join(w.lib, 'skills/build'), 'build v1\n\nMy line');
+  });
+  w.skl(['use', w.lib, '--apply']);
+  deepEqual(fs.readdirSync(path.join(w.lib, 'skills')).filter(n => n.startsWith('build')), ['build']);
+  equal(w.lock().origins.build.from, `${w.src}@build`);
+  w.skl(['sync', '--apply']);
+  match(w.installed(w.shop, 'build'), /My line/);
+  w.skl(['status', '--check']);
+});
