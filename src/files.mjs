@@ -39,7 +39,7 @@ export function files(dir, prefix = '') {
 }
 
 // Git on Windows changes line endings. Files with a zero byte are not text and stay as they are.
-const normal = body =>
+export const normal = body =>
   body.includes(0) ? body : Buffer.from(body.toString('utf8').replaceAll('\r\n', '\n'));
 
 export const digest = (body, length = 16) =>

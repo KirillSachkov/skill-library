@@ -399,3 +399,15 @@ test('a copy of a library skill that a project already had goes on its list, not
   deepEqual(w.use('site'), ['wiki', 'notes']);
   w.skl(['status', '--check']);
 });
+
+test('line endings of Windows are not a change: two edits still merge', t => {
+  const w = both(t);
+  const file = path.join(w.at(w.shop, 'wiki'), 'SKILL.md');
+  w.edit(w.shop, 'wiki', changed(['one', 'ONE of the shop']));
+  write(file, read(file).replaceAll('\n', '\r\n'));
+  commit(w.shop);
+  skill(path.join(w.lib, 'skills/wiki'), changed(['seven', 'SEVEN of the library']));
+  w.skl(['settle', 'shop', 'wiki', '--keep', 'all', '--apply']);
+  match(w.library('wiki'), /ONE of the shop[\s\S]*SEVEN of the library/);
+  w.skl(['status', '--check']);
+});

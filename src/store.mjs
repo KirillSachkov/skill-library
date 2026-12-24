@@ -6,7 +6,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { CACHE_DIR, DEVICE_DIR, LIB, lock } from './config.mjs';
 import { fail } from './errors.mjs';
-import { files, hash, real, skillAt, stat, temporaryDir } from './files.mjs';
+import { files, hash, normal, real, skillAt, stat, temporaryDir } from './files.mjs';
 import { msg } from './texts.mjs';
 
 export const OWN = 'skills';
@@ -117,7 +117,7 @@ export function merge(key, base, ours, theirs, labels = ['library', 'new']) {
   fs.mkdirSync(out, { recursive: true });
   const clash = [];
   const [b, o, t] = [base, ours, theirs].map(dir => new Map(dir ? files(dir).map(f => [f, path.join(dir, f)]) : []));
-  const body = at => (at === undefined ? null : stat(at).isSymbolicLink() ? Buffer.from(`\0${fs.readlinkSync(at)}`) : fs.readFileSync(at));
+  const body = at => (at === undefined ? null : stat(at).isSymbolicLink() ? Buffer.from(`\0${fs.readlinkSync(at)}`) : normal(fs.readFileSync(at)));
   const same = (x, y) => (x === null || y === null ? x === y : x.equals(y));
   for (const file of new Set([...b.keys(), ...o.keys(), ...t.keys()])) {
     const [x, y, z] = [b, o, t].map(m => body(m.get(file)));
@@ -133,9 +133,14 @@ export function merge(key, base, ours, theirs, labels = ['library', 'new']) {
       take(o.get(file) ?? t.get(file));
       clash.push(file);
     } else {
-      const from = b.get(file) ?? path.join(temporaryDir('skl-'), 'empty');
-      if (!b.has(file)) fs.writeFileSync(from, '');
-      const run = spawnSync('git', ['merge-file', '-p', '-L', labels[0], '-L', 'before', '-L', labels[1], o.get(file), from, t.get(file)], { maxBuffer: 1 << 26 });
+      // Without the difference in line endings that Git on Windows makes.
+      const room = temporaryDir('skl-');
+      const [before, left, right] = [x ?? '', y, z].map((text, i) => {
+        const at = path.join(room, String(i));
+        fs.writeFileSync(at, text);
+        return at;
+      });
+      const run = spawnSync('git', ['merge-file', '-p', '-L', labels[0], '-L', 'before', '-L', labels[1], left, before, right], { maxBuffer: 1 << 26 });
       fs.mkdirSync(path.dirname(to), { recursive: true });
       fs.writeFileSync(to, run.stdout);
       fs.chmodSync(to, fs.statSync(o.get(file)).mode);
