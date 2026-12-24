@@ -1,5 +1,6 @@
 // Which skills Claude Code and Codex loaded, from the session logs they keep on this computer.
-// The logs are only read. The cache keeps the log, the skill's folder, the time and who called it, no word of a conversation.
+// The logs are only read. The cache keeps the log, the skill's folder, the time, who called it and in which folder the session
+// worked, no word of a conversation.
 // The way the logs are read follows internal/usage of runkids/skillshare (MIT), see THIRD_PARTY.md.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -11,7 +12,7 @@ import { plainUrl } from './sources.mjs';
 
 export const DAYS = 30;
 // Raised when the logs are read differently: what is remembered is then read anew.
-const VERSION = 1;
+const VERSION = 2;
 const FILE = path.join(CACHE_DIR, 'usage.json');
 // The agent's own folder, also the one its variable names.
 const homes = (usual, variable) => [...new Set([path.join(USER, usual), ...(process.env[variable] && !process.env.SKL_HOME ? [path.resolve(process.env[variable])] : [])])];
@@ -92,7 +93,7 @@ export async function scan(started = () => {}) {
   return { ...answer({ logs, closed }), saved: save(logs, closed) };
 }
 
-// { sessions, unread } by agent and the loads of the last DAYS days: { agent, dir, time, by }.
+// { sessions, unread } by agent and the loads of the last DAYS days: { agent, dir, time, by, work }.
 function answer({ logs, closed }) {
   const since = windowStart();
   const agents = Object.fromEntries(Object.keys(AGENTS).map(id => [id, { sessions: 0, unread: closed?.[id] ?? 0 }]));
@@ -101,7 +102,7 @@ function answer({ logs, closed }) {
     if (time < since) continue;
     agents[agent][unread ? 'unread' : 'sessions']++;
     // A continued session may repeat the lines of the one before it.
-    for (const [dir, at, by] of list) if (at >= since) loads.set(`${agent}\0${dir}\0${at}\0${by}`, { agent, dir, time: at, by });
+    for (const [dir, at, by, work] of list) if (at >= since) loads.set(`${agent}\0${dir}\0${at}\0${by}`, { agent, dir, time: at, by, work: work ?? null });
   }
   return { agents, loads: [...loads.values()] };
 }
@@ -150,7 +151,7 @@ async function* lines(stream, skip = () => false) {
   if (parts.length) yield Buffer.concat(parts);
 }
 
-// { loads: [folder, time, by][], unread }: a log that breaks off gives what was before it and is still not read.
+// { loads: [folder, time, by, folder of work][], unread }: a log that breaks off gives what was before it and is still not read.
 async function readLog(at, { parse, skip }) {
   const loads = new Map();
   let any = false;
@@ -172,7 +173,7 @@ async function readLog(at, { parse, skip }) {
   } catch {
     /* damaged or closed */
   }
-  return { loads: [...loads.values()].map(l => [l.dir, l.time, l.by]), ...(!whole && { unread: true }) };
+  return { loads: [...loads.values()].map(l => [l.dir, l.time, l.by, ...(l.work ? [l.work] : [])]), ...(!whole && { unread: true }) };
 }
 
 const decode = line => {
@@ -213,6 +214,9 @@ function ofProject(dir, { cwd, git }) {
   return root ? path.join(root, inner) : main;
 }
 
+// The folder a session worked in, a worktree as its main checkout.
+const workOf = (cwd, session = {}) => path.dirname(ofProject(path.join(path.normalize(cwd), 'x'), { ...session, cwd }));
+
 // --- Claude Code: a note opens every loaded skill. It answers a call of the agent, or stands alone when the person typed the name.
 const NOTE = 'Base directory for this skill: ';
 function claude(loads) {
@@ -223,7 +227,7 @@ function claude(loads) {
     const time = Date.parse(entry?.timestamp);
     if (typeof text !== 'string' || !text.startsWith(NOTE) || !time) return;
     const dir = text.slice(NOTE.length).split('\n')[0].trim();
-    if (dir) loads.set(loads.size, { dir: mainCheckout(path.normalize(dir)), time, by: entry.sourceToolUseID ? 'agent' : 'person' });
+    if (dir) loads.set(loads.size, { dir: mainCheckout(path.normalize(dir)), time, by: entry.sourceToolUseID ? 'agent' : 'person', work: typeof entry.cwd === 'string' ? workOf(entry.cwd) : '' });
   };
 }
 
@@ -242,7 +246,7 @@ function codex(loads) {
   // An agent reads one SKILL.md in several pieces: one load per session.
   const add = (dir, time, by) => {
     const known = loads.get(dir);
-    loads.set(dir, { dir, time: Math.max(time, known?.time ?? 0), by: known?.by === 'person' ? 'person' : by });
+    loads.set(dir, { dir, time: Math.max(time, known?.time ?? 0), by: known?.by === 'person' ? 'person' : by, work: session.cwd ? workOf(session.cwd, session) : '' });
   };
   return line => {
     if (!line.includes('SKILL.md') && !line.includes('"cwd"')) return;

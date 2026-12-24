@@ -125,7 +125,8 @@ async function dsh(dir) {
 }
 
 // agents.json: global and project are the agent's own folders. A missing one means that the agent reads
-// the shared .agents/skills there. detect is a settings folder that shows the agent is on the computer.
+// the shared .agents/skills there. also: one more folder of its own that it reads next to the shared one,
+// the library puts nothing there. detect is a settings folder that shows the agent is on the computer.
 // limit is how much text of names and descriptions the agent takes.
 // Folders and limits come from the MIT-licensed table of runkids/skillshare, see THIRD_PARTY.md.
 const TABLE = JSON.parse(
@@ -144,6 +145,7 @@ export const title = id => TABLE[id]?.title ?? id;
 export const known = id => Object.hasOwn(TABLE, id);
 export const canAsk = id => Object.hasOwn(PROBES, id);
 export const folderOf = (id, level) => TABLE[id]?.[level];
+export const alsoOf = (id, level) => TABLE[id]?.also?.[level];
 
 // Characters of names and descriptions the agent accepts: chars is null when it is known to have
 // no limit, the whole answer is null when nothing is known. cap cuts each description.

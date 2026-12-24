@@ -7,6 +7,7 @@ import { sync, titleOf } from '../apply.mjs';
 import { ALL, title } from '../clients.mjs';
 import * as cfg from '../config.mjs';
 import { look as askAgents } from '../commands/targets.mjs';
+import { PAST } from '../inspect.mjs';
 import { checkAgents, leave, nearby, refreshOwnSkill } from '../device.mjs';
 import { fail } from '../errors.mjs';
 import { files, onPath, real, temporaryDir } from '../files.mjs';
@@ -84,7 +85,7 @@ const ACTIONS = {
     write({ what: id, detail: L('taken away everywhere', 'убран отовсюду') }, () => act.where(skill(id)).forEach(t => act.dropItem(t, id)));
   },
   mode({ ids, byName }) {
-    write({ what: names(ids), detail: byName ? L('by name only', 'только по имени') : L('the agent chooses it', 'агент выбирает сам') }, () => ids.forEach(id => act.setMode(skill(id), byName)));
+    write({ what: names(ids), detail: byName ? L('only you start it', 'запускаешь только ты') : L('the agent and you start it', 'запускает агент и ты') }, () => ids.forEach(id => act.setMode(skill(id), byName)));
   },
   // Empty: every agent gets the skill
   only({ id, readers = [] }) {
@@ -93,10 +94,11 @@ const ACTIONS = {
   },
 
   // --- A place has changed a skill: all, here, library, or a key when two versions compete
-  settle({ target: id, name, keep }) {
+  // from: the folder of the right text, when agents have different ones.
+  settle({ target: id, name, keep, from }) {
     return exclusive(() => {
       try {
-        write({ what: name, detail: L(`settled in ${quoted([id])}`, `выбор в ${quoted([id])}`), undo: false }, () => act.settle(target(id), name, keep));
+        write({ what: name, detail: L(`settled in ${quoted([id])}`, `выбор в ${quoted([id])}`), undo: false }, () => act.settle(target(id), name, keep, from));
       } catch (e) {
         // The same lines were changed on both sides: both texts wait in a folder.
         const open = e.reason === 'clash' && clashes().filter(c => nameIn(c.key) === name).at(-1);
@@ -151,12 +153,19 @@ const ACTIONS = {
     const { label } = parse(from);
     return { id: label ? `${to}@${label}` : to, mentions };
   },
-  // A global skill of another program: into the library, or it stays as it is.
-  adopt({ name }) {
-    const lines = act.outward(act.local('global', name));
-    const { key } = write({ what: name, detail: L('to the library', 'в библиотеку'), undo: false }, () => act.adopt('global', name));
-    carry(name, 'global');
+  // A skill past the library: it comes in, goes away or stays as it is.
+  adopt({ target: id = 'global', name, from }) {
+    const lines = act.outward(act.local(target(id), name, from));
+    const { key } = write({ what: name, detail: L('to the library', 'в библиотеку'), undo: false }, () => act.adopt(id, name, from));
+    carry(name, id);
     return { id: key, outward: lines };
+  },
+  away({ target: id = 'global', name }) {
+    const row = plan(target(id))[0].rows.find(r => r.name === name && PAST.includes(r.code)) ?? fail(`? ${name}`);
+    exclusive(() => {
+      act.toTrash(id, name, act.pastCopies(id, row));
+      record({ by, what: name, detail: L(`from ${quoted([id])}, past the library`, `из ${quoted([id])}, мимо библиотеки`), undo: false });
+    });
   },
   keep({ names: list }) {
     const there = plan('global')[0].rows.filter(r => r.found).map(r => r.name);
@@ -168,7 +177,10 @@ const ACTIONS = {
     write({ what: name, detail: L('to the library', 'в библиотеку') }, () => void act.takeFolder(from, name));
     return { id: name };
   },
-  search: ({ folder }) => search(folder?.trim() || cfg.USER),
+  async search({ folder }) {
+    const { copies, ...found } = await search(folder?.trim() || cfg.USER);
+    return found;
+  },
   remove({ id }) {
     write({ what: skill(id), detail: L('to the trash', 'в корзину'), undo: false }, () => act.removeSkill(id));
   },

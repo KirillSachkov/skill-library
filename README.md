@@ -84,7 +84,7 @@ skl sync                                         # take edits from projects, bri
 skl pack new code --when "the project holds code" tdd code-review --apply
 skl add shop code --apply
 skl status                                       # what stands where, and what differs
-skl scan ~/work                                  # look for skills in a folder; --all looks everywhere
+skl scan ~/work                                  # one table: where each skill lies, which copies differ, what is not used
 skl usage                                        # how often each skill was loaded, and which were not used
 skl update                                       # new versions with their changes
 skl undo                                         # take the last decision back
@@ -112,7 +112,7 @@ your library (a folder in Git)
 - **Someone's skill is yours to edit.** The library remembers the author. A new version is merged with your lines; when both changed the same ones, you finish the text by hand.
 - **You choose the place.** One project, several, everywhere or a pack: when you do not say, the agent asks.
 - **For some agents only.** `skl only <skill> claude-code` leaves a skill to the agents you name. Codex, Cursor and many others read one folder, `.agents/skills`, so they get it together.
-- **By name only.** `skl mode <skill> name` hides a skill's description from the agent until you call it. The panel shows how much of the limit descriptions take, and `skl status` warns when they do not fit.
+- **Who starts it.** Usually the agent takes a skill when it fits the task, and you can call it by name. After `skl mode <skill> name` only you start it: the agent does not see the description until you call the skill. The panel shows how much of the limit descriptions take, and `skl status` warns when they do not fit.
 
 ### What is where
 
@@ -130,8 +130,10 @@ your library (a folder in Git)
 
 1. **The agents.** `skl agents` asks each one what it really sees, its built-in skills and plugins included.
 2. **Connected projects.** A skill that appeared there comes to the library with the next `skl sync`. An edited one too, after the question when others use it.
-3. **The agents' own global folders.** A skill that another program put there is named in `skl status`: take it (`skl adopt global`) or leave it alone (`skl keep`).
-4. **The whole disk, when you ask.** `skl scan <folder>`, `skl scan --all` or the button in the panel finds projects and forgotten skills. It reads names only, and skips packages, caches and folders of programs.
+3. **The agents' own global folders.** A skill that another program put there is named in `skl status`: take it (`skl adopt global`), take it away (`skl drop global`) or leave it alone (`skl keep`). Dead links are named too, and skills that lie apart in a folder of one agent, such as `~/.codex/skills` or `.cursor/skills` of a project. When two agents have different texts of one skill, you choose the right one with `--from <folder>`, the other waits in the trash.
+4. **The whole disk, when you ask.** `skl scan <folder>`, `skl scan --all` or the button in the panel finds projects and forgotten skills, and skips packages, caches and folders of programs.
+
+**If your skills are a mess,** start with `skl scan <folder with projects>`. It changes nothing and puts everything into one table, arranged by questions: dead links, different texts of one skill, skills nobody called for 30 days, global ones that only one project needs. Each question comes with its command. During the first setup your agent goes through this table with you.
 
 ### Settings
 
@@ -147,7 +149,7 @@ Nothing has to be set. When you want it otherwise:
 
 `skl usage` and **Control → Usage** in the panel show how many times each skill was loaded in the last 30 days, globally and in every project, and which ones only take place in the context. They tell apart the loads the agent chose and the ones you called by name.
 
-- **The source is the session logs** that Claude Code (`~/.claude/projects`) and Codex (`~/.codex/sessions`, `archived_sessions`) already keep. The program only reads them: no hooks, nothing is sent. Its cache holds the log's name, size and time, the skill's folder, the time of the load and who called it, no text of a conversation. The next run reads only the changed logs.
+- **The source is the session logs** that Claude Code (`~/.claude/projects`) and Codex (`~/.codex/sessions`, `archived_sessions`) already keep. The program only reads them: no hooks, nothing is sent. Its cache holds the log's name, size and time, the skill's folder, the time of the load, who called it and in which folder the session worked, no text of a conversation. The next run reads only the changed logs.
 - **A load** in Claude Code is a call of the skill. In Codex it is a command that reads the `SKILL.md` of a certain skill, once a session, or a skill you named.
 - **“No data” is not “not used”.** It stands where the agents that see the skill left no logs, some logs could not be read, or a skill with this name was loaded from a folder that is gone. Codex packs older logs: reading them needs Node.js 22.15 or the `zstd` command.
 - **Other agents** keep no logs the program knows. A skill that only Cursor loads may look unused when Claude Code sees it too, so check the line about the logs.

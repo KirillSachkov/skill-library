@@ -100,15 +100,15 @@ export function state() {
   }
 
   for (const t of targets) {
-    const list = [...(t.id === 'global' || t.flat ? [] : seen.global), ...t.rows].filter(r => r.dir && r.todo !== 'remove');
+    const list = [...(t.id === 'global' || t.flat ? [] : seen.global), ...t.rows].filter(r => r.dir && r.todo !== 'remove' && r.code !== 'aside');
     const visible = [...new Map(list.map(r => [r.name, r])).values()].map(r => ({ name: r.name, spared: r.spared, ...textOf(r, skills) }));
     // The agent of a flat folder lives elsewhere, its limit is not known here.
     t.chars = t.flat ? { agent: null, chars: 0, limit: null } : tightest(visible);
     t.byAgent = t.flat ? [] : AGENTS.map(id => usage(id, visible));
     t.count = visible.length;
   }
-  // Skills of other programs in the global folder: the library does not know them.
-  const strangers = seen.global.filter(r => r.found && r.dir).map(r => ({ name: r.name, path: short(r.dir), description: textOf(r, skills).description }));
+  // Global skills the library does not know, also links that lead nowhere.
+  const strangers = seen.global.filter(r => r.found).map(r => ({ name: r.name, code: r.code, state: r.state, texts: r.texts ?? [], other: Boolean(r.other), path: r.dir ? short(r.dir) : r.path, description: r.dir ? textOf(r, skills).description : '' }));
   // Only now: the global rows are counted in every project.
   for (const t of targets) for (const r of t.rows) delete r.dir;
 

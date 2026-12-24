@@ -4,9 +4,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { title } from './clients.mjs';
-import { device, LIB, linked } from './config.mjs';
+import { AGENTS, device, LIB, linked } from './config.mjs';
 import { brokenLink, hash, inside, names, real, skillAt, stat } from './files.mjs';
-import { leadsToLibrary, linkFolders, mainFolder, meant, removable } from './folders.mjs';
+import { asideSkills, folderName, leadsToLibrary, linkFolders, mainFolder, meant, removable } from './folders.mjs';
 import * as marks from './marks.mjs';
 import { GLOBAL, where } from './packs.mjs';
 import { accepted } from './project-git.mjs';
@@ -15,6 +15,8 @@ import { current, has, knows, merge, nameOf, ownDir, sourceDir, version } from '
 import { msg, states } from './texts.mjs';
 import { workspaceRow, workspaceSkills } from './workspaces.mjs';
 
+// A skill lies in a place, and the library has nothing to do with it.
+export const PAST = ['stranger', 'stranger-differs', 'aside', 'dead-link'];
 const mark = (row, code, detail, more) => Object.assign(row, { code, state: states[code](detail) }, more);
 
 export function inspect(target) {
@@ -40,21 +42,23 @@ function survey(target) {
   const folders = linkFolders(target);
   const dirs = [main, ...folders.map(f => f.dir)];
   const wanted = new Map([...target.want.values()].map(s => [s.name, s]));
+  const aside = asideSkills(target);
   return {
     target,
     sources,
     main,
     folders,
     wanted,
+    aside,
     isGlobal: target.id === 'global',
     isLink: linked(target),
     marks: linked(target) ? new Map() : marks.trusted(target.root),
     insideLibrary: !target.flat && dirs.some(d => real(d) && inside(real(d), LIB)),
-    names: [...new Set([...sources.keys(), ...wanted.keys(), ...target.rivals.keys(), ...dirs.flatMap(names)])],
+    names: [...new Set([...sources.keys(), ...wanted.keys(), ...target.rivals.keys(), ...dirs.flatMap(names), ...aside.keys()])],
   };
 }
 
-function blank(name, { target, main, folders, wanted, isLink }) {
+function blank(name, { target, main, folders, wanted, aside, isLink }) {
   const skill = wanted.get(name);
   const to = skill && meant(skill.ref, target);
   return {
@@ -62,6 +66,8 @@ function blank(name, { target, main, folders, wanted, isLink }) {
     skill,
     at: path.join(main, name),
     links: folders.map(f => ({ ...f, at: path.join(f.dir, name), ...(f.use && to && !to.agent(f.agent) && { use: false, off: true }) })),
+    // Copies in folders the library puts nothing into.
+    aside: aside.get(name) ?? [],
     // Which agents the skill is for; false – the shared folder stays free of it.
     shared: !to || to.shared,
     ...(to && { meant: to.agent }),
@@ -94,7 +100,9 @@ function judge(row, place) {
   if (strange.length) return changed(row, place, strange);
   if (!there.every(p => fits(p, there, row))) return mark(row, 'occupied', null, { stop: true, advice: msg.freePlace() });
   if (!row.shared && !row.links.some(l => l.use)) return mark(row, 'elsewhere', null, { todo: 'remove' });
-  return compare(row, there);
+  compare(row, there);
+  const twice = row.aside.filter(a => AGENTS.includes(a.agent)).map(a => a.at);
+  if (row.code === 'ok' && twice.length) doubled(row, place, twice);
 }
 
 // Real folders with a skill, links apart.
@@ -144,6 +152,7 @@ function missing(row, place, there) {
 function notListed(row, place, there) {
   const { name } = row;
   const { target } = place;
+  if (!there.length) return asideOnly(row, place);
   const mine = folders(there);
   const safe = there.every(p => removable(p, name) || (p !== row.at && real(p) === real(row.at) && removable(row.at, name)));
   const managed = place.marks.has(name) || there.some(p => leadsHere(p, name));
@@ -160,17 +169,49 @@ function notListed(row, place, there) {
     return Object.assign(mark(row, 'dropped-edited', null, { stop: true, advice: msg.choose(target.id, name), mine: mine[0] }));
   }
 
-  if (place.isGlobal) return mark(row, 'stranger', null, { found: !device.kept?.includes(name) });
+  if (there.every(brokenLink)) return mark(row, 'dead-link', null, { found: notKept(row, place), advice: msg.deadLink(target.id, name) });
+  if (place.isGlobal) {
+    const all = different([...there, ...row.aside.map(a => a.at)]);
+    return past(row, place, all.length > 1 ? 'stranger-differs' : 'stranger', all);
+  }
   // Links to a folder of another program: its files are not ours.
   if (!target.store || !mine.length) return mark(row, 'local', null, { local: true });
   row.found = true;
-  if (new Set(mine.map(hash)).size > 1) return mark(row, 'client-differs', null, { stop: true, advice: msg.oneOfTwo() });
+  if (different(mine).length > 1) return twoTexts(row, place, 'adopt', different(mine));
   const [dir] = mine;
   if (has(name) && hash(dir) !== current(name))
     return knows(name, hash(dir))
       ? mark(row, 'unlisted', null, { warn: true, advice: msg.unlisted(target.id, name) })
       : mark(row, 'foreign', null, { stop: true, mine: dir, advice: msg.choose(target.id, name) });
   return take(row, place, has(name) ? 'listed' : 'new', { key: name, dir, mine: dir });
+}
+const notKept = (row, place) => !(place.isGlobal && device.kept?.includes(row.name));
+// One path for each different text.
+const different = paths => [...new Map(paths.filter(skillAt).map(p => [hash(real(p)), p]).reverse()).values()].reverse();
+// The skill lies only where the library does not look.
+function asideOnly(row, place) {
+  if (!place.isGlobal && !place.target.store) return mark(row, 'local', null, { local: true });
+  past(row, place, 'aside', different(row.aside.map(a => a.at)));
+}
+// A skill past the library. all: one path for each text, other: the library has one more text under this name.
+function past(row, place, code, all) {
+  const { name } = row;
+  const { id } = place.target;
+  const texts = all.map(p => folderName(place.target, p));
+  const other = has(name) && all.some(p => hash(real(p)) !== current(name));
+  const advice = all.length > 1 ? msg.chooseText(other ? 'settle' : 'adopt', id, name, texts) : other ? msg.choose(id, name) : code === 'aside' ? msg.aside(id, name) : null;
+  mark(row, code, texts.join(', '), { found: notKept(row, place), advice, texts, other });
+}
+// Agents have different texts of one skill in one place.
+function twoTexts(row, place, command, all) {
+  const texts = all.map(p => folderName(place.target, p));
+  mark(row, 'client-differs', null, { stop: true, texts, advice: msg.chooseText(command, place.target.id, row.name, texts) });
+}
+// The skill stands as it should, and one agent has a copy more in a folder of its own.
+function doubled(row, { target }, twice) {
+  const texts = twice.map(p => folderName(target, p));
+  const others = different(twice).filter(p => hash(real(p)) !== current(row.skill.ref)).map(p => folderName(target, p));
+  mark(row, 'doubled', texts.join(', '), { warn: true, texts, other: others.length > 0, advice: msg.doubled(target.id, row.name, others) });
 }
 // Also a link to a skill that the library has just lost.
 const leadsHere = (p, name) => {
@@ -205,7 +246,7 @@ function take(row, place, code, what) {
 function changed(row, place, strange) {
   const { name, skill } = row;
   const { target } = place;
-  if (new Set(strange.map(hash)).size > 1) return mark(row, 'client-differs', null, { stop: true, advice: msg.oneOfTwo() });
+  if (different(strange).length > 1) return twoTexts(row, place, 'settle', different(strange));
   const [dir] = strange;
   const put = place.marks.get(name);
   const ask = code => mark(row, code, null, { stop: true, mine: dir, advice: msg.choose(target.id, name) });

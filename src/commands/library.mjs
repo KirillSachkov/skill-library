@@ -44,8 +44,8 @@ export async function init([folder], on) {
     console.log(`${L('Library', 'Библиотека')}: ${cfg.short(at)}\n${L('Agents', 'Агенты')}: ${agents.map(title).join(', ')}`);
     if (there.length) {
       console.log(L(`\nAlready installed globally, the program leaves them alone (${there.length}):`, `\nУже стоят глобально, программа их не трогает (${there.length}):`));
-      table(there.map(s => [s.name, s.source ?? L('source unknown', 'источник неизвестен')]));
-      console.log(L('  To take one: skl adopt global <skill>', '  Взять под управление: skl adopt global <скилл>'));
+      table(there.map(s => [s.name, s.folders.join(', '), !s.texts ? L('a link that leads nowhere', 'ссылка в никуда') : s.texts > 1 ? L('different texts', 'разные тексты') : (s.source ?? '')]));
+      console.log(L('  What to do with them: skl scan', '  Что с ними делать: skl scan'));
     }
   };
   let go = on.apply;

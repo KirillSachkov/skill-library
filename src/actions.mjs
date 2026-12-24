@@ -2,11 +2,11 @@
 // What has to happen in other folders after the writing is returned as a function.
 import fs from 'node:fs';
 import path from 'node:path';
-import { config, device, LIB, linked, lock, rootOf, USER } from './config.mjs';
+import { AGENTS, config, device, LIB, linked, lock, rootOf, short, USER } from './config.mjs';
 import { fail } from './errors.mjs';
-import { files, hash, inside, move, real, skillAt, stat, temporaryDir } from './files.mjs';
-import { dirsOf, linkFolders, mainFolder } from './folders.mjs';
-import { inspect } from './inspect.mjs';
+import { brokenLink, files, hash, inside, move, real, skillAt, stat, temporaryDir } from './files.mjs';
+import { asideFolders, asideSkills, dirsOf, folderName, linkFolders, mainFolder } from './folders.mjs';
+import { inspect, PAST } from './inspect.mjs';
 import { L } from './lang.mjs';
 import * as marks from './marks.mjs';
 import { address, EDITS, expand, isAddress, isMinus, isPack, nameIn, packItem, parse, targetId, targets, where } from './packs.mjs';
@@ -312,13 +312,54 @@ export function takeFolder(from, name) {
   return name;
 }
 
-// Where the skill lies in the project and which of its lines lead outside the skill folder.
-export function local(id, name) {
-  const target = targets(id)[0];
-  const places = [mainFolder(target.root), ...linkFolders(target).map(f => f.dir)].map(dir => path.join(dir, name));
-  const at = places.find(p => skillAt(p) && !stat(p).isSymbolicLink()) ?? places.find(skillAt);
-  if (!at) fail(L(`${id} has no skill ${name}`, `В ${id} нет скилла ${name}`));
-  return at;
+// Where the skill lies in a place, a link that leads nowhere too: one path for each folder on the disk, real copies first.
+// looked – folders the library fills, aside – those it puts nothing into.
+function copiesOf(id, name) {
+  const [target] = targets(id);
+  const dirs = new Map([mainFolder(target.root), ...linkFolders(target).map(f => f.dir)].filter(real).reverse().map(dir => [real(dir), dir]));
+  const looked = [...dirs.values()].reverse().map(dir => path.join(dir, name)).filter(stat);
+  const isLink = p => stat(p).isSymbolicLink();
+  return { looked: [...looked.filter(p => !isLink(p)), ...looked.filter(isLink)], aside: asideSkills(target).get(name) ?? [] };
+}
+export const everyCopy = (id, name) => {
+  const { looked, aside } = copiesOf(id, name);
+  return [...looked, ...aside.map(a => a.at)];
+};
+// What goes when the person takes away a skill past the library. A dead link goes alone: another agent may have the skill itself.
+export const pastCopies = (id, { name, code }) => everyCopy(id, name).filter(p => code !== 'dead-link' || brokenLink(p));
+// Where the skill is. from: the folder of skills the person chose, needed when the texts differ.
+export function local(id, name, from) {
+  const all = everyCopy(id, name).filter(skillAt);
+  if (!all.length) fail(L(`${id} has no skill ${name}`, `В ${id} нет скилла ${name}`));
+  if (from) {
+    const dir = path.resolve(targets(id)[0].root, from.replace(/^~(?=$|[\\/])/, USER));
+    return all.find(p => path.dirname(p) === dir || (real(dir) && real(path.dirname(p)) === real(dir))) ?? fail(L(`No ${name} in ${from}`, `В ${from} нет ${name}`));
+  }
+  return all[0];
+}
+
+// Copies go to the trash. Links go first, also those that lead to a copy which is moved: nothing would be left behind them.
+export function toTrash(id, name, places) {
+  const [target] = targets(id);
+  const isLink = p => stat(p)?.isSymbolicLink();
+  const copies = places.filter(p => !isLink(p));
+  const moved = new Set(copies.map(real));
+  const behind = asideFolders(target).map(f => path.join(f.dir, name)).filter(p => isLink(p) && moved.has(real(p)));
+  for (const p of new Set([...places.filter(isLink), ...behind])) fs.unlinkSync(p);
+  copies.forEach(p => trash.put({ name, copy: true, target: id, place: path.relative(target.root, p) }, p));
+}
+// What clears the way for the text the person chose: the other texts, and copies in folders the library does not look into.
+// all: the person has seen every text. Otherwise a different one stays, and the place asks about it.
+// An agent that reads only its own folder keeps its copy: nobody would give it another.
+function rest(id, name, at, all) {
+  const { looked, aside } = copiesOf(id, name);
+  const same = p => hash(real(p)) === hash(real(at));
+  return [...looked.filter(p => all && p !== at && skillAt(p) && !same(p)), ...aside.filter(a => !a.own && (all || same(a.at))).map(a => a.at)];
+}
+function chosen(command, id, name, from) {
+  const texts = new Map(everyCopy(id, name).filter(skillAt).reverse().map(p => [hash(real(p)), p]));
+  if (!from && texts.size > 1) fail(`${name}: ${msg.chooseText(command, id, name, [...texts.values()].reverse().map(p => folderName(targets(id)[0], p)))}`);
+  return local(id, name, from);
 }
 export const outward = dir =>
   files(dir).flatMap(f => {
@@ -354,6 +395,34 @@ const written = (target, name, key, dir) => {
   };
 };
 
+// A skill past the library goes to the projects that need it, through the library.
+export function moveOut(id, name, to, folder) {
+  const from = chosen('adopt', id, name, folder);
+  if (has(name) && current(name) !== hash(real(from))) fail(L(`The library has another ${name}: skl settle ${id} ${name}`, `В библиотеке другой ${name}: skl settle ${id} ${name}`));
+  if (!has(name)) stage(name, draft(name, real(from)));
+  to.forEach(t => addItem(t, name));
+  const note = keepText(name, real(from));
+  const away = everyCopy(id, name);
+  return Object.assign(() => (note(), toTrash(id, name, away)), { away });
+}
+
+// The place itself will get its copy from sync.
+const keepText = (key, dir) => {
+  const value = hash(dir);
+  remember(key, value);
+  return () => remember(key, value, dir);
+};
+
+// The copy the person chose may lie where the library does not look: then the place gets its copy anew.
+const taken = (target, name, key, dir) => {
+  if (dirsOf(target).some(d => path.join(d, name) === dir)) return written(target, name, key, dir);
+  const keep = keepText(key, dir);
+  return () => {
+    keep();
+    if (!linked(target)) marks.set(target.root, name, null);
+  };
+};
+
 // The text of a row that inspect() offers to take: a new skill or an accepted edit.
 export function take(target, { name, take: { key, dir, mine } }) {
   stage(key, draft(key, dir));
@@ -362,21 +431,23 @@ export function take(target, { name, take: { key, dir, mine } }) {
 }
 
 // The person names the skill, so its project's Git is not asked. A namesake with another text becomes a version of its own.
-export function adopt(id, name) {
+export function adopt(id, name, folder) {
   const [target] = targets(id);
-  const from = local(id, name);
+  const from = chosen('adopt', id, name, folder);
   if (inside(real(from), LIB) && !target.flat) fail(L(`${name} is already in the library`, `${name} уже в библиотеке`));
   const key = has(name) && current(name) !== hash(from) ? (id === 'global' ? fail(L(`The library has another ${name}: skl settle global ${name}`, `В библиотеке другой ${name}: skl settle global ${name}`)) : freeKey(name, id)) : name;
+  const away = rest(id, name, from, true);
   stage(key, draft(key, from));
   addItem(id, key);
-  return { key, after: written(target, name, key, from) };
+  const note = taken(target, name, key, from);
+  return { key, away, after: () => (note(), toTrash(id, name, away)) };
 }
 
 // --- A place and the library differ: the person chooses
 //   library – the library's text stays, all – the place's edit goes to everybody, mine – the same without a merge,
 //   here – the place gets a version of its own, or a key when two versions compete
 
-export function settle(id, name, keep) {
+export function settle(id, name, keep, folder) {
   const [target] = targets(id);
   const rivals = target.rivals.get(name);
   if (rivals) return settleRivals(id, name, rivals, keep);
@@ -384,22 +455,27 @@ export function settle(id, name, keep) {
   const found = inspect(target).find(r => r.name === name) ?? fail(L(`${id} has no skill ${name}`, `В ${id} нет скилла ${name}`));
   const mark = linked(target) ? null : (marks.trusted(target.root).get(name) ?? null);
   // Another choice ends a merge that waited to be finished by hand.
-  const settled = run => () => {
+  let away = [];
+  const settled = run => Object.assign(() => {
     run();
+    toTrash(id, name, away);
     for (const c of clashes()) if (c.place?.target === id && c.place.name === name) closeClash(c.key);
-  };
+  }, { away });
   if (keep === 'library') {
     // The replaced copy waits in the trash, so nothing is lost.
-    const places = dirsOf(target).map(dir => path.join(dir, name)).filter(stat);
-    return settled(() => {
-      for (const p of places) {
-        if (stat(p).isSymbolicLink()) fs.unlinkSync(p);
-        else trash.put({ name, copy: true, target: id }, p);
-      }
-      if (mark) marks.set(target.root, name, null);
-    });
+    const { looked, aside } = copiesOf(id, name);
+    // Only the extra copy goes when the place itself is in order.
+    if (found.code === 'doubled') return (away = aside.filter(a => AGENTS.includes(a.agent)).map(a => a.at)), settled(() => {});
+    // A skill that leaves this place needs no text; any other gets the library's one.
+    if (found.skill || !/^(dropped|twin|unlisted)/.test(found.code)) {
+      if (!has(found.skill?.ref ?? name)) fail(L(`The library has no ${name}: skl adopt ${id} ${name}`, `В библиотеке нет ${name}: skl adopt ${id} ${name}`));
+      if (!found.skill) addItem(id, name);
+    }
+    away = [...looked, ...aside.filter(a => PAST.includes(found.code) && !a.own).map(a => a.at)];
+    return settled(() => mark && marks.set(target.root, name, null));
   }
-  const dir = found.mine ?? local(id, name);
+  const dir = folder || !found.mine ? chosen('settle', id, name, folder) : found.mine;
+  away = rest(id, name, dir, Boolean(folder));
   if (keep === 'here') {
     if (id === 'global') fail(L('A version of its own is for a project: a global skill is one for everybody', 'Своя версия бывает у проекта: глобальный скилл один для всех'));
     notAbove(id, name);
@@ -407,7 +483,7 @@ export function settle(id, name, keep) {
     stage(key, draft(key, dir));
     if (mark && has(mark.key)) lock.origins[key] = { from: mark.key, base: mark.version };
     addItem(id, key);
-    return settled(written(target, name, key, dir));
+    return settled(taken(target, name, key, dir));
   }
   if (!['all', 'mine'].includes(keep)) fail(L('Choose: library, all, here or mine', 'Выбери: library, all, here или mine'));
   const key = found.skill?.ref ?? (has(name) ? name : adopt(id, name).key);
@@ -423,7 +499,7 @@ export function settle(id, name, keep) {
   }
   stage(key, draft(key, text));
   addItem(id, key);
-  return settled(written(target, name, key, dir));
+  return settled(taken(target, name, key, dir));
 }
 
 function settleRivals(id, name, rivals, keep) {
@@ -529,9 +605,14 @@ export function restoreSkill(which) {
   if (found.only) setOnly(key, found.only);
   return { ...found, after: () => trash.drop(found.id) };
 }
-// A copy that was replaced in a project goes to a folder next to the skills, for a person to compare.
+// A copy that was taken away returns to its place. One that was replaced goes to a folder next to the skills, for a person to compare.
+export function returnsTo(found) {
+  const root = found.target === 'global' ? USER : rootOf(found.target);
+  const free = found.place && root && targetId(found.target) && !everyCopy(found.target, found.name).length;
+  return free ? path.join(root, found.place) : path.join(mainFolder(rootOf(found.target) ?? USER), '..', `${found.name}.restored`);
+}
 function restoreCopy(found) {
-  const to = path.join(mainFolder(rootOf(found.target) ?? USER), '..', `${found.name}.restored`);
+  const to = returnsTo(found);
   if (stat(to)) fail(L(`${to} exists`, `${to} уже есть`));
   if (!found.folder) fail(L('Its files are gone', 'Файлов нет'));
   return {

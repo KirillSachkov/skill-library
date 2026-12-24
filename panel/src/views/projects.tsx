@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { AddProject, Pick } from '../dialogs';
-import { Clashes, Decide } from '../decide';
+import { Clashes, Decide, PAST, PastSide } from '../decide';
 import { L, num, skills as skillsText } from '../i18n';
 import { agentTitle, globalOf, isOver, pendingAt, problems, skillOf, target } from '../model';
 import { SkillRow } from '../skill-parts';
@@ -47,7 +47,7 @@ function ProjectPage({ t }: { t: Target }) {
     fresh.forEach(r => used.add(r.name));
     if (fresh.length) groups.push([title, fresh, can]);
   };
-  add(L('Not from the library', 'Не из библиотеки'), r => r.found && r.code === 'stranger');
+  add(L('Not from the library', 'Не из библиотеки'), r => r.found && PAST.includes(r.code));
   add(L('Will go to the library', 'Войдут в библиотеку'), r => r.code === 'new' || (r.code === 'draft' && !r.ref));
   add(L('Will go on the list', 'Запишутся в список'), r => r.code === 'listed');
   for (const p of s.packs) add(L(`Pack “${p.id}”`, `Пак «${p.id}»`), r => t.want.some(w => w.ref === r.ref && w.packs[0] === p.id), true);
@@ -58,7 +58,7 @@ function ProjectPage({ t }: { t: Target }) {
   add(L('Only here', 'Только здесь'), () => true);
   const toggle = (item: string, name: string, on: boolean) => act('toggle', { target: t.id, item, on }, L(`${name} – written`, `${name} – записано`));
   const side = (r: Row, can: boolean): ReactNode => <>
-    {r.code === 'stranger' && r.found && <><Btn kind="small" onClick={() => act('adopt', { name: r.name }, L(`${r.name} – in the library`, `${r.name} – в библиотеке`))}>{L('To the library', 'В библиотеку')}</Btn><Btn kind="small" onClick={() => act('keep', { names: [r.name] }, L(`${r.name} – stays as it is`, `${r.name} – остаётся как есть`))}>{L('Leave', 'Оставить')}</Btn></>}
+    {PAST.includes(r.code) && r.found && <PastSide place={t.id} x={r} />}
     {r.todo && <span className="tag wait wide-only">{r.code === 'listed' ? L('to the list', 'запишется') : r.todo === 'take' ? L('to the library', 'войдёт в библиотеку') : r.todo === 'remove' ? L('will leave', 'уйдёт') : r.code === 'absent' ? L('new', 'новый') : L('will change', 'сменится')}</span>}
     {r.code === 'draft' && <span className="tag wait" title={r.state}>{L('waits for a commit', 'ждёт коммита')}</span>}
     {r.code === 'apart' && <span className="tag" title={r.state}>{L('its own text', 'свой текст')}</span>}
@@ -115,7 +115,7 @@ function Options({ t }: { t: Target }) {
   return (
     <Section title={L('How it works here', 'Как здесь устроено')}>
       <div className="options">
-        <div><b>{L('Folders of agents', 'Папки агентов')}</b><Segment label={L('Skill folders', 'Папки скиллов')} value={t.files} onChange={set('files')} items={[['links', L('Links', 'Ссылки')], ['copies', L('Copies', 'Копии')]]} /><span className="dim">{filesAbout[t.files]}</span></div>
+        <div><b>{L('Folders of agents', 'Папки агентов')}</b><Segment label={L('Folders of agents', 'Папки агентов')} value={t.files} onChange={set('files')} items={[['links', L('Links', 'Ссылки')], ['copies', L('Copies', 'Копии')]]} /><span className="dim">{filesAbout[t.files]}</span></div>
         {!isAll && <div><b>{L('A skill edited in the project', 'Скилл поправили в проекте')}</b><Segment label={L('A skill edited in the project', 'Скилл поправили в проекте')} value={t.edits} onChange={set('edits')} items={[['ask', L('Ask', 'Спросить')], ['take', L('For all', 'Для всех')], ['leave', L('Leave', 'Не трогать')]]} /><span className="dim">{editsAbout[t.edits]}</span></div>}
         {!isAll && <div><b>{L('The project’s own skills', 'Свои скиллы проекта')}</b><Segment label={L('The project’s own skills', 'Свои скиллы проекта')} value={t.store} onChange={set('store')} items={[['yes', L('Keep in the library', 'Хранить в библиотеке')], ['no', L('Only here', 'Только здесь')]]} /></div>}
       </div>

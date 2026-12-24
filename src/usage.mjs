@@ -29,14 +29,16 @@ export function counter(logs) {
   const row = (target, r) => {
     const about = describe(r);
     if (!about.path || !skillAt(about.path)) return null;
-    const places = [r.at, ...(r.links ?? []).map(l => l.at)].filter(p => p && real(p));
+    const places = [r.at, ...(r.links ?? []).map(l => l.at), ...(r.aside ?? []).map(a => a.at)].filter(p => p && real(p));
     const loads = new Set(places.flatMap(p => [...names(p)]).flatMap(name => byFolder.get(name) ?? []));
     // The agent of a flat folder lives elsewhere, its logs are not here.
     const seeing = target.flat ? [] : AGENTS.filter(id => about.seen[id] && keepsLogs(id));
     const known = seeing.some(id => logs.agents[id].sessions) && !seeing.some(id => logs.agents[id].unread) && !lost.has(r.name);
     return { loads, known };
   };
-  return { row, sum };
+  // Loads of a skill in any folder; whether nobody used it is not known there.
+  const at = dir => ({ loads: new Set([...names(dir)].flatMap(name => byFolder.get(name) ?? [])), known: false });
+  return { row, at, sum };
 }
 
 // One skill may stand in several places: it is unused when it is unused in each of them.

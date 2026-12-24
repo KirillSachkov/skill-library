@@ -1,10 +1,10 @@
 // Skill folders of a project and of the home folder: where agents expect skills and what may change there.
 import fs from 'node:fs';
 import path from 'node:path';
-import { folderOf } from './clients.mjs';
-import { AGENTS, config, isFlat, LIB } from './config.mjs';
+import { ALL, alsoOf, folderOf } from './clients.mjs';
+import { AGENTS, config, isFlat, LIB, short } from './config.mjs';
 import { fail } from './errors.mjs';
-import { brokenLink, hash, inside, real, stat } from './files.mjs';
+import { brokenLink, hash, inside, names, real, skillAt, stat } from './files.mjs';
 import { knows, OWN } from './store.mjs';
 import { msg } from './texts.mjs';
 
@@ -34,6 +34,41 @@ export function linkFolders(target) {
       return f.dir !== mainFolder(target.root);
     });
 }
+
+// Folders the library puts nothing into: next to the shared one, as ~/.codex/skills, or of an agent that is not connected.
+// own: that agent does not read the shared folder, so it has only what lies in this one.
+export function asideFolders(target) {
+  if (isFlat(target.root)) return [];
+  const level = levelOf(target);
+  const seen = new Set([mainFolder(target.root), ...linkFolders(target).map(f => f.dir)].map(real).filter(Boolean));
+  const found = [];
+  for (const agent of ALL)
+    for (const [rel, own] of [[alsoOf(agent, level), false], [AGENTS.includes(agent) ? null : folderOf(agent, level), Boolean(ownFolder(agent, level))]]) {
+      // A plain skills/ of a repository holds sources, not what an agent has got.
+      if (!rel?.startsWith('.')) continue;
+      const dir = path.join(target.root, rel);
+      if (!real(dir) || seen.has(real(dir))) continue;
+      seen.add(real(dir));
+      found.push({ agent, dir, own });
+    }
+  return found;
+}
+// The skills there: name -> [{ agent, dir, own, at }]. Links to the library and to the folders it does look after are not among them.
+export function asideSkills(target) {
+  const found = new Map();
+  const folders = asideFolders(target);
+  if (!folders.length) return found;
+  const looked = [LIB, ...[mainFolder(target.root), ...linkFolders(target).map(f => f.dir)].map(real).filter(Boolean)];
+  for (const folder of folders)
+    for (const name of names(folder.dir)) {
+      const at = path.join(folder.dir, name);
+      if (skillAt(at) && !looked.some(d => inside(real(at), d))) found.set(name, [...(found.get(name) ?? []), { ...folder, at }]);
+    }
+  return found;
+}
+
+// How a person calls the folder of skills where the copy lies: from the home folder or from the project.
+export const folderName = (target, p) => (target.id === 'global' ? short(path.dirname(p)) : path.relative(target.root, path.dirname(p)).split(path.sep).join('/'));
 
 // "only" in skills.json: which agents get the skill. Agents that read one folder cannot be told apart,
 // so all of them together are called "shared".

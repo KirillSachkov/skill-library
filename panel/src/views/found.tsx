@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { call } from '../api';
 import { L, num, skills as skillsText } from '../i18n';
+import { PastSide } from '../decide';
 import { useStore } from '../store';
 import type { Search } from '../types';
 import { Btn, Icon, Link, Section } from '../ui';
@@ -15,9 +16,8 @@ export function FoundPage() {
   return (
     <>
       {list.length > 0 && <Section title={L('Global skills the library does not have', 'Глобальные скиллы, которых нет в библиотеке')} side={list.length > 1 && <Link onClick={() => act('keep', { names: list.map(x => x.name) }, L('They stay as they are', 'Остаются как есть'))}>{L('Leave all', 'Оставить все')}</Link>}>
-        <div className="box">{list.map(x => <div className="row wrap" key={x.name}><div className="grow"><b className="mono clip">{x.name}</b><span className="dim clip" title={x.path}>{x.description}</span></div>
-          <Btn kind="small" onClick={() => act('adopt', { name: x.name }, L(`${x.name} – in the library`, `${x.name} – в библиотеке`))}>{L('To the library', 'В библиотеку')}</Btn>
-          <Btn kind="small" title={L('The library will not ask about it any more', 'Библиотека больше не будет о нём спрашивать')} onClick={() => act('keep', { names: [x.name] }, L(`${x.name} – stays as it is`, `${x.name} – остаётся как есть`))}>{L('Leave', 'Оставить')}</Btn>
+        <div className="box">{list.map(x => <div className="row wrap" key={x.name}><div className={x.texts.length > 1 || x.other ? 'grow whole' : 'grow past'}><b className="mono clip">{x.name}</b><span className="dim clip" title={x.path ?? undefined}>{x.code === 'stranger' ? x.description : x.state}</span></div>
+          <PastSide place="global" x={x} />
         </div>)}</div>
       </Section>}
       {!list.length && <div className="box"><div className="row good"><Icon n="ok" /><b>{L('The library knows every global skill', 'Все глобальные скиллы библиотеке известны')}</b></div></div>}

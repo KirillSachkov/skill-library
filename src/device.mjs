@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ALL, detected, folderOf } from './clients.mjs';
+import { ALL, alsoOf, detected, folderOf } from './clients.mjs';
 import * as cfg from './config.mjs';
 import { fail } from './errors.mjs';
 import { hash, inside, link, names, real, skillAt, stat, writeJson } from './files.mjs';
@@ -34,10 +34,16 @@ export function checkAgents(list) {
 // What already stands globally. The program takes none of it without a request.
 export function standing() {
   const seen = new Map();
-  const folders = [mainFolder(cfg.USER), path.join(cfg.USER, '.claude', 'skills')];
+  const folders = [mainFolder(cfg.USER), ...['.claude/skills', ...ALL.map(id => alsoOf(id, 'global')).filter(Boolean)].map(rel => path.join(cfg.USER, rel))];
   for (const dir of folders)
-    for (const name of names(dir)) if (!seen.has(name)) seen.set(name, { name, source: knownSource(cfg.USER, name) });
-  return [...seen.values()];
+    for (const name of names(dir)) {
+      const at = path.join(dir, name);
+      const s = seen.get(name) ?? { name, source: knownSource(cfg.USER, name), texts: new Set(), folders: [] };
+      if (skillAt(at)) s.texts.add(hash(real(at)));
+      s.folders.push(cfg.short(dir));
+      seen.set(name, s);
+    }
+  return [...seen.values()].map(({ texts, ...s }) => ({ ...s, texts: texts.size }));
 }
 
 // --- Create

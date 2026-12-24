@@ -1,7 +1,7 @@
 // Looks for skills in a folder the person named, or in the whole home folder. Reads names only and changes nothing.
 import fs from 'node:fs';
 import path from 'node:path';
-import { ALL, folderOf } from './clients.mjs';
+import { ALL, alsoOf, folderOf } from './clients.mjs';
 import { config, LIB, rootOf, short, USER } from './config.mjs';
 import { fail } from './errors.mjs';
 import { real, stat } from './files.mjs';
@@ -15,7 +15,7 @@ const SKIP = new Set(['node_modules', '.git', '.hg', '.svn', '.Trash', '$RECYCLE
 const AT_HOME = new Set(['Library', 'AppData', 'Applications']);
 const WORKERS = 32;
 
-const agentFolders = level => new Set(['.agents/skills', ...ALL.map(id => folderOf(id, level)).filter(Boolean)]);
+const agentFolders = level => new Set(['.agents/skills', ...ALL.flatMap(id => [folderOf(id, level), alsoOf(id, level)]).filter(Boolean)]);
 const slashes = p => p.split(path.sep).join('/');
 
 // Every folder with a SKILL.md, together with the repository it lies in.
@@ -92,6 +92,8 @@ export async function search(folder) {
 
   const projects = new Map();
   const loose = new Map();
+  // Copies in projects that are not connected yet and outside projects, for the list by skills.
+  const copies = [];
   const programs = new Map();
   let inner = 0;
   const seen = new Map();
@@ -125,6 +127,7 @@ export async function search(folder) {
       const mine = p.roots.get(root) ?? { main: root === main, skills: new Set(), other: new Set() };
       p.roots.set(root, mine);
       const visible = [...inProject].some(f => place === f || place.endsWith(`/${f}`));
+      if (visible && !p.id && root === main) copies.push({ name, path: dir, project: main });
       (visible ? mine.skills : mine.other).add(visible ? name : slashes(path.relative(root, dir)) || '.');
       continue;
     }
@@ -133,6 +136,7 @@ export async function search(folder) {
     const same = loose.get(skill.name) ?? { ...skill, have: have.has(skill.name), places: [] };
     same.places.push({ path: dir, short: short(dir) });
     loose.set(skill.name, same);
+    copies.push({ name: skill.name, path: dir, project: null });
   }
 
   const list = [...projects.values()].map(p => {
@@ -149,6 +153,7 @@ export async function search(folder) {
     holders: list.filter(p => !p.skills.length).map(p => ({ path: p.path, short: p.short, count: p.other })).sort((a, b) => a.short.localeCompare(b.short)),
     loose: [...loose.values()].map(s => ({ ...s, places: s.places.sort((a, b) => a.path.length - b.path.length) })).sort((a, b) => a.have - b.have || a.name.localeCompare(b.name)),
     inner,
+    copies,
     programs: [...programs].map(([at, count]) => ({ folder: at, count })).sort((a, b) => b.count - a.count),
   };
 }

@@ -289,6 +289,34 @@ test('a skill needed by another one is brought back or leaves together with it',
   equal(await needed(), undefined);
 });
 
+test('skills past the library: one of two texts, a copy of one agent, a dead link', async t => {
+  const w = world(t);
+  w.ready();
+  skill(w.at(w.user, 'review'), 'one');
+  skill(w.claude(w.user, 'review'), 'two');
+  skill(w.claude(w.user, 'wiki'), 'mine');
+  fs.symlinkSync(path.join(w.root, 'nowhere'), w.claude(w.user, 'broken'), 'junction');
+  skill(path.join(w.shop, '.cursor/skills/style'));
+  const { ask } = await panel(t, w);
+  const past = async () => Object.fromEntries((await ask('state')).strangers.map(x => [x.name, x]));
+  const before = await past();
+  deepEqual(before.review.texts, ['~/.agents/skills', '~/.claude/skills']);
+  deepEqual([before.wiki.other, before.review.other, before.broken.code], [true, false, 'dead-link']);
+
+  await ask('adopt', { name: 'review', from: '~/.claude/skills' });
+  match(w.installed(w.user, 'review'), /two/);
+  await ask('settle', { target: 'global', name: 'wiki', keep: 'library' });
+  match(w.installed(w.user, 'wiki'), /v1/);
+  await ask('away', { name: 'broken' });
+  deepEqual(await past(), {});
+  await ask('away', { name: 'review' }, 422);
+
+  equal((await ask('state')).targets.find(x => x.id === 'shop').rows.find(r => r.name === 'style').code, 'aside');
+  await ask('adopt', { target: 'shop', name: 'style' });
+  match(w.installed(w.shop, 'style'), /v1/);
+  ok(!exists(path.join(w.shop, '.cursor/skills/style')));
+});
+
 test('a leftover copy from the library goes to the trash', async t => {
   const w = world(t);
   w.ready();

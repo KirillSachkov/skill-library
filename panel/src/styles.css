@@ -73,6 +73,7 @@ section { min-width: 0; }
 .stack { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
 .line { display: flex; align-items: center; gap: 12px; }
 .wrap { flex-wrap: wrap; }
+.wrap > .whole { flex-basis: 100%; }
 
 /* Controls */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 36px; padding: 0 15px; border: 1.5px solid var(--line); border-radius: 99px; background: var(--card); font-weight: 700; font-size: 13.5px; white-space: nowrap; flex: none; }
@@ -180,6 +181,8 @@ section { min-width: 0; }
 .meters .meter { grid-column: 1 / -1; }
 .facts { display: grid; gap: 9px; font-size: 13px; }
 .facts > div { display: grid; grid-template-columns: 106px minmax(0, 1fr); gap: 12px; }
+.facts > div { align-items: baseline; }
+.facts .line button { margin: -8px 0; }
 .facts dt { color: var(--dim); }
 .facts dd { font-weight: 600; overflow-wrap: anywhere; }
 .facts .link { white-space: normal; margin-right: 8px; }
@@ -369,6 +372,7 @@ dialog:not(.wide) .fields { grid-template-columns: 1fr; }
   .bar-cell { width: 64px; }
   .number-wide { min-width: 0; }
   .row.wrap > .actions { width: 100%; padding-left: 42px; }
+  .row.wrap > .past { flex-basis: 100%; }
   .setting > .segment { width: 100%; }
   .setting > .segment button { flex: 1; padding: 0 6px; }
 }

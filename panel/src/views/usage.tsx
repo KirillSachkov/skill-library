@@ -29,7 +29,7 @@ export function UsagePage() {
         <Section key={t.id} title={t.title} side={<Link onClick={() => go('projects', t.id)}>{L('Open', 'Открыть')}</Link>}>
           <div className="box">{rows.map(({ x, usage }) => <SkillRow key={x.id} x={x} side={<>
             {kind === 'used' && <span className="dim nowrap"><UsageText u={usage} /></span>}
-            {kind === 'unused' && !x.byName && <Btn kind="small" title={L('Its description will not take place', 'Описание перестанет занимать место')} onClick={() => act('mode', { ids: [x.id], byName: true }, L('Written', 'Записано'))}>{L('By name', 'По имени')}</Btn>}
+            {kind === 'unused' && !x.byName && <Btn kind="small" title={L('Its description will not take place, only you will start it', 'Описание перестанет занимать место, запускать скилл будешь только ты')} onClick={() => act('mode', { ids: [x.id], byName: true }, L('Written', 'Записано'))}>{L('Hide from the agent', 'Скрыть от агента')}</Btn>}
           </>} />)}</div>
         </Section>
       ))}

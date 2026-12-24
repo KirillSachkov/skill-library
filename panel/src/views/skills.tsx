@@ -46,7 +46,7 @@ function All({ kind, set, selected, setSelected }: { kind: Kind; set: (c: Partia
   };
   const inPlace = every.filter(here);
   const list = inPlace.filter(is[kind]).filter(x => `${x.id} ${x.caption} ${x.description}`.toLowerCase().includes(q.trim().toLowerCase()));
-  const chips = ([['all', L('All', 'Все')], ['own', L('Mine', 'Мои')], ['author', L('From authors', 'От авторов')], ['versions', L('Several versions', 'Несколько версий')], ['name', L('By name only', 'Только по имени')], ['old', L('Not used', 'Не использовались')]] as [Kind, string][])
+  const chips = ([['all', L('All', 'Все')], ['own', L('Mine', 'Мои')], ['author', L('From authors', 'От авторов')], ['versions', L('Several versions', 'Несколько версий')], ['name', L('Only you start them', 'Запускаешь только ты')], ['old', L('Not used', 'Не использовались')]] as [Kind, string][])
     .map(([k, text]): [Kind, string, number] => [k, text, inPlace.filter(is[k]).length])
     .filter(([k, , n]) => n || k === 'all' || k === kind);
 
@@ -99,8 +99,8 @@ function All({ kind, set, selected, setSelected }: { kind: Kind; set: (c: Partia
           <Btn kind="small" onClick={() => toPack(chosen, clear)}>{L('To a pack', 'В пак')}</Btn>
           <Menu label={L('More', 'Ещё')} items={[
             { icon: 'pack', text: L('New pack of these', 'Новый пак из них'), run: () => open(<PackDialog start={chosen} />) },
-            { icon: 'name', text: L('By name only', 'Только по имени'), run: () => act('mode', { ids: chosen, byName: true }, L('Written', 'Записано')).then(clear) },
-            { icon: 'bot', text: L('Let the agent choose', 'Пусть агент выбирает сам'), run: () => act('mode', { ids: chosen, byName: false }, L('Written', 'Записано')).then(clear) },
+            { icon: 'name', text: L('Forbid agents to start them', 'Запретить агенту запускать'), run: () => act('mode', { ids: chosen, byName: true }, L('Written', 'Записано')).then(clear) },
+            { icon: 'bot', text: L('Let agents start them', 'Разрешить агенту запускать'), run: () => act('mode', { ids: chosen, byName: false }, L('Written', 'Записано')).then(clear) },
           ]} />
           <IconBtn icon="x" label={L('Clear', 'Снять выбор')} onClick={clear} />
         </div>

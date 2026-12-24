@@ -19,7 +19,7 @@ export function useSkillMenu() {
       { icon: 'plus', text: L('Install', 'Поставить'), run: () => place([x.id]) },
       { icon: 'pack', text: L('Add to a pack', 'Добавить в пак'), run: () => toPack([x.id]) },
       { icon: 'folder', text: L('A version for a project', 'Своя версия для проекта'), run: () => variant(x) },
-      { icon: 'name', text: x.byName ? L('Let the agent choose it', 'Пусть агент выбирает сам') : L('By name only', 'Только по имени'), run: () => act('mode', { ids: [x.id], byName: !x.byName }, L('Written', 'Записано')) },
+      { icon: 'name', text: x.byName ? L('Let the agent start it', 'Разрешить агенту запускать') : L('Forbid the agent to start it', 'Запретить агенту запускать'), run: () => act('mode', { ids: [x.id], byName: !x.byName }, L('Written', 'Записано')) },
       { icon: 'edit', text: L('Rename', 'Переименовать'), run: () => open(<Rename id={x.id} name={x.name} />) },
       null,
       ...(at.length ? [{ icon: 'x' as const, text: L('Take away everywhere', 'Убрать отовсюду'), run: () => act('dropAll', { id: x.id }, L(`${x.id} – taken away everywhere`, `${x.id} – убран отовсюду`)) }] : []),
@@ -89,7 +89,7 @@ export function SkillRow({ x, side, selected, onSelect }: { x: Skill; side?: Rea
     <div className={`row hover ${selected ? 'on' : ''}`}>
       {onSelect ? <span className="pick"><Dot skill={x} /><Check on={Boolean(selected)} label={L(`Choose ${x.id}`, `Выбрать ${x.id}`)} onChange={onSelect} /></span> : <Dot skill={x} />}
       <button className="grow cover" onClick={() => go('skill', x.id)}><b><Key id={x.id} /></b><span className="dim clip">{x.caption}</span></button>
-      {x.byName && <span className="tag wide-only">{L('by name', 'по имени')}</span>}
+      {x.byName && <span className="tag wide-only">{L('you start it', 'запускаешь ты')}</span>}
       {side}
     </div>
   );
@@ -106,7 +106,7 @@ export function SkillCard({ x, selected, onSelect }: { x: Skill; selected: boole
         <Menu label={L(`Actions: ${x.id}`, `Действия: ${x.id}`)} items={menu(x)} />
       </header>
       <p>{x.caption || L('No description', 'Без описания')}</p>
-      <footer><i>{L('Author', 'Автор')}</i><span className="clip">{authorOf(x)}</span><i>{L('Installed', 'Стоит')}</i><div><Where x={x} />{x.byName && <span className="tag">{L('by name', 'по имени')}</span>}{newsOf(s, x.id) && <span className="tag wait">{L('news', 'есть новое')}</span>}{x.findings.length > 0 && <span className="tag wait">{L('look', 'проверить')}</span>}</div></footer>
+      <footer><i>{L('Author', 'Автор')}</i><span className="clip">{authorOf(x)}</span><i>{L('Installed', 'Стоит')}</i><div><Where x={x} />{x.byName && <span className="tag">{L('you start it', 'запускаешь ты')}</span>}{newsOf(s, x.id) && <span className="tag wait">{L('news', 'есть новое')}</span>}{x.findings.length > 0 && <span className="tag wait">{L('look', 'проверить')}</span>}</div></footer>
     </article>
   );
 }

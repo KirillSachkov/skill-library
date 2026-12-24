@@ -14,11 +14,15 @@ const ago = time => {
 };
 const LONG = 200 * 1024 * 1024;
 
-export async function usage([only], on) {
-  const places = plan(only);
-  const logs = await used.scan(bytes => {
+export const DAYS = used.DAYS;
+export const readLogs = on =>
+  used.scan(bytes => {
     if (bytes > LONG && !on.json) console.error(L('Reading the session logs. The next time only the changed ones are read…', 'Читаю журналы сессий. В следующий раз – только изменившиеся…'));
   });
+
+export async function usage([only], on) {
+  const places = plan(only);
+  const logs = await readLogs(on);
   const { row } = used.counter(logs);
   const targets = places.map(({ target: t, exists, rows }) => ({
     id: t.id,

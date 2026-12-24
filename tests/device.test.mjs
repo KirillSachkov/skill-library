@@ -219,7 +219,7 @@ test('agents tells what each client really sees', posix, t => {
   w.save();
   w.saveDevice();
   clients(w, ['ship'], ['pdf:pdf']);
-  match(w.skl(['agents', 'site']), /by name only 1/);
+  match(w.skl(['agents', 'site']), /started only by you 1/);
 });
 
 test('a client that is still loading gets time', posix, t => {

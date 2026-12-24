@@ -105,7 +105,7 @@ export function adopt([only, name], on) {
   if (only && !name) return adoptFolder(only, on);
   const id = only && targetId(only);
   if (!id || !name) fail(L('Name a project and its skill: skl adopt <project> <skill>', 'Назови проект и его скилл: skl adopt <проект> <скилл>'));
-  const from = act.local(id, name);
+  const from = act.local(id, name, on.from);
   const lines = act.outward(from);
   const source = act.knownSource(rootOf(id) ?? USER, name);
   const say = () => {
@@ -116,7 +116,7 @@ export function adopt([only, name], on) {
     if (source) console.log(L(`It came from ${source}. To follow the author instead: skl get ${source}@${name}`, `Он пришёл из ${source}. Чтобы следить за автором: skl get ${source}@${name}`));
   };
   const data = { project: id, name, from, outward: lines, source };
-  const answer = change({ on, what: name, detail: L(`from ${titleOf(id)} to the library`, `из ${titleOf(id)} в библиотеку`), concerns: (t, n) => t.id === id && n === name }, () => act.adopt(id, name));
+  const answer = change({ on, what: name, detail: L(`from ${titleOf(id)} to the library`, `из ${titleOf(id)} в библиотеку`), undo: false, concerns: (t, n) => t.id === id && n === name }, () => act.adopt(id, name, on.from));
   const { key } = answer.result;
   return { ...answer, data: { ...data, key, ...answer.data }, say: () => (console.log(`${short(from)} → skills/${key}`), say(), answer.say()) };
 }
@@ -166,7 +166,7 @@ export function restore([item], on) {
   }
   const entry = trash.find(item);
   if (entry.copy || entry.local) {
-    if (!on.apply) return preview(entry, L(`${entry.name} will lie next to the skills of ${titleOf(entry.target)}, to compare`, `${entry.name} ляжет рядом со скиллами «${titleOf(entry.target)}», для сравнения`));
+    if (!on.apply) return preview(entry, L(`${entry.name} will lie in ${short(act.returnsTo(entry))}`, `${entry.name} ляжет в ${short(act.returnsTo(entry))}`));
     const back = act.restoreSkill(entry.id);
     back.after();
     return { data: back, say: () => console.log(short(back.to)) };
@@ -179,7 +179,7 @@ export function mode(args, on) {
   const to = args.at(-1);
   if (args.length < 2 || !['auto', 'name'].includes(to)) fail(L('skl mode <skill>... auto | name', 'skl mode <скилл>... auto | name'));
   const refs = args.slice(0, -1).map(act.skillRef);
-  const text = to === 'name' ? L('by name only', 'только по имени') : L('the agent chooses it', 'агент выбирает сам');
+  const text = to === 'name' ? L('only you start it', 'запускаешь только ты') : L('the agent and you start it', 'запускает агент и ты');
   const needed = refs.filter(ref => to === 'name' && act.neededBy(ref).length);
   // A changed mode is a changed text: the copies follow it everywhere.
   const names = new Set(refs.map(nameIn));

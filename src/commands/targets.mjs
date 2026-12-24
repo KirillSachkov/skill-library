@@ -9,7 +9,8 @@ import { usage } from '../context.mjs';
 import { checkAgents, findAgents, unknownHere } from '../device.mjs';
 import { fail } from '../errors.mjs';
 import { skillAt, temporaryDir } from '../files.mjs';
-import { decide, exclusive } from '../journal.mjs';
+import { PAST } from '../inspect.mjs';
+import { decide, exclusive, record } from '../journal.mjs';
 import { L } from '../lang.mjs';
 import { isAddress, isMinus, targetId } from '../packs.mjs';
 import { gitNote, label, plan } from '../plan.mjs';
@@ -81,12 +82,14 @@ export function change({ on, what, detail, goal, undo, names, concerns }, mutate
     return { changes, result, plan };
   };
   const { changes, result, plan } = on.apply ? exclusive(work) : work();
+  const away = result?.away ?? [];
   return {
     code: plan.code,
     result,
-    data: { decision: changes.map(c => ({ key: c.key, before: c.before && JSON.parse(c.before), after: c.after && JSON.parse(c.after) })), ...plan.data },
+    data: { ...(away.length && { away }), decision: changes.map(c => ({ key: c.key, before: c.before && JSON.parse(c.before), after: c.after && JSON.parse(c.after) })), ...plan.data },
     say() {
       for (const c of changes) if (c.key.startsWith('config/')) console.log(spoken(c));
+      if (away.length) console.log(L(`Leave their places, copies go to the trash: ${away.map(short).join(', ')}`, `Уйдут с места, копии в корзину: ${away.map(short).join(', ')}`));
       plan.say();
     },
   };
@@ -126,12 +129,39 @@ export function add([only, ...items], on) {
 export function drop([only, ...items], on) {
   if (!only || !items.length) fail(msg.nameTarget('drop'));
   const id = targetId(only) ?? fail(msg.noTarget(only, ['global', ...Object.keys(config.projects)].join(', ')));
+  const to = (on.to ?? '').split(',').filter(Boolean).map(t => targetId(t) ?? fail(msg.noTarget(t, Object.keys(config.projects).join(', '))));
+  const past = plan(id)[0].rows.filter(r => PAST.includes(r.code) && items.includes(r.name));
+  if (past.length) return dropPast(id, past, items, to, on);
   return change({ on, what: shortNames(items), detail: L(`from ${titleOf(id)}`, `из ${titleOf(id)}`), goal: id }, () => {
-    const to = (on.to ?? '').split(',').filter(Boolean).map(t => targetId(t) ?? fail(msg.noTarget(t, Object.keys(config.projects).join(', '))));
     const entries = items.map(item => (isMinus(item) ? item : act.entry(item)));
     for (const item of entries) act.dropItem(id, item);
     for (const target of to) for (const item of entries) act.addItem(target, item);
   });
+}
+
+// Skills the library does not have: their copies wait in the trash, a dead link just goes. With --to the library takes them first.
+function dropPast(id, rows, items, to, on) {
+  const odd = items.find(i => !rows.some(r => r.name === i));
+  if (odd) fail(L(`${odd} is in the library, name it separately`, `${odd} есть в библиотеке, назови его отдельно`));
+  const names = rows.map(r => r.name);
+  const what = names.join(', ');
+  if (to.length) {
+    const dead = rows.find(r => r.code === 'dead-link');
+    if (dead) fail(`${dead.name}: ${dead.state}`);
+    return change({ on, what, detail: L(`from ${titleOf(id)} to ${to.map(titleOf).join(', ')}`, `из ${titleOf(id)} в ${to.map(titleOf).join(', ')}`), undo: false, concerns: (t, name) => names.includes(name) && (t.id === id || to.includes(t.id)) }, () => {
+      const after = names.map(name => act.moveOut(id, name, to, on.from));
+      return Object.assign(() => after.forEach(run => run()), { away: after.flatMap(run => run.away) });
+    });
+  }
+  if (on.from) fail(L('--from goes with --to: without it every copy goes', '--from нужен вместе с --to: без него уходят все копии'));
+  const goes = rows.map(r => [r.name, act.pastCopies(id, r)]);
+  const places = goes.flatMap(([, list]) => list);
+  if (on.apply)
+    exclusive(() => {
+      goes.forEach(([name, list]) => act.toTrash(id, name, list));
+      record({ what, detail: L(`from ${titleOf(id)}, past the library`, `из ${titleOf(id)}, мимо библиотеки`), undo: false });
+    });
+  return { data: { places }, say: () => console.log(`${places.map(short).join('\n')}\n${on.apply ? L('Taken away. Copies wait in the trash: skl restore', 'Убрано. Копии ждут в корзине: skl restore') : L('Will go: copies to the trash, links for good. Repeat with --apply', 'Уйдут: копии в корзину, ссылки совсем. Повтори с --apply')}`) };
 }
 
 export function runSync([only], on) {
@@ -152,7 +182,7 @@ export function settle([only, name], on) {
     fail(L('Name a place, a skill and the choice: skl settle <target> <skill> --keep all | here | library', 'Назови место, скилл и выбор: skl settle <цель> <скилл> --keep all | here | library'));
   if (!on.apply) return { data: { target: id, name, keep }, say: () => console.log(`${KEEP[keep]?.() ?? L(`${keep} stays here`, `Здесь останется ${keep}`)}\n${L('Repeat with --apply', 'Повтори с --apply')}`) };
   const everywhere = ['all', 'mine'].includes(keep);
-  return change({ on, what: name, detail: L(`settled in ${titleOf(id)}`, `выбор в ${titleOf(id)}`), concerns: (t, n) => n === name && (everywhere || t.id === id) }, () => act.settle(id, name, keep));
+  return change({ on, what: name, detail: L(`settled in ${titleOf(id)}`, `выбор в ${titleOf(id)}`), concerns: (t, n) => n === name && (everywhere || t.id === id) }, () => act.settle(id, name, keep, on.from));
 }
 
 // One project gets its own version of a common skill.
@@ -213,7 +243,8 @@ export async function look(only) {
   const global = present.find(t => t.id === 'global');
   // Global skills are checked in an empty folder, so that no project skills mix in.
   const empty = temporaryDir('skl-empty-');
-  const seen = t => t.skills.filter(s => s.path && skillAt(s.path)).map(s => {
+  // A skill in a folder of one agent is not expected from the others.
+  const seen = t => t.skills.filter(s => s.code !== 'aside' && s.path && skillAt(s.path)).map(s => {
     const { claude, codex } = details(s.path).manual;
     return { name: s.name, manual: claude || codex, seen: s.seen, spared: s.spared };
   });

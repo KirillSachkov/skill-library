@@ -4,11 +4,29 @@ import { call } from './api';
 import { L, projects } from './i18n';
 import { nameOf, places, type Problem } from './model';
 import { useStore } from './store';
-import type { Clash, Patch, Row, Target } from './types';
+import type { Clash, Past, Patch, Row, Target } from './types';
 import { Btn, Confirm, Diff, Icon, Key, Mark, Section } from './ui';
 
 // The place has a text of its own: it goes to everybody, stays here as a version, or gives way to the library's.
 const CHANGED = ['edited', 'clash', 'foreign', 'dropped-edited'];
+
+// A skill the library does not have. Different texts: a button for each folder, the others go to the trash.
+export const PAST = ['stranger', 'stranger-differs', 'aside', 'dead-link'];
+export function PastSide({ place, x }: { place: string; x: Pick<Past, 'name' | 'code'> & Partial<Past> }) {
+  const { s, act } = useStore();
+  const inside = L(`${x.name} – in the library`, `${x.name} – в библиотеке`);
+  const folders = (x.texts ?? []).length > 1 ? x.texts! : [undefined];
+  if (x.code === 'dead-link') return <Btn kind="small" onClick={() => act('away', { target: place, name: x.name }, L('The link is taken away', 'Ссылка убрана'))}>{L('Take the link away', 'Убрать ссылку')}</Btn>;
+  return <>
+    {folders.map(from => {
+      const text = from ? L(`Take from ${from}`, `Взять из ${from}`) : x.other ? L('This text for all', 'Этот текст для всех') : L('To the library', 'В библиотеку');
+      return <Btn key={from ?? ''} kind="small" onClick={() => (x.other ? act('settle', { target: place, name: x.name, keep: 'all', from }, inside) : act('adopt', { target: place, name: x.name, from }, inside))}>{text}</Btn>;
+    })}
+    {x.other && <Btn kind="small" onClick={() => act('settle', { target: place, name: x.name, keep: 'library' }, inside)}>{L('Library text', 'Взять из библиотеки')}</Btn>}
+    {place === 'global' && <Btn kind="small" title={L('The library will not ask about it any more', 'Библиотека больше не будет о нём спрашивать')} onClick={() => act('keep', { names: [x.name] }, L(`${x.name} – stays as it is`, `${x.name} – остаётся как есть`))}>{L('Leave', 'Оставить')}</Btn>}
+    <Btn kind="small" title={L(`Waits in the trash for ${s.trashDays} days`, `${s.trashDays} дней полежит в корзине`)} onClick={() => act('away', { target: place, name: x.name }, L(`${x.name} – in the trash`, `${x.name} – в корзине`))}>{L('Take away', 'Убрать')}</Btn>
+  </>;
+}
 
 export function Decide({ p }: { p: Problem }) {
   const { s, act, open, go } = useStore();
@@ -30,7 +48,7 @@ export function Decide({ p }: { p: Problem }) {
       </ul>
     : waits ? <div className="dim">{L('For all: both texts wait to be finished by hand. Or choose another way', 'Для всех: оба текста ждут, когда их закончат вручную. Или выбери другое')}</div>
     : row.rivals?.some(r => r.above) ? <div className="dim">{L('Agents take the global one. For a version of its own, switch the skill off globally and on in the projects that need it.', 'Агенты берут глобальный. Чтобы работала своя версия, выключи глобальный и включи скилл в нужных проектах.')}</div>
-    : ['conflict', 'gone', 'missing', 'unlisted', 'needed', 'idle-minus', 'twin-differs'].includes(row.code) ? null
+    : ['conflict', 'gone', 'missing', 'unlisted', 'needed', 'idle-minus', 'twin-differs', 'client-differs', 'doubled'].includes(row.code) ? null
     : row.advice && <div className="dim">{row.advice}</div>;
 
   return (
@@ -45,6 +63,8 @@ export function Decide({ p }: { p: Problem }) {
             {!isAll && <Btn kind="small" onClick={() => settle('here')}>{L('Only here', 'Только здесь')}</Btn>}
             {back(row.code === 'dropped-edited' ? L('Take away', 'Убрать') : L('Library text', 'Вернуть из библиотеки'))}
           </>}
+          {row.code === 'client-differs' && row.texts?.map(from => <Btn key={from} kind="small" onClick={() => (row.ref ? act('settle', { target: t.id, name: row.name, keep: 'all', from }, L('Written', 'Записано')) : act('adopt', { target: t.id, name: row.name, from }, L('Written', 'Записано')))}>{L(`Take from ${from}`, `Взять из ${from}`)}</Btn>)}
+          {row.code === 'doubled' && <Btn kind="small" onClick={() => settle('library')}>{L('Take the copy away', 'Убрать копию')}</Btn>}
           {row.code === 'client-differs' && row.ref && back(L('Library text', 'Вернуть из библиотеки'))}
           {row.code === 'twin-differs' && away}
           {row.code === 'unlisted' && <><Btn kind="small" onClick={() => toggle(row.name, true)}>{L('Keep here', 'Оставить здесь')}</Btn>{away}</>}

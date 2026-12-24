@@ -11,16 +11,25 @@ Start with `skl doctor` and `skl status --json`, and skip what is already done.
    Add, edit, update or remove skills in any project with the `skill-library` skill (the `skl` command). Every skill has its original in the library; the folder in a project is a copy.
    ```
 
-3. **Projects.** Ask where the user keeps projects, then `skl scan <folder>`; the whole home folder, `skl scan --all`, only when they agree. Name the projects with skills and those they work in now, and connect **one** first: `skl add <project folder>`. Go through step 4 with it, let the user see the result, then connect the others. The files stay in the project: in `.agents/skills`, which most agents read, and the other agents' folders get links to them. The library takes a copy of each skill once it is committed on `main`. A project whose skills must stay out of the library: `skl set <project> store no`. Done when `skl status` lists every chosen project.
-4. **Skills they already have.** Save what Git does not hold before anything moves: copy the agents' global skill folders to `~/skills-before-library` with links resolved (`cp -RL`), and have the project's skill folders committed. Then show one table, a row for each skill that `skl status` and the scan found: skill, where it stands now, where it will stand. Move nothing until the user has agreed to the table. The places:
-   - a skill of a project → `skl sync <project> --apply` brings it to the library by itself;
-   - the same skill in several projects → the same text needs nothing; for a different one ask whether it should be one skill or a version of that project: `skl settle <project> <skill> --keep all` or `here`;
-   - a global one → `skl adopt global <skill>`, or `skl keep <skill>` when another program brought it;
-   - someone's, and `adopt` names the source → `skl get <owner/repo@name>` and follow the author;
-   - no longer needed → `skl remove`, and it waits in the trash.
+3. **One table.** Ask where the user keeps projects, then `skl scan <folder> --json`; the whole home folder, `skl scan --all`, only when they agree. `skills` holds every skill that is not settled yet: `copies` say where it lies, and copies with the same `text` number are the same; `usage` counts the loads in 30 days and names the projects they came from; `advice` names the question. Show it as one table with a row for each skill: skill, where it lies now, how often and where it was called, what you propose and why. The proposals:
 
-   Done when `skl status` names no skill that waits for a decision.
-5. **Global or in projects.** Global skills take every agent's attention in every folder. Propose to keep there the ones needed everywhere and to give the others to their projects: `skl drop global <skill> --to <project>,<project>`. When `skl status` says that descriptions do not fit, name the heaviest ones and offer `skl mode <skill> name`.
+   | `advice` | Propose |
+   | --- | --- |
+   | `dead-link` | take the link away: `skl drop <place> <skill>` |
+   | `choose` | agents read different texts in one place. Compare them, tell the difference in a sentence, recommend one: `skl adopt <place> <skill> --from <folder>` |
+   | `compare` | different texts in different places. One skill for everybody: `skl settle <place> <skill> --keep all`, or a version of the project: `--keep here` |
+   | `twin` | keep it global when several projects call it, otherwise only in the projects: `skl drop global <skill>` |
+   | `aside` | it lies in the folder of one agent. Move it to the common one, so that every agent sees it: `skl adopt <place> <skill>` |
+   | `idle` | nobody called it: `skl drop global <skill>`, it waits in the trash for 30 days. Ask first whether it is for a rare task |
+   | `move` | called only in one or two projects: `skl drop global <skill> --to <project>,<project>` |
+   | `global` | called in many places: `skl adopt global <skill>` |
+   | `ask` | no data about use. Read the description, propose global or projects, and ask |
+   | `shared`, `project` | nothing: the library takes the skill from its project with sync |
+   | `loose` | lies outside projects: `skl adopt <folder>` when the user needs it |
+
+   A global skill of another program stays with it: `skl keep <skill>`. When `adopt` names the author of a skill, `skl get <owner/repo@name>` follows the author. Global skills take every agent's attention in every folder, so propose to keep there only what is needed everywhere. Done when the user has agreed to every row; nothing has moved yet.
+4. **Projects.** First save what Git does not hold: copy the agents' global skill folders to `~/skills-before-library` with links resolved (`cp -RL`, a dead link is left out), and have the projects' skill folders committed. Connect **one** project: `skl add <project folder>`, then `skl sync <project> --apply`. The files stay in the project: in `.agents/skills`, which most agents read, and the other agents' folders get links to them. The library takes a copy of each skill once it is committed on `main`. Let the user see the result, then connect the others from the table and those they work in now. A project whose skills must stay out of the library: `skl set <project> store no`. Done when `skl status` lists every chosen project.
+5. **Carry the table out.** Run the agreed commands, plan first, then `--apply`: the projects' rows, then the global ones, because `--to` needs a connected project. Then `skl scan` again: done when it shows no question the user has not answered. When `skl status` says that descriptions do not fit, name the heaviest ones and offer `skl mode <skill> name`.
 6. **Packs.** When two projects need the same set of two or more skills, propose a pack with a clear “when”: `skl pack new <pack> --when "…" <skill>…`, then `skl add <project> <pack>`.
 7. **A copy outside this computer.** Offer a private repository for the library folder, for a backup and for other computers. After the user agrees, create it with their Git service, add it as `origin`, then `skl save --apply`. Without a repository the same command keeps the history on this computer.
 8. **Finish.** `skl sync --apply`, then `skl doctor` ends without `✗` and `skl agents` shows that every agent sees its skills; name whatever is left. Running chats keep their old list of skills, so ask the user to open a new one and say “show which skills are installed here”. When that is right, offer to delete `~/skills-before-library`. Write the user's own rules that `skills.json` cannot hold to `RULES.md` in the library folder. Commit the changed projects by their own rules; where there are none, ask the user.

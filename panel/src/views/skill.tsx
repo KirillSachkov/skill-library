@@ -48,7 +48,11 @@ export function SkillPage() {
           <Places x={x} />
           <Versions x={x} />
           <Readers x={x} />
-          <Section title={L('Who calls it', 'Кто вызывает')}><Segment label={L('Who calls it', 'Кто вызывает')} value={x.byName ? 'name' : 'auto'} onChange={v => act('mode', { ids: [x.id], byName: v === 'name' }, L('Written', 'Записано'))} items={[['auto', L('The agent itself', 'Агент сам')], ['name', L('Only by name', 'Только по имени')]]} /></Section>
+          <Section title={L('Who starts it', 'Кто запускает')}><div className="options"><div>
+            <Segment label={L('Who starts it', 'Кто запускает')} value={x.byName ? 'name' : 'auto'} onChange={v => act('mode', { ids: [x.id], byName: v === 'name' }, L('Written', 'Записано'))} items={[['auto', L('The agent and you', 'Агент и ты')], ['name', L('Only you', 'Только ты')]]} />
+            <span className="dim">{x.byName ? L(`The agent does not see the skill until you name it: /${x.name} in Claude Code, $${x.name} in Codex`, `Агент не видит скилл, пока ты его не назовёшь: /${x.name} в Claude Code, $${x.name} в Codex`) : L('The agent takes the skill when it fits the task. You can call it by name too', 'Агент берёт скилл, когда тот подходит к задаче. Можешь позвать и по имени')}</span>
+            {x.byName && x.neededBy.length > 0 && <span className="dim">{L(`${x.neededBy.join(', ')} may not find it`, `Его может не найти ${x.neededBy.join(', ')}`)}</span>}
+          </div></div></Section>
           <Facts x={x} />
         </aside>
       </div>
@@ -124,7 +128,7 @@ function Facts({ x }: { x: Skill }) {
   const rows: [string, React.ReactNode][] = [
     [L('Author', 'Автор'), x.author ? <span className="mono">{sourceName(x.author)}</span> : L('me', 'я')],
     ...(x.base ? [[L('Made from', 'Сделан из'), names([x.base])] as [string, React.ReactNode]] : []),
-    ...(x.author && !x.base ? [[L('Version', 'Версия'), <SourceSide source={x.author} full />] as [string, React.ReactNode]] : []),
+    ...(x.author && !x.base ? [[L('Version', 'Версия'), <div className="line"><SourceSide source={x.author} full /></div>] as [string, React.ReactNode]] : []),
     [L('Size', 'Размер'), `${files(x.files)}, ${num(x.size)} ${L('characters', 'знаков')}`],
     [L('In context', 'В контексте'), x.byName ? L('nothing until called', 'ничего, пока не позвали') : L(`${num(x.name.length + x.description.length)} characters`, `${num(x.name.length + x.description.length)} знаков`)],
     ...(x.usage ? [[L(`In ${s.days} days`, `За ${s.days} дней`), <UsageText u={x.usage} full />] as [string, React.ReactNode]] : []),

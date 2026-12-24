@@ -6,6 +6,10 @@ export const states = {
   ok: () => L('ok', 'ок'),
   local: () => L('only here', 'только здесь'),
   stranger: () => L('not from the library', 'не из библиотеки'),
+  'stranger-differs': where => L(`not from the library, different texts: ${where}`, `не из библиотеки, разные тексты: ${where}`),
+  aside: where => L(`lies outside the common folder: ${where}`, `лежит вне общей папки: ${where}`),
+  doubled: where => L(`one more copy in ${where}`, `ещё одна копия в ${where}`),
+  'dead-link': () => L('a link that leads nowhere', 'ссылка в никуда'),
   new: () => L('new, the library does not have it yet', 'новый, в библиотеке его ещё нет'),
   listed: () => L('from the library, goes on the list here', 'из библиотеки, запишется в список'),
   draft: () => L('changed here, waits for a commit in main', 'изменён здесь, ждёт коммита в main'),
@@ -42,6 +46,7 @@ export const states = {
   'idle-minus': () => L('this minus removes nothing', 'минус ничего не убирает'),
 };
 
+const quoted = folder => (/\s/.test(folder) ? `"${folder}"` : folder);
 export const msg = {
   // --- Entries and commands
   failed: () => L('Failed', 'Не получилось'),
@@ -97,11 +102,14 @@ export const msg = {
 
   // --- Advice
   fixFlaws: () => L('fix the skill in the library, skills/', 'исправь скилл в библиотеке, в skills/'),
-  choose: (id, name) =>
-    L(
-      `compare and choose: skl settle ${id} ${name} --keep all (this text for everybody), here (a version of this project only) or library (the library's text)`,
-      `сравни и выбери: skl settle ${id} ${name} --keep all (этот текст для всех), here (своя версия только здесь) или library (текст библиотеки)`,
-    ),
+  // A global skill is one for everybody: it has no version of its own.
+  choose: (id, name) => {
+    const here = id === 'global' ? '' : L(', here (a version of this project only)', ', here (своя версия только здесь)');
+    return L(
+      `compare and choose: skl settle ${id} ${name} --keep all (this text for everybody)${here} or library (the library's text)`,
+      `сравни и выбери: skl settle ${id} ${name} --keep all (этот текст для всех)${here} или library (текст библиотеки)`,
+    );
+  },
   unlisted: (id, name) => L(`put it on the list: skl add ${id} ${name}, or delete the folder`, `запиши его: skl add ${id} ${name} – или удали папку`),
   freePlace: () => L('move these files away and run sync again', 'убери оттуда эти файлы и повтори sync'),
   gone: id => L(`not needed here: skl drop ${id} <name>; bring it back: skl settle ${id} <name> --keep library`, `здесь не нужен: skl drop ${id} <имя>; вернуть: skl settle ${id} <имя> --keep library`),
@@ -117,8 +125,18 @@ export const msg = {
       `${key}: the same lines were changed in both texts (${files}). Both stand with marks in ${at}. Finish the text there, then: skl resolve ${key} --apply`,
       `${key}: в обоих текстах изменены одни и те же строки (${files}). Оба, с метками, лежат в ${at}. Доведи текст там, затем: skl resolve ${key} --apply`,
     ),
-  oneOfTwo: () =>
-    L('keep the right text in .agents/skills, delete the other and run sync again', 'нужный текст оставь в .agents/skills, другой удали и повтори sync'),
+  chooseText: (command, id, name, folders) => {
+    const say = folder => `skl ${command} ${id} ${name}${command === 'settle' ? ' --keep all' : ''} --from ${quoted(folder)}`;
+    return L(`compare and name the right one, the others go to the trash: ${folders.map(say).join(msg.or())}`, `сравни и назови нужный, остальные уйдут в корзину: ${folders.map(say).join(msg.or())}`);
+  },
+  aside: (id, name) => L(`into the library and to the common folder: skl adopt ${id} ${name}`, `в библиотеку и в общую папку: skl adopt ${id} ${name}`),
+  doubled: (id, name, others) => {
+    const away = `skl settle ${id} ${name} --keep library`;
+    if (!others.length) return L(`the agent sees the skill twice, take the copy away: ${away}`, `агент видит скилл дважды, убрать копию: ${away}`);
+    const take = others.map(f => `skl settle ${id} ${name} --keep all --from ${quoted(f)}`).join(msg.or());
+    return L(`its text differs. For everybody: ${take}. Not needed: ${away}`, `текст в ней другой. Для всех: ${take}. Не нужен: ${away}`);
+  },
+  deadLink: (id, name) => L(`take it away: skl drop ${id} ${name}`, `убрать: skl drop ${id} ${name}`),
   oneFolder: (dir, main) =>
     L(`${dir} is a link to ${main}: make it an ordinary folder, or give the skill to all agents`, `${dir} – ссылка на ${main}: сделай её обычной папкой или дай скилл всем агентам`),
   sharedAgents: list => L(`${list} read one folder, so the skill is for all of them or for none`, `${list} читают одну папку, поэтому скилл виден им всем или никому`),
@@ -196,7 +214,7 @@ export const msg = {
   agentError: why => L(`not checked: ${why}`, `не проверен: ${why}`),
   sees: count => L(`sees ${count}`, `видит ${count}`),
   byFolders: () => L(' (by folders, not asked)', ' (по папкам, без опроса)'),
-  byNameOnly: count => L(`by name only ${count}`, `только по имени ${count}`),
+  byNameOnly: count => L(`started only by you ${count}`, `запускаешь только ты ${count}`),
   doesNotSee: list => L(`DOES NOT SEE: ${list}`, `НЕ ВИДИТ: ${list}`),
   seesAnyway: list => L(`sees although not meant for it: ${list}`, `видит, хотя ему не назначены: ${list}`),
   seesTwice: list => L(`sees twice: ${list}`, `видит дважды: ${list}`),

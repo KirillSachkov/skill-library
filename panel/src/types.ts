@@ -7,6 +7,8 @@ export type Skill = {
   caption: string; description: string; byName: boolean; lines: number; size: number; files: number; flaws?: string;
   findings: Finding[]; usage: Loads | null; needs: string[]; neededBy: string[]; only: string[] | null;
 };
+// A skill past the library. texts: a folder for each different text. other: the library has one more under this name.
+export type Past = { name: string; code: string; state: string; texts: string[]; other: boolean; path: string | null; description: string };
 export type LoadState = 'used' | 'unused' | 'unknown';
 // Null: it does not stand there. byAgent: the agent chose it, byPerson: the person named it.
 export type Loads = { state: LoadState; count: number; byAgent: number; byPerson: number; last: number | null };
@@ -14,7 +16,7 @@ export type Row = {
   // id: the skill of the library that stands here. key: the name a new or changed text will get there.
   id: string | null; name: string; ref: string | null; key: string | null; packs: string[]; code: string; state: string; advice: string | null;
   todo: 'install' | 'remove' | 'take' | null; stop: boolean; warn: boolean; fp: string | null; path: string | null;
-  local: boolean; found: boolean; by?: string; owners?: { label: string }[]; rivals?: { ref: string; above: boolean }[]; usage: Loads | null;
+  local: boolean; found: boolean; texts?: string[]; other?: boolean; by?: string; owners?: { label: string }[]; rivals?: { ref: string; above: boolean }[]; usage: Loads | null;
 };
 export type Usage = { agent: string | null; chars: number; limit: number | null; free?: boolean };
 export type Target = {
@@ -40,7 +42,7 @@ export type State = {
   library: { path: string; git: { own: boolean; project: string; branch: string; remote: boolean; ahead: number; behind: number; dirty: string[] } | null };
   agents: Agent[]; readers: { id: string; title: string }[]; others: Agent[]; allAgents: { id: string; title: string }[]; targets: Target[]; skills: Skill[]; packs: Pack[];
   sources: { id: string; commit: string; before: string | null }[]; updates: Update[]; clashes: Clash[];
-  strangers: { name: string; path: string; description: string }[];
+  strangers: Past[];
   closed: { name: string; why: string }[]; trash: { id: string; name: string; at: string; copy: boolean; target: string | null }[]; trashDays: number;
   log: LogEntry[]; rules: { level: 'stop' | 'look'; title: string }[];
 };

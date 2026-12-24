@@ -10,7 +10,10 @@ const DIR = path.join(DEVICE_DIR, 'trash');
 export const DAYS = 30;
 
 export function put(entry, folder) {
-  const id = `${Date.now().toString(36)}-${entry.name}`;
+  // Two copies of one skill may go in the same millisecond.
+  let now = Date.now();
+  while (fs.existsSync(path.join(DIR, `${now.toString(36)}-${entry.name}`))) now++;
+  const id = `${now.toString(36)}-${entry.name}`;
   const at = path.join(DIR, id);
   if (folder) move(folder, path.join(at, 'skill'));
   writeJson(path.join(at, 'entry.json'), { ...entry, id, at: new Date().toISOString(), library: LIB, folder: Boolean(folder) });

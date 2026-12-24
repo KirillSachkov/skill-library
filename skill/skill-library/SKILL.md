@@ -47,12 +47,13 @@ Agents take a global skill over a project's one with the same name. For a versio
 | Add a project | `skl add <folder>`, or at once with packs and skills. The library takes the skills it has |
 | Someone's skill | `skl find <words>`, `skl get <owner/repo@name>`, then `add` with the same address |
 | News from authors, and from a common skill for its versions | `skl update`, `skl update --apply`, then `skl sync`; the user's own lines stay |
-| A global skill of another program | `skl adopt global <skill>` takes it, `skl keep <skill>` leaves it alone |
+| A skill the library does not have, or two agents have different texts of one | `skl adopt <place> <skill>` takes it, with `--from <folder>` when the texts differ; `skl keep <skill>` leaves a global one alone; `skl drop <place> <skill>` takes it or a dead link away |
+| A mess: what lies where, what is the same, what is not used | `skl scan`: a table with a question for each skill the library has not settled. The proposals for each `advice` are in step 3 of [setup.md](setup.md) |
 | Find skills on the disk, only when the user asks | `skl scan <folder>`, the home folder `skl scan --all`; then `skl add <project folder>` or `skl adopt <skill folder>` |
 | Rename, delete | `skl rename`, `skl remove`, back with `skl restore` |
 | Sets of skills | `skl pack new, add, drop, edit, rename, delete` |
 | Give a skill only to some agents | `skl only <skill> claude-code`, back with `all`; agents that read one folder get it together, and the command names them |
-| Call by name only | `skl mode <skill> name`, back with `auto` |
+| Only the user starts it, the agent does not take it by itself | `skl mode <skill> name`, back with `auto` |
 | How a project lives with the library | `skl set <project> files copies` for colleagues on Windows, `edits take` or `leave` instead of the question, `store no` to keep its own skills out of the library |
 | Skills for an agent that lives elsewhere, a server for example | `skl add <folder in the library> <skill>... --flat`: that folder holds the skills themselves, and the agent reads it from a clone of the library |
 | Which skills are used, which only take context | `skl usage [place]`: loads in 30 days. Name the `not used` ones and let the user choose for each: `skl mode <skill> name`, `skl drop` or leave it. `no data` says nothing about use: report it as unknown |
