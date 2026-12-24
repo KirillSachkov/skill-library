@@ -1,10 +1,10 @@
 // A skill in lists: its card, its row and what can be done with it.
 import type { ReactNode } from 'react';
-import { L, projects } from './i18n';
+import { day, L, loads, projects } from './i18n';
 import { isGlobal, isLibrary, places, target } from './model';
 import { Pick, Rename, usePlacing } from './dialogs';
 import { useStore } from './store';
-import type { Skill } from './types';
+import type { Loads, Skill } from './types';
 import { Check, Confirm, Dot, Menu, type MenuItem } from './ui';
 
 export function useSkillMenu() {
@@ -77,6 +77,13 @@ export function Where({ x }: { x: Skill }) {
   if (isGlobal(s, x.id)) return <span>{L('Global', 'Глобально')}</span>;
   if (!at.length) return <span className="dim">{L('Not installed', 'Не стоит')}</span>;
   return <span className="clip">{at.length === 1 ? at[0].title : projects(at.length)}</span>;
+}
+
+// How often a skill was loaded; full adds who called it and when.
+export function UsageText({ u, full }: { u: Loads; full?: boolean }) {
+  if (u.state !== 'used') return <>{u.state === 'unused' ? L('not used', 'не использовался') : L('no data', 'нет данных')}</>;
+  const who = [u.byAgent && L(`the agent ${u.byAgent}`, `агент ${u.byAgent}`), u.byPerson && L(`you ${u.byPerson}`, `ты ${u.byPerson}`)].filter(Boolean).join(', ');
+  return <>{loads(u.count)}{full ? `: ${who}. ${L('Last', 'Последняя')} – ${day(u.last!)}` : <span className="wide-only"> · {who}</span>}</>;
 }
 
 export function SkillRow({ x, side, selected, onSelect }: { x: Skill; side?: ReactNode; selected?: boolean; onSelect?: () => void }) {

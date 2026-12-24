@@ -5,6 +5,7 @@ import { pack } from './commands/packs.mjs';
 import * as skills from './commands/skills.mjs';
 import * as targets from './commands/targets.mjs';
 import { update } from './commands/updates.mjs';
+import { usage } from './commands/usage.mjs';
 import * as cfg from './config.mjs';
 import { packageVersion, refreshOwnSkill } from './device.mjs';
 import { fail } from './errors.mjs';
@@ -27,6 +28,7 @@ const COMMANDS = {
   uninstall: { run: program.uninstall, free: true, options: ON, use: '', about: () => L('leave and remove the program, skills stay', 'отключить и удалить программу, скиллы останутся') },
   ui: { run: ui, options: { port: 'number', 'no-open': true }, use: '', about: () => L('open the panel in the browser', 'открыть панель в браузере') },
   status: { run: targets.status, options: { check: true }, use: '[target]', about: () => L('what is installed and what differs', 'что стоит и что расходится') },
+  usage: { run: usage, options: {}, use: '[target]', about: () => L('how often each skill is loaded and which are not used', 'как часто загружают каждый скилл и какие не используются') },
   sync: { run: targets.runSync, options: { ...ON, only: 'a,b', at: 'folder' }, use: '[target]', about: () => L('bring folders to what is written', 'привести папки к записанному') },
   add: { run: targets.add, options: { ...ON, name: 'name', flat: true, accept: true }, use: '<target> [pack|skill]...', about: () => L('install; a new project is named by its folder', 'поставить; новый проект назови его папкой') },
   drop: { run: targets.drop, options: { ...ON, to: 'a,b' }, use: '<target> <pack|skill>...', about: () => L('take away; --to moves to projects', 'убрать; --to переносит в проекты') },
@@ -57,7 +59,7 @@ const COMMANDS = {
 const COMMON = { json: true, library: 'folder', help: true };
 
 function help() {
-  const groups = [['init', 'connect', 'use', 'locate', 'doctor', 'upgrade', 'leave', 'uninstall'], ['ui', 'status', 'sync', 'add', 'drop', 'settle', 'files', 'forget', 'agents'], ['scan', 'keep', 'find', 'get', 'new', 'adopt', 'move', 'rename', 'mode', 'only', 'remove', 'restore', 'check', 'update', 'pack'], ['pull', 'save', 'log', 'undo']];
+  const groups = [['init', 'connect', 'use', 'locate', 'doctor', 'upgrade', 'leave', 'uninstall'], ['ui', 'status', 'usage', 'sync', 'add', 'drop', 'settle', 'files', 'forget', 'agents'], ['scan', 'keep', 'find', 'get', 'new', 'adopt', 'move', 'rename', 'mode', 'only', 'remove', 'restore', 'check', 'update', 'pack'], ['pull', 'save', 'log', 'undo']];
   const width = 58;
   const lines = groups.map(g => g.map(n => `  ${`skl ${n} ${COMMANDS[n].use}`.trim().padEnd(width)} ${COMMANDS[n].about()}`).join('\n'));
   return `${L('Skill Library – one folder with skills for every agent, project and computer.', 'Skill Library – одна папка со скиллами для всех агентов, проектов и компьютеров.')}

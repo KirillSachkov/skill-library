@@ -36,5 +36,5 @@ export const updates = (s: State) => s.sources.filter(x => x.update);
 // A version that changes nothing here does not ask for attention.
 export const news = (s: State) => updates(s).filter(x => x.update!.skills.length);
 export const isOver = (t: Target) => Boolean(t.chars.limit && t.chars.chars > t.chars.limit);
-export const isOld = (s: State, x: Skill) => s.opened && isLibrary(x) && !x.absent && !x.opened;
+export const isUnused = (x: Skill) => x.usage?.state === 'unused';
 export const agentTitle = (s: State, id: string | null) => [...s.agents, ...s.others].find(a => a.id === id)?.title ?? id ?? '';

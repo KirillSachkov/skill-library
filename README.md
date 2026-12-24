@@ -59,6 +59,7 @@ Skills are created, found and installed by the agent: it reads someone's skill b
 - “Create a skill for our releases, only for this project.”
 - “Add this project to the library with the `code` pack.”
 - “Collect these three into a pack and connect it to two projects.”
+- “Which skills do I not use?”
 - “Check my skills for new versions.”
 
 **Or open the panel:** `skl ui`
@@ -78,6 +79,7 @@ skl pack new code --when "the project holds code" tdd code-review --apply
 skl add shop code --apply
 skl status                                       # what stands where, and what appeared past the library
 skl scan ~/work                                  # look for skills in a folder; --all looks everywhere
+skl usage                                        # how often each skill was loaded, and which were not used
 skl update                                       # new versions with their changes
 skl undo                                         # take the last decision back
 ```
@@ -112,7 +114,7 @@ your library (a folder in Git)
 | `~/.agents/skills`, `~/.claude/skills` and the like | skills for all projects | `skl` |
 | `<project>/.agents/skills`, `.claude/skills` | skills of one project, saved in its Git | `skl` places library skills, the project's own ones are edited there |
 | `~/.config/skill-library` | settings of this computer: agents, project folders; the journal and the trash | `skl` |
-| `~/.cache/skill-library` | downloaded skills of others, may be deleted | `skl` |
+| `~/.cache/skill-library` | downloaded skills of others and the counted loads, may be deleted | `skl` |
 
 `skl doctor` shows these places on your computer. `XDG_CONFIG_HOME` and `XDG_CACHE_HOME` are respected; on Windows the settings are in `%APPDATA%`.
 
@@ -123,6 +125,17 @@ your library (a folder in Git)
 3. **The whole disk, when you ask.** `skl scan <folder>`, `skl scan --all` or the button in the panel finds projects and forgotten skills. It reads names only, and skips packages, caches and folders of programs.
 
 The project itself needs none of this. Its skills are files in its own Git, and a colleague without the library sees the same skills. When colleagues use Windows, where Git may not write links, `skl files <project> copies` puts files into every agent's folder.
+
+### Which skills are used
+
+`skl usage` and **Control → Usage** in the panel show how many times each skill was loaded in the last 30 days, globally and in every project, and which ones only take place in the context. They tell apart the loads the agent chose and the ones you called by name.
+
+- **The source is the session logs** that Claude Code (`~/.claude/projects`) and Codex (`~/.codex/sessions`, `archived_sessions`) already keep. The program only reads them: no hooks, nothing is sent. Its cache holds the log's name, size and time, the skill's folder, the time of the load and who called it, no text of a conversation. The next run reads only the changed logs.
+- **A load** in Claude Code is a call of the skill. In Codex it is a command that reads the `SKILL.md` of a certain skill, once a session, or a skill you named.
+- **“No data” is not “not used”.** It stands where the agents that see the skill left no logs, some logs could not be read, or a skill with this name was loaded from a folder that is gone. Codex packs older logs: reading them needs Node.js 22.15 or the `zstd` command.
+- **Other agents** keep no logs the program knows. A skill that only Cursor loads may look unused when Claude Code sees it too, so check the line about the logs.
+
+Nothing is removed by itself: you decide.
 
 ### Agents
 

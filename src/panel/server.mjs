@@ -98,7 +98,7 @@ function page(res, name) {
 // Every action runs in a process of its own: it reads the files afresh, also which library this computer has now, and a slow download does not stop the panel.
 // Changes go one by one.
 let queue = Promise.resolve();
-const READS = new Set(['state', 'skill', 'opened', 'agents', 'near', 'search']);
+const READS = new Set(['state', 'skill', 'usage', 'agents', 'near', 'search']);
 function work(request) {
   const worker = path.join(HERE, 'worker.mjs');
   const start = () =>

@@ -69,7 +69,6 @@ main { min-width: 0; overflow: auto; container: main / inline-size; scrollbar-gu
 .section-head .icon-btn { width: 26px; height: 26px; }
 section { min-width: 0; }
 .columns { display: grid; grid-template-columns: 3fr 2fr; gap: 28px; }
-.columns.even { grid-template-columns: 1fr 1fr; }
 .split { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 28px; align-items: start; }
 .stack { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
 .line { display: flex; align-items: center; gap: 12px; }
@@ -331,7 +330,7 @@ dialog:not(.wide) .fields { grid-template-columns: 1fr; }
 }
 @container main (max-width: 760px) {
   .wide-only { display: none !important; }
-  .columns, .columns.even, .split { grid-template-columns: minmax(0, 1fr); }
+  .columns, .split { grid-template-columns: minmax(0, 1fr); }
   .split > aside, .split > .facts { order: -1; }
   .split > aside .box.tight { max-height: 236px; overflow-y: auto; }
   .board { padding: 22px 18px; grid-template-columns: minmax(0, 200px) minmax(28px, 1fr) minmax(0, 260px); }

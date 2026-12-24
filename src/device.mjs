@@ -241,13 +241,13 @@ export const storage = () => [
   { id: 'global', at: path.join(cfg.USER, '.agents', 'skills'), what: L('global skills; other agents have links to them', 'глобальные скиллы; у остальных агентов ссылки на них') },
   { id: 'project', at: null, path: L('<project>/.agents/skills', '<проект>/.agents/skills'), what: L('skills of one project, in its own Git', 'скиллы одного проекта, в его Git') },
   { id: 'settings', at: cfg.DEVICE_DIR, what: L('settings of this computer, journal, trash', 'настройки этого компьютера, журнал, корзина') },
-  { id: 'cache', at: cfg.CACHE_DIR, what: L('downloaded skills of others, may be deleted', 'скачанные чужие скиллы, можно удалить') },
+  { id: 'cache', at: cfg.CACHE_DIR, what: L('downloaded skills of others and the counted loads, may be deleted', 'скачанные чужие скиллы и посчитанные загрузки, можно удалить') },
   { id: 'program', at: PACKAGE, what: L('the program', 'программа') },
 ].map(({ at, path: place = cfg.short(at), ...about }) => ({ ...about, path: place }));
 
 // Everything the program keeps on this computer apart from the library: settings, journal, trash, downloaded skills.
 const RECORDS = ['device.json', 'journal.jsonl', 'updates.json', 'trash', 'busy'];
-const CACHED = ['sources', 'opened.json'];
+const CACHED = ['sources', 'usage.json', 'opened.json'];
 export function forgetComputer() {
   for (const [dir, list] of [[cfg.DEVICE_DIR, RECORDS], [cfg.CACHE_DIR, CACHED]]) {
     for (const name of list) fs.rmSync(path.join(dir, name), { recursive: true, force: true });

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { PackDialog, usePlacing } from '../dialogs';
 import { ago, L, skills as skillsText } from '../i18n';
-import { isForeign, isLibrary, isOld, news, places, sourceName, target, updates } from '../model';
+import { isForeign, isLibrary, isUnused, news, places, sourceName, target, updates } from '../model';
 import { Matrix } from '../matrix';
 import { SkillCard, SkillRow, useSkillMenu, Where } from '../skill-parts';
 import { useStore } from '../store';
@@ -40,11 +40,11 @@ function All({ kind, set, selected, setSelected }: { kind: Kind; set: (c: Partia
   const here = (x: Skill) => !place || (place === '-' ? isLibrary(x) && !at.get(x.id)!.length : at.get(x.id)!.includes(place));
   const is: Record<Kind, (x: Skill) => boolean> = {
     all: x => Boolean(place) || view === 'table' || isLibrary(x),
-    own: x => x.source === 'own', foreign: isForeign, local: x => !isLibrary(x), name: x => x.byName, old: x => isOld(s, x),
+    own: x => x.source === 'own', foreign: isForeign, local: x => !isLibrary(x), name: x => x.byName, old: isUnused,
   };
   const inPlace = s.skills.filter(here);
   const list = inPlace.filter(is[kind]).filter(x => `${x.name} ${x.caption} ${x.description}`.toLowerCase().includes(q.trim().toLowerCase()));
-  const chips = ([['all', place || view === 'table' ? L('All', 'Все') : L('In the library', 'В библиотеке')], ['own', L('Mine', 'Свои')], ['foreign', L('From others', 'Чужие')], ['local', L('Only in projects', 'Только в проектах')], ['name', L('By name', 'По имени')], ['old', L('Not opened lately', 'Давно не открывали')]] as [Kind, string][])
+  const chips = ([['all', place || view === 'table' ? L('All', 'Все') : L('In the library', 'В библиотеке')], ['own', L('Mine', 'Свои')], ['foreign', L('From others', 'Чужие')], ['local', L('Only in projects', 'Только в проектах')], ['name', L('By name', 'По имени')], ['old', L('Not used', 'Не использовались')]] as [Kind, string][])
     .map(([k, text]): [Kind, string, number] => [k, text, inPlace.filter(is[k]).length])
     .filter(([k, , n]) => n || k === 'all' || k === kind);
 

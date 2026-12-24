@@ -7,7 +7,7 @@ import type { State } from './types';
 
 export type Toast = { text: string; bad?: boolean; label?: string; run?: () => void };
 type Store = {
-  s: State; busy: string | null; path: string[]; go: (...path: string[]) => void; refresh: () => Promise<State>;
+  s: State; busy: string | null; uncounted: string | null; path: string[]; go: (...path: string[]) => void; refresh: () => Promise<State>;
   // Runs an action, reads the state again and says what happened. Returns null after an error.
   act: <T = Record<string, never>>(action: string, data?: object, say?: string | ((r: T) => string | null)) => Promise<T | null>;
   say: (toast: Toast) => void; dialog: ReactNode; open: (dialog: ReactNode) => void; close: () => void;
@@ -21,6 +21,8 @@ export function Provider({ children, empty }: { children: ReactNode; empty: (why
   const [s, setState] = useState<State | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [path, setPath] = useState(parts);
+  // Why the loads of skills could not be counted.
+  const [uncounted, setUncounted] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
   const [dialog, setDialog] = useState<ReactNode>(null);
@@ -47,7 +49,8 @@ export function Provider({ children, empty }: { children: ReactNode; empty: (why
   }, []);
 
   useEffect(() => {
-    refresh().then(() => call('opened')).then(refresh).catch(e => (e instanceof NoKey ? setProblem(e.message) : setProblem((e as Error).message)));
+    // The logs are read after the page is shown; without them the rest still works.
+    refresh().then(() => void call('usage').then(refresh).catch(e => (e instanceof NoKey ? failed(e) : setUncounted((e as Error).message))), e => setProblem((e as Error).message));
     const moved = () => {
       setPath(parts());
       setDialog(null);
@@ -85,7 +88,7 @@ export function Provider({ children, empty }: { children: ReactNode; empty: (why
     }
   }, [failed, go, refresh, say]);
 
-  const store = useMemo(() => ({ s: s!, busy, path, go, refresh, act, say, dialog, open: setDialog, close: () => setDialog(null) }), [s, busy, path, go, refresh, act, say, dialog]);
+  const store = useMemo(() => ({ s: s!, busy, uncounted, path, go, refresh, act, say, dialog, open: setDialog, close: () => setDialog(null) }), [s, busy, uncounted, path, go, refresh, act, say, dialog]);
   if (problem || !s) return <>{empty(problem ?? 'load')}</>;
   return (
     <Context.Provider value={store}>

@@ -22,6 +22,7 @@ export const SOURCES: Forms = ['source', 'sources', 'источник', 'ист�
 export const skills = (n: number) => count(n, SKILLS);
 export const projects = (n: number) => count(n, PROJECTS);
 export const changes = (n: number) => count(n, ['change', 'changes', 'изменение', 'изменения', 'изменений']);
+export const loads = (n: number) => count(n, ['load', 'loads', 'загрузка', 'загрузки', 'загрузок']);
 export const files = (n: number) => count(n, ['file', 'files', 'файл', 'файла', 'файлов']);
 
 const DAY = 86400000;

@@ -16,7 +16,6 @@ import { count, L, setLang } from '../lang.mjs';
 import * as locals from '../locals.mjs';
 import { search } from '../search.mjs';
 import { filesMode } from '../commands/found.mjs';
-import { lastOpened } from '../last-opened.mjs';
 import * as repo from '../library-git.mjs';
 import { isRef, parse, targetId, validate } from '../packs.mjs';
 import { plan, print } from '../plan.mjs';
@@ -24,6 +23,7 @@ import { accept as acceptFindings, scan } from '../scan.mjs';
 import { read } from '../skill-file.mjs';
 import { msg } from '../texts.mjs';
 import * as updates from '../updates.mjs';
+import * as used from '../usage.mjs';
 import { openOutside } from './server.mjs';
 import { folderOfSkill, state } from './state.mjs';
 
@@ -54,7 +54,11 @@ function write(about, mutate) {
 
 const ACTIONS = {
   state,
-  opened: () => ({ dates: lastOpened() }),
+  // Reads the logs that changed; state shows what was found.
+  async usage() {
+    const { saved } = await used.scan();
+    if (!saved) fail(L(`The count was not saved: no access to ${cfg.short(cfg.CACHE_DIR)}`, `Подсчёт не сохранился: нет доступа к ${cfg.short(cfg.CACHE_DIR)}`));
+  },
   skill({ id }) {
     const dir = folderOfSkill(id) ?? fail(L('This skill is not on this computer', 'Этого скилла нет на компьютере'));
     return { id, text: read(dir).replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, ''), files: files(dir), path: cfg.short(dir) };

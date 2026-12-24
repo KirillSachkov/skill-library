@@ -10,7 +10,6 @@ import { digest, files, real, skillAt } from '../files.mjs';
 import { ownDir, ownFolder, readers } from '../folders.mjs';
 import { canUndo, entries } from '../journal.mjs';
 import { L, lang } from '../lang.mjs';
-import { DAYS, remembered } from '../last-opened.mjs';
 import { state as gitOfLibrary } from '../library-git.mjs';
 import { GLOBAL, isOwn, parse } from '../packs.mjs';
 import { gitState, label, pathOf, plan, print } from '../plan.mjs';
@@ -20,6 +19,7 @@ import { details, flaws } from '../skill-file.mjs';
 import { withNotices } from '../sources.mjs';
 import * as trash from '../trash.mjs';
 import { shown } from '../updates.mjs';
+import * as used from '../usage.mjs';
 
 export const captions = () => {
   const data = readJson(path.join(LIB, 'captions.json'), {});
@@ -32,7 +32,9 @@ export const localId = (target, name) => `${target}:${name}`;
 export function state() {
   const places = plan();
   const words = captions();
-  const opened = remembered();
+  const logs = used.remembered();
+  const loads = logs && used.counter(logs);
+  const loadsOf = new Map();
   const dirs = new Map();
   const skills = new Map();
   const seen = {};
@@ -45,7 +47,9 @@ export function state() {
       const id = row.skill?.ref ?? (row.code.startsWith('twin') ? t.above.get(row.name)?.ref : null) ?? (row.owners?.length ? null : localId(t.id, row.name));
       const dir = about.path && skillAt(about.path) ? real(about.path) : null;
       if (row.skill && dir && ['ok', 'flawed'].includes(row.code)) dirs.set(row.skill.ref, dir);
-      return { ...about, id, dir, fp: row.todo ? print(p, row) : null, rivals: t.rivals.get(row.name)?.map(s => ({ ref: s.ref, above: s.packs.has(GLOBAL) })) };
+      const mine = loads?.row(t, row);
+      if (mine && id) loadsOf.set(id, [...(loadsOf.get(id) ?? []), mine]);
+      return { ...about, id, dir, usage: mine ? used.sum([mine]) : null, fp: row.todo ? print(p, row) : null, rivals: t.rivals.get(row.name)?.map(s => ({ ref: s.ref, above: s.packs.has(GLOBAL) })) };
     });
     seen[t.id] = rows;
     const git = gitState(t);
@@ -82,7 +86,6 @@ export function state() {
         files: list.length,
         flaws: flaws(dir, name),
         findings: findings(id, dir).map(f => ({ ...f, title: RULES[f.rule][1]() })),
-        opened: opened?.[name] ?? null,
         ...more,
       });
     } catch {
@@ -100,7 +103,10 @@ export function state() {
   for (const t of targets)
     for (const row of t.rows)
       if (row.id && row.id === localId(t.id, row.name) && (row.local || !row.todo)) add(row.id, row.name, 'project', row.dir, { project: t.id, found: row.found });
-  for (const s of skills.values()) s.byName ??= Boolean(s.manual.claude);
+  for (const s of skills.values()) {
+    s.byName ??= Boolean(s.manual.claude);
+    s.usage = loadsOf.has(s.id) ? used.sum(loadsOf.get(s.id)) : null;
+  }
 
   for (const t of targets) {
     const list = [...(t.id === 'global' || t.flat ? [] : seen.global), ...t.rows].filter(r => r.dir && r.todo !== 'remove');
@@ -121,8 +127,8 @@ export function state() {
     storage: storage(),
     lang: lang(),
     window: device.window ?? null,
-    days: DAYS,
-    opened: Boolean(opened),
+    days: used.DAYS,
+    logs: logs && used.sources(logs).map(a => ({ ...a, title: title(a.id) })),
     library: { path: short(LIB), git: gitOfLibrary() },
     agents: AGENTS.map(aboutAgent),
     readers: readers().map(g => ({ id: g.id, title: g.agents.map(title).join(', ') })),

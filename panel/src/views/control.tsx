@@ -1,8 +1,9 @@
 import { L, num, skills as skillsText } from '../i18n';
-import { agentTitle, isLibrary, isOld, isOver, places, strays } from '../model';
+import { agentTitle, isLibrary, isOver, isUnused, strays } from '../model';
 import { SkillRow } from '../skill-parts';
 import { useStore } from '../store';
 import { FoundPage } from './found';
+import { UsagePage } from './usage';
 import { Btn, Empty, FindingRow, Link, Meter, Page, Section, Segment, Tabs } from '../ui';
 
 export const Window = () => {
@@ -13,18 +14,17 @@ export const Window = () => {
 export function Control() {
   const { s, path, go } = useStore();
   const found = s.skills.filter(x => x.findings.length);
-  const tab = path[1] === 'check' || path[1] === 'found' ? path[1] : 'context';
+  const tab = path[1] === 'usage' || path[1] === 'check' || path[1] === 'found' ? path[1] : 'context';
   return (
     <Page title={L('Control', 'Контроль')}>
-      <Tabs value={tab} onChange={t => go(...(t === 'context' ? ['control'] : ['control', t]))} items={[['context', L('Context', 'Контекст'), s.targets.filter(isOver).length], ['check', L('Check', 'Проверка'), found.length], ['found', L('Found', 'Найдено'), strays(s).length]]} />
-      {tab === 'context' ? <Context /> : tab === 'check' ? <Findings /> : <FoundPage />}
+      <Tabs value={tab} onChange={t => go(...(t === 'context' ? ['control'] : ['control', t]))} items={[['context', L('Context', 'Контекст'), s.targets.filter(isOver).length], ['usage', L('Usage', 'Использование'), s.targets.flatMap(t => t.rows).filter(r => r.id && r.usage?.state === 'unused').length], ['check', L('Check', 'Проверка'), found.length], ['found', L('Found', 'Найдено'), strays(s).length]]} />
+      {tab === 'context' ? <Context /> : tab === 'usage' ? <UsagePage /> : tab === 'check' ? <Findings /> : <FoundPage />}
     </Page>
   );
 }
 
 function Context() {
-  const { s, go, act } = useStore();
-  const old = s.skills.filter(x => isOld(s, x) && places(s, x.id).length);
+  const { s, go } = useStore();
   const long = s.skills.filter(x => isLibrary(x) && !x.byName && !x.absent).sort((a, b) => b.description.length - a.description.length).slice(0, 5);
   return (
     <>
@@ -34,15 +34,7 @@ function Context() {
           <button className="row hover" key={t.id} onClick={() => go('projects', t.id)}><b className="grow clip">{t.title}</b><span className="dim wide-only">{agentTitle(s, t.chars.agent)}</span><span className={`dim nowrap number-wide ${isOver(t) ? 'over' : ''}`}>{num(t.chars.chars)}{t.chars.limit ? ` / ${num(t.chars.limit)}` : ''}</span><span className="bar-cell"><Meter use={t.chars} /></span></button>
         ))}
       </div>
-      <div className="columns even">
-        {s.opened && <Section title={L(`Not opened for ${s.days} days`, `Не открывали ${s.days} дней`)} side={old.length || undefined}>
-          <div className="box">
-            {old.map(x => <SkillRow key={x.id} x={x} side={!x.byName && <Btn kind="small" title={L('Its description will not take place', 'Описание перестанет занимать место')} onClick={() => act('mode', { ids: [x.id], byName: true }, L('Written', 'Записано'))}>{L('By name', 'По имени')}</Btn>} />)}
-            {!old.length && <div className="row dim">{L('Everything is in use', 'Все в работе')}</div>}
-          </div>
-        </Section>}
-        <Section title={L('Longest descriptions', 'Самые длинные описания')}><div className="box">{long.map(x => <SkillRow key={x.id} x={x} side={<span className="dim nowrap">{num(x.description.length)}</span>} />)}</div></Section>
-      </div>
+      <Section title={L('Longest descriptions', 'Самые длинные описания')}><div className="box">{long.map(x => <SkillRow key={x.id} x={x} side={<span className="dim nowrap">{isUnused(x) && <span className="wide-only">{L('not used', 'не использовался')} · </span>}{num(x.description.length)}</span>} />)}</div></Section>
     </>
   );
 }

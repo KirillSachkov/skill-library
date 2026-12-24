@@ -1,6 +1,6 @@
 # Third-party material
 
-- **[skillshare](https://github.com/runkids/skillshare)**, MIT, Copyright (c) runkids and contributors. The list of agent folders in `src/agents.json` is based on its `targets.yaml`; the panel's sections and the board with lines from the source to the agents follow its idea.
+- **[skillshare](https://github.com/runkids/skillshare)**, MIT, Copyright (c) runkids and contributors. The list of agent folders in `src/agents.json` is based on its `targets.yaml`; the panel's sections and the board with lines from the source to the agents follow its idea. The way `src/session-logs.mjs` finds skill loads in the logs of Claude Code and Codex is adapted from its `internal/usage`.
 - **[Lobe Icons](https://github.com/lobehub/lobe-icons)**, MIT, Copyright (c) LobeHub. Agent logos in `panel/src/logos.ts`. The names and logos belong to their owners.
 - **[Manrope](https://github.com/sharanda/manrope)** and **[JetBrains Mono](https://github.com/JetBrains/JetBrainsMono)**, SIL Open Font License 1.1. Built into `web/assets`.
 - **[React](https://github.com/facebook/react)**, MIT, Copyright (c) Meta Platforms, Inc. and affiliates. Built into `web/assets`.

@@ -1,6 +1,6 @@
 ---
 name: skill-library
-description: Manage agent skills in any project or globally with the skl command, in place of npx skills or copying folders by hand. Use to set the library up, turn it off or uninstall it, add, remove, update, move, pack, create or check skills and to see what is installed where, including «настрой библиотеку скиллов», «удали библиотеку скиллов», «добавь скилл», «поставь пак», «убери скилл», «обнови скиллы», «верни как было», «проверь скиллы», «покажи скиллы».
+description: Manage agent skills in any project or globally with the skl command, in place of npx skills or copying folders by hand. Use to set the library up, turn it off or uninstall it, add, remove, update, move, pack, create or check skills and to see what is installed where and which skills are used, including «настрой библиотеку скиллов», «удали библиотеку скиллов», «добавь скилл», «поставь пак», «убери скилл», «обнови скиллы», «верни как было», «проверь скиллы», «покажи скиллы», «какими скиллами я не пользуюсь».
 ---
 
 # Skill library
@@ -40,6 +40,7 @@ Done when `skl status --check` passes for the changed targets, or every remainin
 | Give a skill only to some agents | `skl only <skill> claude-code`, back with `all`; agents that read one folder get it together, and the command names them |
 | Skills for an agent that lives elsewhere, a server for example | `skl add <folder in the library> <skill>... --flat`: that folder holds the skills themselves, and the agent reads it from a clone of the library |
 | Call by name only | `skl mode <skill> name`, back with `auto` |
+| Which skills are used, which only take context | `skl usage [target]`: loads in 30 days. Name the `not used` ones and let the user choose for each: `skl mode <skill> name`, `skl drop` or leave it. `no data` says nothing about use: report it as unknown |
 | Two versions compete | `skl settle <target> <skill>` |
 | Something does not work, or “what is where” | `skl doctor`: each problem comes with its repair |
 | Update the program | `skl upgrade` |

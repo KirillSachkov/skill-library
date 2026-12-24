@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { call } from '../api';
-import { day, files, L, num } from '../i18n';
+import { files, L, num } from '../i18n';
 import { isGlobal, isLibrary, places, sourceName, target } from '../model';
 import { Markdown } from '../markdown';
-import { useSkillMenu } from '../skill-parts';
+import { UsageText, useSkillMenu } from '../skill-parts';
 import { useStore } from '../store';
 import type { Skill, Target } from '../types';
 import { Btn, Empty, FindingRow, Link, Menu, Page, Section, Segment, Switch, Tabs } from '../ui';
@@ -106,7 +106,7 @@ function Facts({ x }: { x: Skill }) {
     ...(source ? [[L('Version', 'Версия'), <span className="mono">{source.commit}</span>] as [string, React.ReactNode]] : []),
     [L('Size', 'Размер'), `${files(x.files)}, ${num(x.size)} ${L('characters', 'знаков')}`],
     [L('In context', 'В контексте'), x.byName ? L('nothing until called', 'ничего, пока не позвали') : L(`${num(x.name.length + x.description.length)} characters`, `${num(x.name.length + x.description.length)} знаков`)],
-    ...(s.opened ? [[L('Opened', 'Открывали'), x.opened ? day(x.opened) : L(`not in ${s.days} days`, `не за ${s.days} дней`)] as [string, React.ReactNode]] : []),
+    ...(x.usage ? [[L(`In ${s.days} days`, `За ${s.days} дней`), <UsageText u={x.usage} full />] as [string, React.ReactNode]] : []),
     ...(x.needs?.length ? [[L('Needs', 'Нужны'), x.needs.map(n => <Link key={n} onClick={() => go('skill', n)}>{n.split(/[@/]/).pop()}</Link>)] as [string, React.ReactNode]] : []),
     ...(x.neededBy?.length ? [[L('Needed by', 'Нужен для'), x.neededBy.map(n => n.split(/[@/]/).pop()).join(', ')] as [string, React.ReactNode]] : []),
   ];

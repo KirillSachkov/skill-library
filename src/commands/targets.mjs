@@ -42,6 +42,7 @@ export function status([only], on) {
         const over = (t.flat ? [] : AGENTS).map(id => usage(id, visible(places, t, rows))).filter(u => u.limit && u.chars > u.limit);
         for (const u of over)
           console.log(`  ${L(`${title(u.agent)}: descriptions take ${u.chars} characters of ${u.limit}`, `${title(u.agent)}: описания занимают ${u.chars} знаков из ${u.limit}`)}`);
+        if (over.length) console.log(`  ${L('Which skills are not used', 'Какие скиллы не используются')}: skl usage`);
         const note = gitNote(t);
         if (note) console.log(`  Git: ${note}`);
       }

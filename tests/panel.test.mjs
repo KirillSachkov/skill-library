@@ -2,7 +2,7 @@
 import test from 'node:test';
 import http from 'node:http';
 import { spawn } from 'node:child_process';
-import { assert, exists, fs, path, read, SKL, skill, world } from './world.mjs';
+import { assert, exists, fs, path, read, SKL, skill, world, write } from './world.mjs';
 
 const { equal, deepEqual, match, ok } = assert;
 const KEY = 'test-key';
@@ -117,6 +117,22 @@ test('a project counts the descriptions of its own and of the global skills', as
   equal(shop.count, 3);
   deepEqual(shop.byAgent.map(u => u.chars), [size(['wiki', 'build', 'test']), size(['wiki', 'build', 'test'])]);
   equal(targets.find(x => x.id === 'hub').chars.chars, size(['wiki']));
+});
+
+test('the panel counts loads after the page is shown', async t => {
+  const w = world(t);
+  w.ready();
+  const { ask } = await panel(t, w);
+  equal((await ask('state')).logs, null);
+  const line = { type: 'user', isMeta: true, timestamp: new Date().toISOString(), message: { content: [{ type: 'text', text: `Base directory for this skill: ${w.claude(w.shop, 'build')}\n` }] } };
+  write(path.join(w.user, '.claude', 'projects', 'p', 'a.jsonl'), JSON.stringify(line) + '\n');
+  await ask('usage');
+  const { logs, skills, targets } = await ask('state');
+  deepEqual(logs.map(l => [l.id, l.sessions]), [['codex', 0], ['claude-code', 1]]);
+  const states = list => Object.fromEntries(list.filter(x => x.usage).map(x => [x.name, x.usage.state]));
+  deepEqual(states(targets.find(x => x.id === 'shop').rows), { build: 'used', test: 'unused' });
+  deepEqual(states(skills), { build: 'used', test: 'unused', wiki: 'unused' });
+  equal(skills.find(x => x.name === 'build').usage.byPerson, 1);
 });
 
 test('a new version is shown, accepted and taken back', async t => {

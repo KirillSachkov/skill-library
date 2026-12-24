@@ -7,6 +7,7 @@ The `skl` command and its local panel. The command has no runtime dependencies: 
 - Every command that writes shows a plan without `--apply`. A copy that the program did not install is never replaced without a decision of the person.
 - `src/commands/program.mjs` with `src/program.mjs` holds the life of the program: `doctor`, `upgrade`, `uninstall`. `install.sh` and `install.ps1` put it on a computer. `tests/package.mjs` walks the whole way: install, use, upgrade, uninstall, come back.
 - A new format of the library raises `VERSION` in `src/config.mjs` and is converted in `src/migrate.mjs`; agents must see their skills at every moment of it.
+- `src/session-logs.mjs` reads the session logs of Claude Code and Codex, `src/usage.mjs` matches the loads with the skills that stand. The logs are private conversations: they are opened for reading only, the cache takes no text from them, and tests use invented ones. Raise `VERSION` there when the parsing changes.
 - `src/panel/server.mjs` accepts named actions with a key and runs each in a process of its own, `worker.mjs`. The panel sends no commands, and a folder path only where the person names or picks the folder.
 - `panel/` is React; `npm run build` writes `web/`, which is committed so that the package installs from Git. Commit it together with the source.
 - All texts exist in English and Russian side by side: `L('…', '…')`. Keep both.

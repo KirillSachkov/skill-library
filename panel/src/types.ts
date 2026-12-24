@@ -1,13 +1,16 @@
 export type Finding = { rule: string; level: 'stop' | 'look'; file: string; line: number | null; text: string; key: string; title: string };
 export type Skill = {
   id: string; name: string; source: string; project?: string; caption: string; description: string; byName: boolean;
-  lines: number; size: number; files: number; flaws?: string; findings: Finding[]; opened: number | null;
+  lines: number; size: number; files: number; flaws?: string; findings: Finding[]; usage: Loads | null;
   needs?: string[]; neededBy?: string[]; absent?: boolean; found?: boolean; only?: string[] | null;
 };
+export type LoadState = 'used' | 'unused' | 'unknown';
+// Null: it does not stand there. byAgent: the agent chose it, byPerson: the person named it.
+export type Loads = { state: LoadState; count: number; byAgent: number; byPerson: number; last: number | null };
 export type Row = {
   id: string | null; name: string; ref: string | null; packs: string[]; code: string; state: string; advice: string | null;
   todo: 'install' | 'remove' | null; stop: boolean; warn: boolean; fp: string | null; path: string | null;
-  local: boolean; found: boolean; by?: string; owners?: { label: string }[]; rivals?: { ref: string; above: boolean }[];
+  local: boolean; found: boolean; by?: string; owners?: { label: string }[]; rivals?: { ref: string; above: boolean }[]; usage: Loads | null;
 };
 export type Usage = { agent: string | null; chars: number; limit: number | null; free?: boolean };
 export type Target = {
@@ -24,7 +27,9 @@ export type Update = {
 export type Pack = { id: string; when: string; skills: string[] };
 export type LogEntry = { id: number; at: string; what: string; detail: string; undone: boolean; canUndo: boolean };
 export type State = {
-  version: string; storage: { id: string; path: string; what: string }[]; lang: 'en' | 'ru'; window: number | null; days: number; opened: boolean;
+  version: string; storage: { id: string; path: string; what: string }[]; lang: 'en' | 'ru'; window: number | null; days: number;
+  // Null until the logs are read for the first time.
+  logs: { id: string; title: string; keeps: boolean; sessions: number; unread: number }[] | null;
   library: { path: string; git: { own: boolean; project: string; branch: string; remote: boolean; ahead: number; behind: number; dirty: string[] } | null };
   agents: Agent[]; readers: { id: string; title: string }[]; others: Agent[]; allAgents: { id: string; title: string }[]; targets: Target[]; skills: Skill[]; packs: Pack[];
   sources: { id: string; commit: string; before: string | null; update: Update | null }[];
