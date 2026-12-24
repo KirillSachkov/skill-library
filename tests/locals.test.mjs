@@ -42,7 +42,7 @@ test("a global skill of another program is found, left or taken", t => {
   w.ready();
   skill(w.at(w.user, 'vendor'));
   skill(w.at(w.user, 'mine'));
-  deepEqual(w.data(['scan']).found, [{ id: 'global', title: 'All projects', skills: ['mine', 'vendor'] }]);
+  deepEqual(w.data(['scan']).found, [{ id: 'global', title: 'Global', skills: ['mine', 'vendor'] }]);
   w.skl(['keep', 'global', 'vendor', '--apply']);
   deepEqual(w.data(['scan']).found[0].skills, ['mine']);
   w.skl(['adopt', 'global', 'mine', '--apply']);

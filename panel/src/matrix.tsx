@@ -17,7 +17,7 @@ export function Matrix({ groups }: { groups: [string, Skill[]][] }) {
     const want = wants.get(t.id)!.get(x.id);
     const above = t.id !== 'global' && !t.flat && everywhere.has(x.id);
     const pack = s.packs.find(p => p.id === want?.packs[0])?.id;
-    const how = want ? (pack ? L(`pack “${pack}”`, `пак «${pack}»`) : want.by ? L('needed by another skill', 'нужен другому скиллу') : L('installed', 'стоит')) : above ? L('from all projects', 'из «Все проекты»') : L('not installed', 'не стоит');
+    const how = want ? (pack ? L(`pack “${pack}”`, `пак «${pack}»`) : want.by ? L('needed by another skill', 'нужен другому скиллу') : L('installed', 'стоит')) : above ? L('global', 'стоит глобально') : L('not installed', 'не стоит');
     const about = `${x.name} – ${t.title}: ${how}`;
     if (above && !want) return <span className="spot above" title={about} />;
     return <button className={`spot ${want ? 'on' : ''}`} aria-pressed={Boolean(want)} aria-label={about} title={about} onClick={() => act('toggle', { target: t.id, item: x.id, on: !want }, L(`${x.name} – written`, `${x.name} – записано`))} />;

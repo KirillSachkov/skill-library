@@ -51,7 +51,7 @@ function AgentPage({ a }: { a: Agent }) {
   const wrong = answers?.filter(x => x.agent === a.id && !x.absent && (x.error || x.missing?.length || x.twice?.length)) ?? [];
   const extra = [...new Set(answers?.filter(x => x.agent === a.id).flatMap(x => x.extra ?? []))].sort();
   const facts: [string, React.ReactNode][] = [
-    [L('For all projects', 'Для всех проектов'), <span className="mono">{a.global}</span>],
+    [L('Global', 'Глобально'), <span className="mono">{a.global}</span>],
     [L('In a project', 'В проекте'), <span className="mono">{a.project}</span>],
     [L('How skills stand', 'Как стоят скиллы'), a.links ? L('links to the shared folder', 'ссылками на общую папку') : L('in the shared folder', 'в общей папке')],
     [L('Limit of descriptions', 'Лимит описаний'), a.limit ? L(`${num(a.limit)} characters`, `${num(a.limit)} знаков`) : L('not published', 'не опубликован')],

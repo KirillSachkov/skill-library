@@ -22,7 +22,7 @@ export function Packs() {
               <header><button className="cover title" onClick={() => go('packs', p.id)}>{p.id}</button><span className="dim">{p.skills.length}</span></header>
               <p>{p.when}</p>
               <span className="mono dim two-lines">{p.skills.map(nameOf).join(', ')}</span>
-              <footer><span className={at.length ? 'clip' : 'dim'}>{at.some(t => t.id === 'global') ? L('Everywhere', 'Везде') : at.length === 1 ? at[0].title : at.length ? projects(at.length) : L('Not installed', 'Не стоит')}</span></footer>
+              <footer><span className={at.length ? 'clip' : 'dim'}>{at.some(t => t.id === 'global') ? L('Global', 'Глобально') : at.length === 1 ? at[0].title : at.length ? projects(at.length) : L('Not installed', 'Не стоит')}</span></footer>
             </article>
           );
         })}
@@ -49,7 +49,7 @@ function PackPage({ p }: { p: Pack }) {
             {p.skills.map(ref => {
               const x = s.skills.find(y => y.id === ref);
               const out = <IconBtn icon="x" label={L(`Take ${nameOf(ref)} out of the pack`, `Убрать ${nameOf(ref)} из пака`)} onClick={() => act('packSkills', { id: p.id, drop: [ref] }, L('Written', 'Записано'))} />;
-              return x ? <SkillRow key={ref} x={x} side={<>{isGlobal(s, ref) && !everywhere && <span className="dim wide-only">{L('already everywhere', 'уже везде')}</span>}{out}</>} /> : <div className="row" key={ref}><b className="mono grow">{nameOf(ref)}</b>{out}</div>;
+              return x ? <SkillRow key={ref} x={x} side={<>{isGlobal(s, ref) && !everywhere && <span className="dim wide-only">{L('already global', 'уже глобально')}</span>}{out}</>} /> : <div className="row" key={ref}><b className="mono grow">{nameOf(ref)}</b>{out}</div>;
             })}
           </div>
         </Section>

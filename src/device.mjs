@@ -238,7 +238,7 @@ export function leaveGone() {
 // Where things are, for a person.
 export const storage = () => [
   ...(cfg.device.library ? [{ id: 'library', at: cfg.device.library, what: L('your skills and what stands where', 'твои скиллы и что где стоит') }] : []),
-  { id: 'global', at: path.join(cfg.USER, '.agents', 'skills'), what: L('skills for all projects; other agents have links to them', 'скиллы для всех проектов; у остальных агентов ссылки на них') },
+  { id: 'global', at: path.join(cfg.USER, '.agents', 'skills'), what: L('global skills; other agents have links to them', 'глобальные скиллы; у остальных агентов ссылки на них') },
   { id: 'project', at: null, path: L('<project>/.agents/skills', '<проект>/.agents/skills'), what: L('skills of one project, in its own Git', 'скиллы одного проекта, в его Git') },
   { id: 'settings', at: cfg.DEVICE_DIR, what: L('settings of this computer, journal, trash', 'настройки этого компьютера, журнал, корзина') },
   { id: 'cache', at: cfg.CACHE_DIR, what: L('downloaded skills of others, may be deleted', 'скачанные чужие скиллы, можно удалить') },

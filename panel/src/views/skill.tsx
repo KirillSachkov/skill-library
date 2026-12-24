@@ -62,7 +62,7 @@ function Places({ x }: { x: Skill }) {
   const everywhere = isGlobal(s, x.id);
   const about = (t: Target) => {
     const w = t.want.find(y => y.ref === x.id);
-    if (!w) return everywhere && t.id !== 'global' && !t.flat ? L('through all projects', 'через «Все проекты»') : '';
+    if (!w) return everywhere && t.id !== 'global' && !t.flat ? L('global', 'стоит глобально') : '';
     if (w.packs.length) return L(`pack ${w.packs[0]}`, `пак «${w.packs[0]}»`);
     return w.by ? L(`needed by ${w.by.split(/[@/]/).pop()}`, `нужен для ${w.by.split(/[@/]/).pop()}`) : '';
   };

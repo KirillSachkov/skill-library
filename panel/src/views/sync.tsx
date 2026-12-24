@@ -4,7 +4,7 @@ import { globalOf, isOwnRef, pending, problems, type Pending, type Problem } fro
 import { useStore } from '../store';
 import { Btn, Check, Confirm, Empty, Mark, Page, Section } from '../ui';
 
-const why = (p: Pending) => p.kind === 'new' ? L('new', 'новый') : p.kind === 'gone' ? (p.row.code.startsWith('twin') ? L('now stands in all projects', 'теперь стоит во всех проектах') : L('not needed any more', 'больше не нужен')) : p.row.state;
+const why = (p: Pending) => p.kind === 'new' ? L('new', 'новый') : p.kind === 'gone' ? (p.row.code.startsWith('twin') ? L('now global', 'теперь стоит глобально') : L('not needed any more', 'больше не нужен')) : p.row.state;
 
 export function Sync() {
   const { s, go, act, busy, say } = useStore();

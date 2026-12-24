@@ -51,7 +51,7 @@ function ProjectPage({ t }: { t: Target }) {
   for (const p of s.packs) add(L(`Pack “${p.id}”`, `Пак «${p.id}»`), rows(r => r.todo !== 'remove' && r.packs.includes(p.id) || t.want.some(w => w.ref === r.id && w.packs[0] === p.id)), true);
   add(L('One by one', 'Отдельно'), rows(r => t.want.some(w => w.ref === r.id)), true);
   add(L('Will leave', 'Уйдут'), rows(r => r.todo === 'remove'));
-  add(L('Already in all projects', 'Уже во всех проектах'), rows(r => shared && all.want.some(w => w.ref === r.id)));
+  add(L('Already global', 'Уже стоят глобально'), rows(r => shared && all.want.some(w => w.ref === r.id)));
   add(L('Other', 'Остальные'), rows(() => true));
   const toggle = (item: string, name: string, on: boolean) => act('toggle', { target: t.id, item, on }, L(`${name} – written`, `${name} – записано`));
   const side = (r: Row, can: boolean): ReactNode => {
@@ -75,12 +75,12 @@ function ProjectPage({ t }: { t: Target }) {
           })}</div></Section>)}
           {!groups.length && <Empty icon="skill">{L('No skills of its own', 'Своих скиллов нет')}</Empty>}
           {t.includes && <p className="dim">{L('It also sees the skills of: ', 'Видит и скиллы проектов: ')}{t.includes.map(id => target(s, id)?.title).join(', ')}</p>}
-          {shared && <p className="dim"><Link onClick={() => go('projects', 'global')}>{L(`And ${skillsText(all.count)} from all projects`, `И ещё ${skillsText(all.count)} из «Все проекты»`)}</Link></p>}
+          {shared && <p className="dim"><Link onClick={() => go('projects', 'global')}>{L(`And global: ${skillsText(all.count)}`, `И ещё глобально: ${skillsText(all.count)}`)}</Link></p>}
         </div>
         <aside className="stack">
           {s.packs.length > 0 && <Section title={L('Packs', 'Паки')}><div className="box tight">{s.packs.map(p => {
             const above = shared && all.use.includes(p.id);
-            return <label className="row" key={p.id}><span className="grow"><b className="clip">{p.id}</b>{above && <span className="dim clip">{L('already in all projects', 'уже во всех проектах')}</span>}</span><Switch on={above || t.use.includes(p.id)} disabled={above && !t.use.includes(p.id)} label={p.id} onChange={on => toggle(p.id, `«${p.id}»`, on)} /></label>;
+            return <label className="row" key={p.id}><span className="grow"><b className="clip">{p.id}</b>{above && <span className="dim clip">{L('already global', 'уже стоит глобально')}</span>}</span><Switch on={above || t.use.includes(p.id)} disabled={above && !t.use.includes(p.id)} label={p.id} onChange={on => toggle(p.id, `«${p.id}»`, on)} /></label>;
           })}</div></Section>}
           {t.byAgent.length > 0 && <Section title={L('Descriptions', 'Описания')} side={isOver(t) ? <span className="tag wait">{L('do not fit', 'не помещаются')}</span> : undefined}>
             <div className="meters">{t.byAgent.map(u => <div key={u.agent}><span>{agentTitle(s, u.agent)}</span><span className="dim nowrap">{num(u.chars)}{u.limit ? L(` of ${num(u.limit)}`, ` из ${num(u.limit)}`) : noLimit(u)}</span><Meter use={u} /></div>)}</div>

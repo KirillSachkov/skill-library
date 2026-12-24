@@ -94,7 +94,7 @@ export function create([name], on) {
 // The skill of one project: it lives in that project's Git and is not in skills/.
 function createIn(name, on) {
   if (on.in === 'global')
-    fail(L(`A skill for every project lives in the library: skl new ${name} --when "…", then skl add global skills/${name}`, `Скилл для всех проектов живёт в библиотеке: skl new ${name} --when "…", затем skl add global skills/${name}`));
+    fail(L(`A global skill lives in the library: skl new ${name} --when "…", then skl add global skills/${name}`, `Глобальный скилл живёт в библиотеке: skl new ${name} --when "…", затем skl add global skills/${name}`));
   const known = targetId(on.in);
   if (!known && !stat(on.in)?.isDirectory()) fail(L(`No project ${on.in}. Name it or the path to its folder`, `Нет проекта ${on.in}. Назови его или путь к его папке`));
   const root = path.resolve(known ? (rootOf(known) ?? fail(msg.projectAbsent())) : on.in);
@@ -287,7 +287,7 @@ export function moveSkill([item, to], on) {
     return adopt([it.id, it.name], on);
   }
   const id = targetId(to) ?? fail(msg.noTarget(to, targets().map(t => t.id).join(', ')));
-  if (id === 'global') fail(L('For every project the skill goes through the library: skl adopt, then skl add global', 'Для всех проектов скилл идёт через библиотеку: skl adopt, затем skl add global'));
+  if (id === 'global') fail(L('A skill becomes global through the library: skl adopt, then skl add global', 'Глобальным скилл становится через библиотеку: skl adopt, затем skl add global'));
   if (it) {
     if (!on.apply) return preview({ ...it, to: id }, L(`${it.name} leaves ${titleOf(it.id)} and will live in ${titleOf(id)}`, `${it.name} уйдёт из «${titleOf(it.id)}» и будет жить в «${titleOf(id)}»`));
     alone(on, it, L(`from ${titleOf(it.id)} to ${titleOf(id)}`, `из ${titleOf(it.id)} в ${titleOf(id)}`), () => locals.moveTo(it, id));

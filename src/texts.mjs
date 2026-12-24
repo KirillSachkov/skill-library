@@ -78,7 +78,7 @@ export const msg = {
   // --- Targets
   noTarget: (name, list) =>
     L(`skills.json has no target ${name}. It has: ${list}`, `В skills.json нет цели ${name}. Есть: ${list}`),
-  global: () => L('All projects', 'Все проекты'),
+  global: () => L('Global', 'Глобально'),
   empty: () => L('empty', 'пусто'),
   projectAbsent: () => L('the project is not on this computer', 'проекта нет на этом компьютере'),
   projectSkipped: () =>

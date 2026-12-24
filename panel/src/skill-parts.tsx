@@ -74,7 +74,7 @@ export function Where({ x }: { x: Skill }) {
   const { s } = useStore();
   const at = places(s, x.id);
   if (x.absent && !at.length) return <span className="dim">{L('not downloaded', 'не скачан')}</span>;
-  if (isGlobal(s, x.id)) return <span>{L('Everywhere', 'Везде')}</span>;
+  if (isGlobal(s, x.id)) return <span>{L('Global', 'Глобально')}</span>;
   if (!at.length) return <span className="dim">{L('Not installed', 'Не стоит')}</span>;
   return <span className="clip">{at.length === 1 ? at[0].title : projects(at.length)}</span>;
 }
