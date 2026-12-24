@@ -1,5 +1,5 @@
-// update: what authors changed, then exactly the shown version is accepted.
-import { lock } from '../config.mjs';
+// update: what authors changed, or the common skill of a version, then exactly what was shown is taken.
+import { lock, short } from '../config.mjs';
 import { fail } from '../errors.mjs';
 import { decide, exclusive } from '../journal.mjs';
 import { L } from '../lang.mjs';
@@ -12,7 +12,14 @@ const github = (source, a, b) => (source.includes('://') ? null : `https://githu
 export function update([source], on) {
   if (on.apply) {
     const { result } = exclusive(() => decide({ what: L('Update', 'Обновление'), detail: source ?? '' }, () => updates.accept(source)));
-    return { data: { accepted: result }, say: () => console.log(L(`Versions accepted: ${result.join(', ')}. To place them in projects: skl sync`, `Версии приняты: ${result.join(', ')}. Разложить по проектам: skl sync`)) };
+    return {
+      code: result.clash.length ? 1 : 0,
+      data: { accepted: result.ids, clash: result.clash },
+      say() {
+        console.log(L(`Versions accepted: ${result.ids.join(', ')}. To place them in projects: skl sync`, `Версии приняты: ${result.ids.join(', ')}. Разложить по проектам: skl sync`));
+        for (const c of result.clash) console.log(msg.clash(c.key, c.files.join(', '), short(c.dir)));
+      },
+    };
   }
   if (on.skip) {
     if (!source) fail(msg.nameSource());
@@ -26,10 +33,11 @@ export function update([source], on) {
       for (const s of Object.keys(lock.sources)) if (!list[s] && (!source || s === source) && !failed.some(f => f.source === s)) console.log(`${s}: ${msg.noNewVersions()}`);
       for (const f of failed) console.log(`${f.source}: ${f.why}`);
       for (const [name, u] of Object.entries(list)) {
-        console.log(`\n${name}: ${u.from.slice(0, 8)} → ${u.to.slice(0, 8)}`);
-        if (github(name, u.from, u.to)) console.log(`  ${github(name, u.from, u.to)}`);
+        console.log(u.common ? `\n${name}: ${L(`${u.common} has changed`, `изменился ${u.common}`)}` : `\n${name}: ${u.from.slice(0, 8)} → ${u.to.slice(0, 8)}`);
+        if (!u.common && github(name, u.from, u.to)) console.log(`  ${github(name, u.from, u.to)}`);
         for (const s of u.skills) {
           console.log(`  ${s.name}: ${s.gone ? msg.authorRemoved() : s.patch.map(p => p.file).join(', ')}`);
+          if (s.edited) console.log(`    ${s.clash.length ? L(`you changed the same lines: ${s.clash.join(', ')}. You will finish the text by hand`, `ты менял те же строки: ${s.clash.join(', ')}. Текст закончишь вручную`) : L('your changes stay, both texts fit together', 'твои правки останутся, оба текста складываются')}`);
           if (s.findings) sayFindings(s.findings, '    ');
         }
         if (u.added.length) console.log(`  ${L('New from the author', 'Новые у автора')}: ${u.added.join(', ')}`);

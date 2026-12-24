@@ -1,32 +1,27 @@
-// Skills past the library: in agents' folders and connected projects always, elsewhere on the disk by request.
+// Skills the library does not have: global ones always, elsewhere on the disk by request.
 import { useState } from 'react';
 import { call } from '../api';
 import { L, num, skills as skillsText } from '../i18n';
-import { strays } from '../model';
-import { SkillRow, useSkillMenu } from '../skill-parts';
 import { useStore } from '../store';
 import type { Search } from '../types';
-import { Btn, Icon, Link, Menu, Section } from '../ui';
+import { Btn, Icon, Link, Section } from '../ui';
 
 // What was found stays until the page is loaded again.
 let last: Search | null = null;
 
 export function FoundPage() {
   const { s, act } = useStore();
-  const menu = useSkillMenu();
-  const list = strays(s);
+  const list = s.strangers;
   return (
     <>
-      {list.length > 0 && <p className="dim">{L('These skills were put here past the library. A skill you leave stays in its place, and the library knows about it.', 'Эти скиллы появились мимо библиотеки. «Оставить» – скилл живёт на своём месте, а библиотека о нём знает.')}</p>}
-      {s.targets.map(t => ({ t, mine: list.filter(x => x.project === t.id) })).filter(x => x.mine.length).map(({ t, mine }) => (
-        <Section key={t.id} title={t.title} side={mine.length > 1 && <Link onClick={() => act('keep', { target: t.id, names: mine.map(x => x.name) }, L('They stay where they are', 'Остаются на своих местах'))}>{L('Leave all', 'Оставить все')}</Link>}>
-          <div className="box">{mine.map(x => <SkillRow key={x.id} x={x} side={<>
-            <Btn kind="small" title={L('It stays in its place, and the library knows about it', 'Останется на месте, библиотека будет о нём знать')} onClick={() => act('keep', { target: t.id, names: [x.name] }, L(`${x.name} – stays`, `${x.name} – остаётся`))}>{L('Leave', 'Оставить')}</Btn>
-            <Menu label={L(`Actions: ${x.name}`, `Действия: ${x.name}`)} items={menu(x)} />
-          </>} />)}</div>
-        </Section>
-      ))}
-      {!list.length && <div className="box"><div className="row good"><Icon n="ok" /><b>{L('The library knows every skill of the agents and connected projects', 'Все скиллы у агентов и в подключённых проектах библиотеке известны')}</b></div></div>}
+      {list.length > 0 && <Section title={L('Global skills the library does not have', 'Глобальные скиллы, которых нет в библиотеке')} side={list.length > 1 && <Link onClick={() => act('keep', { names: list.map(x => x.name) }, L('They stay as they are', 'Остаются как есть'))}>{L('Leave all', 'Оставить все')}</Link>}>
+        <div className="box">{list.map(x => <div className="row wrap" key={x.name}><div className="grow"><b className="mono clip">{x.name}</b><span className="dim clip" title={x.path}>{x.description}</span></div>
+          <Btn kind="small" onClick={() => act('adopt', { name: x.name }, L(`${x.name} – in the library`, `${x.name} – в библиотеке`))}>{L('To the library', 'В библиотеку')}</Btn>
+          <Btn kind="small" title={L('The library will not ask about it any more', 'Библиотека больше не будет о нём спрашивать')} onClick={() => act('keep', { names: [x.name] }, L(`${x.name} – stays as it is`, `${x.name} – остаётся как есть`))}>{L('Leave', 'Оставить')}</Btn>
+        </div>)}</div>
+      </Section>}
+      {!list.length && <div className="box"><div className="row good"><Icon n="ok" /><b>{L('The library knows every global skill', 'Все глобальные скиллы библиотеке известны')}</b></div></div>}
+      <p className="dim">{L('New skills of connected projects come to the library by themselves, with sync.', 'Новые скиллы подключённых проектов библиотека берёт сама, при синхронизации.')}</p>
       <Disk />
     </>
   );
@@ -71,7 +66,7 @@ function Disk() {
           <div className="row" key={p.path}><div className="grow"><b className="mono clip" title={p.copies.join('\n') || undefined}>{p.short}</b><span className="dim clip">{skillsText(p.skills.length)}: {p.skills.slice(0, 6).join(', ')}{more(p.skills.length - 6)}</span></div><Btn kind="small" onClick={() => connect(p.path)}>{L('Connect', 'Подключить')}</Btn></div>
         ))}</div></Section>}
         {fresh.length > 0 && <Section title={L('Skills outside projects', 'Скиллы вне проектов')} side={fresh.length}><div className="box">{fresh.map(x => (
-          <div className="row" key={x.places[0].path}><div className="grow"><b className="mono clip">{x.name}</b><span className="dim clip" title={x.places.map(p => p.short).join('\n')}>{x.places[0].short}{more(x.places.length - 1)}</span></div><Btn kind="small" onClick={() => take(x.name, x.places[0].path)}>{L('Take into the library', 'В библиотеку')}</Btn></div>
+          <div className="row" key={x.places[0].path}><div className="grow"><b className="mono clip">{x.name}</b><span className="dim clip" title={x.places.map(p => p.short).join('\n')}>{x.places[0].short}{more(x.places.length - 1)}</span></div><Btn kind="small" onClick={() => take(x.name, x.places[0].path)}>{L('To the library', 'В библиотеку')}</Btn></div>
         ))}</div></Section>}
         {r && (r.holders.length > 0 || r.programs.length > 0) && <div className="box">
           <Fold title={L('Repositories with skills inside', 'Репозитории со скиллами внутри')} rows={r.holders.map(h => [h.short, h.count])} />

@@ -2,7 +2,9 @@
 
 The `skl` command and its local panel. The command has no runtime dependencies: plain ES modules for Node 20+, on macOS, Linux and Windows.
 
-- `src/commands/` parses arguments and prints. `src/actions.mjs` changes `skills.json` and the lock. `src/plan.mjs` with `src/inspect.mjs` compares folders with them. Library skills are placed only by `src/apply.mjs` with `src/folders.mjs`. Skills that live in a project are moved by `src/locals.mjs`; `src/search.mjs` reads the disk and changes nothing.
+- `src/commands/` parses arguments and prints. `src/actions.mjs` changes `skills.json` and the lock. `src/plan.mjs` with `src/inspect.mjs` compares folders with them. `src/store.mjs` holds the skills themselves: folders `skills/<key>`, earlier texts, merges. Skills are placed only by `src/apply.mjs` with `src/folders.mjs`; `src/marks.mjs` writes down in a project which version was put there. `src/search.mjs` reads the disk and changes nothing.
+- The library changes first in memory (`stage` in the store), so a plan shows exactly what will be written. Work in other folders is returned as a function and runs after the decision is written.
+- An edit in a project is somebody's work: it is taken once it is committed on the main branch, and a text that the library never had is never replaced without a question. Cases live in `tests/versions.test.mjs`.
 - Every change of the library goes through `decide()` in `src/journal.mjs`: it is written whole or not at all and can be undone.
 - Every command that writes shows a plan without `--apply`. A copy that the program did not install is never replaced without a decision of the person.
 - `src/commands/program.mjs` with `src/program.mjs` holds the life of the program: `doctor`, `upgrade`, `uninstall`. `install.sh` and `install.ps1` put it on a computer. `tests/package.mjs` walks the whole way: install, use, upgrade, uninstall, come back.

@@ -6,10 +6,9 @@ import { config, LIB, rootOf, short, USER } from './config.mjs';
 import { fail } from './errors.mjs';
 import { real, stat } from './files.mjs';
 import { L } from './lang.mjs';
-import { known } from './actions.mjs';
-import { parse } from './packs.mjs';
 import { declaredName, description as says } from './skill-file.mjs';
 import { plainUrl } from './sources.mjs';
+import { keys, nameOf } from './store.mjs';
 
 // Folders that hold packages, caches and other people's files, never a person's skills.
 const SKIP = new Set(['node_modules', '.git', '.hg', '.svn', '.Trash', '$RECYCLE.BIN', '.cache', 'Caches', '.npm', '.bun', '.cargo', '.rustup', '.pnpm-store', '.venv', 'venv', '__pycache__', 'site-packages', 'DerivedData', 'OrbStack']);
@@ -87,7 +86,7 @@ export async function search(folder) {
   const home = real(USER) ?? USER;
   const inProject = agentFolders('project');
   const global = new Set([...agentFolders('global')].map(f => path.join(home, f)));
-  const have = new Set([...known().map(ref => parse(ref).name), ...Object.values(config.projects).flatMap(p => p.own ?? [])]);
+  const have = new Set(keys().map(nameOf));
   const full = r => plainUrl(/:/.test(r) ? r : `https://github.com/${r}`);
   const listed = Object.entries(config.projects).map(([id, p]) => ({ id, root: real(rootOf(id) ?? ''), remote: p.remote && full(p.remote) }));
 

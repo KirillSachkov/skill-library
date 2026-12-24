@@ -2,7 +2,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { call } from './api';
 import { L, skills as skillsText } from './i18n';
-import { isLibrary, nameOf } from './model';
 import { useStore } from './store';
 import type { Target } from './types';
 import { Btn, Check, Dialog, Logo, Search } from './ui';
@@ -50,7 +49,7 @@ export function usePlacing() {
   const { s, open, act } = useStore();
   return {
     place: (ids: string[], done?: () => void) => open(<Pick title={L('Where to install', 'Куда поставить')} ok={L('Install', 'Поставить')} options={s.targets.map(t => ({ id: t.id, title: t.title, about: t.path ?? '' }))}
-      onOk={async targets => (await act('place', { ids, targets }, ids.length === 1 ? nameOf(ids[0]) + L(' – written', ' – записано') : L('Written', 'Записано'))) && done?.()} />),
+      onOk={async targets => (await act('place', { ids, targets }, ids.length === 1 ? ids[0] + L(' – written', ' – записано') : L('Written', 'Записано'))) && done?.()} />),
     toPack: (ids: string[], done?: () => void) => s.packs.length ? open(<Pick title={L('Into which pack', 'В какой пак')} ok={L('Add', 'Добавить')} options={s.packs.map(p => ({ id: p.id, title: p.id, about: p.when }))}
       onOk={async packs => {
         for (const id of packs) if (!(await act('packSkills', { id, add: ids }, L('Written', 'Записано')))) return;
@@ -66,7 +65,7 @@ export function PackDialog({ start = [], pack }: { start?: string[]; pack?: { id
   const [chosen, setChosen] = useState(new Set(start));
   const [where, setWhere] = useState(new Set<string>());
   const [q, setQ] = useState('');
-  const options = useMemo(() => s.skills.filter(isLibrary).map(x => ({ id: x.id, title: x.name, about: x.caption, mono: true })), [s]);
+  const options = useMemo(() => s.skills.map(x => ({ id: x.id, title: x.id, about: x.caption, mono: true })), [s]);
   const good = /^[a-z0-9][a-z0-9-]*$/.test(name) && (name === pack?.id || !s.packs.some(p => p.id === name));
   const save = async () => {
     const answer = await act<{ id?: string }>('packSave', { id: pack?.id, name, when, skills: [...chosen], targets: [...where] }, L('Written', 'Записано'));

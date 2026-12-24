@@ -5,26 +5,30 @@ import { L } from './lang.mjs';
 export const states = {
   ok: () => L('ok', 'ок'),
   local: () => L('only here', 'только здесь'),
-  hidden: who => L(`only here, not visible to ${who}`, `только здесь, не виден ${who}`),
   stranger: () => L('not from the library', 'не из библиотеки'),
-  original: () => L('library original', 'оригинал библиотеки'),
-  lost: () => L('recorded, but the files are gone', 'записан, но файлов нет'),
-  unconnected: () => L('only here, folders of agents need an update', 'только здесь, обновить папки агентов'),
+  new: () => L('new, the library does not have it yet', 'новый, в библиотеке его ещё нет'),
+  listed: () => L('from the library, goes on the list here', 'из библиотеки, запишется в список'),
+  draft: () => L('changed here, waits for a commit in main', 'изменён здесь, ждёт коммита в main'),
+  edited: () => L('changed here', 'изменён здесь'),
+  clash: () => L('changed both here and in the library, in the same lines', 'изменён и здесь, и в библиотеке, в одних и тех же строках'),
+  apart: () => L('changed here and left alone, as the project asked', 'изменён здесь и оставлен так по настройке проекта'),
+  foreign: () => L('another skill with the same name', 'другой скилл с тем же именем'),
+  gone: () => L('deleted from the project', 'удалён из проекта'),
+  missing: () => L('named, but the library has no such skill', 'записан, но в библиотеке его нет'),
+  occupied: () => L('its place is taken by other files', 'его место занято другими файлами'),
   twin: () => L('duplicate of a global skill', 'дубль глобального'),
   'twin-early': () => L('the global one is not installed yet', 'глобальный ещё не установлен'),
   'twin-differs': () =>
-    L('duplicate of a global skill, different content', 'дубль глобального, содержание другое'),
-  unlisted: () => L('from the library, but not listed', 'из библиотеки, но не в списке'),
+    L('another version of a global skill, agents take the global one', 'другая версия глобального, агенты берут глобальный'),
+  unlisted: () => L('from the library, but not listed here', 'из библиотеки, но здесь не записан'),
   dropped: () => L('removed from the list', 'убран из списка'),
-  'dropped-edited': () => L('removed from the list, edited by hand', 'убран из списка, изменён вручную'),
-  conflict: list => L(`name conflict: ${list}`, `конфликт имён: ${list}`),
+  'dropped-edited': () => L('removed from the list, but changed here', 'убран из списка, но изменён здесь'),
+  conflict: list => L(`two versions of one skill: ${list}`, `две версии одного скилла: ${list}`),
   'inside-library': () =>
     L('the whole skills folder leads into the library', 'папка скиллов целиком ведёт в библиотеку'),
   unreadable: why => L(`could not be read: ${why}`, `не прочитался: ${why}`),
   absent: () => L('not installed', 'не установлен'),
-  'client-differs': who => L(`${who} has another version`, `у ${who} другая версия`),
-  edited: () => L('edited by hand', 'изменён вручную'),
-  foreign: () => L('the project has its own skill with this name', 'у проекта свой скилл с таким именем'),
+  'client-differs': () => L('two different texts in the folders of agents', 'в папках агентов два разных текста'),
   'broken-link': () => L('the link leads nowhere', 'ссылка никуда не ведёт'),
   old: () => L('old version', 'старая версия'),
   'other-link': () => L('connected differently', 'подключён иначе'),
@@ -33,8 +37,7 @@ export const states = {
   'one-folder': who => L(`${who} reads one folder with the others`, `${who} читает одну папку с остальными`),
   partial: () => L('not visible to every agent', 'виден не всем агентам'),
   flawed: what => L(`some agents will skip it: ${what}`, `часть агентов его пропустит: ${what}`),
-  needed: by => L(`excluded from the packs, but ${by} needs it`, `убран из паков, но нужен для ${by}`),
-  unread: ref => L(`read it first: skl get ${ref}`, `сначала прочитай его: skl get ${ref}`),
+  needed: by => L(`excluded here, but ${by} needs it`, `здесь убран, но нужен для ${by}`),
   'part-absent': () => L('this repository is not on this computer', 'этого репозитория нет на компьютере'),
   'idle-minus': () => L('this minus removes nothing', 'минус ничего не убирает'),
 };
@@ -47,12 +50,10 @@ export const msg = {
       `skills.json: folder of ${agent} must stay inside the project or the home folder`,
       `skills.json: папка ${agent} должна быть внутри проекта или домашней папки`,
     ),
-  noCommand: name =>
-    L(`no command ${name}. List: skl help`, `нет команды ${name}. Список: skl help`),
-  noOption: (name, option) => L(`${name} has no option ${option}`, `у ${name} нет параметра ${option}`),
 
   // --- Skills, packs, sources
-  notASkill: ref => L(`Not a skill reference: ${ref}`, `Непонятный скилл: ${ref}`),
+  notASkill: ref => L(`Not a skill of the library: ${ref}. A name, or name@version`, `Непонятный скилл: ${ref}. Подходит имя или имя@версия`),
+  noOwn: key => L(`No folder skills/${key}`, `Нет папки skills/${key}`),
   notASource: ref =>
     L(
       `Not a source: ${ref}. Use owner/repo@name, https://…@name or ssh://git@host/owner/repo@name`,
@@ -64,12 +65,6 @@ export const msg = {
       `${source}: источник выведен из использования, укажи репозиторий автора`,
     ),
   noPack: name => L(`No pack ${name}`, `Нет пака ${name}`),
-  noOwn: name => L(`No folder skills/${name}`, `Нет папки skills/${name}`),
-  readFirst: ref =>
-    L(
-      `${ref}: read it first: skl get ${ref}`,
-      `${ref}: сначала прочитай его: skl get ${ref}`,
-    ),
   noLatest: source => L(`${source}: latest version not found`, `${source}: не нашёл последнюю версию`),
   noSkill: name => L(`No skill ${name} in the repository`, `Скилла ${name} нет в репозитории`),
   severalFolders: (name, list) =>
@@ -101,30 +96,29 @@ export const msg = {
     ),
 
   // --- Advice
-  fixFlaws: () =>
+  fixFlaws: () => L('fix the skill in the library, skills/', 'исправь скилл в библиотеке, в skills/'),
+  choose: (id, name) =>
     L(
-      'fix it in skills/; for a third-party skill keep a corrected copy in skills/ under another name',
-      'исправь в skills/, а от чужого скилла держи исправленную копию в skills/ под другим именем',
+      `compare and choose: skl settle ${id} ${name} --keep all (this text for everybody), here (a version of this project only) or library (the library's text)`,
+      `сравни и выбери: skl settle ${id} ${name} --keep all (этот текст для всех), here (своя версия только здесь) или library (текст библиотеки)`,
     ),
-  saveEdits: () =>
+  unlisted: (id, name) => L(`put it on the list: skl add ${id} ${name}, or delete the folder`, `запиши его: skl add ${id} ${name} – или удали папку`),
+  freePlace: () => L('move these files away and run sync again', 'убери оттуда эти файлы и повтори sync'),
+  gone: id => L(`not needed here: skl drop ${id} <name>; bring it back: skl settle ${id} <name> --keep library`, `здесь не нужен: skl drop ${id} <имя>; вернуть: skl settle ${id} <имя> --keep library`),
+  missing: key => L(`create skills/${key} or take ${key} off the list: skl drop, skl pack drop`, `создай skills/${key} или убери ${key} из списка: skl drop, skl pack drop`),
+  notGlobal: key =>
     L(
-      'compare it with the original (skills/ or get), move what you need there, then delete the copy and run sync again',
-      'сравни с оригиналом (skills/ или get), нужное перенеси туда, затем удали копию и повтори sync',
+      `${key} is global, and agents take the global one. For a version of a project give the common skill only to the projects that need it: skl drop global ${key} --to <projects>`,
+      `${key} стоит глобально, и агенты берут глобальный. Чтобы у проекта была своя версия, оставь общий скилл только нужным проектам: skl drop global ${key} --to <проекты>`,
     ),
-  keepOrTake: () =>
+  keepOne: list => L(`one version may stand here, name it: skl add <target> ${list}`, `здесь может стоять одна версия, назови её: skl add <цель> ${list}`),
+  clash: (key, files, at) =>
     L(
-      'to keep it, add "-<name>" to the project row; to take the shared one, compare them, save what you need, delete the project folder and run sync again',
-      'оставить свой: добавь в строку проекта "-<имя>"; взять общий: сравни, нужное сохрани, убери папку проекта и повтори sync',
+      `${key}: the same lines were changed in both texts (${files}). Both stand with marks in ${at}. Finish the text there, then: skl resolve ${key} --apply`,
+      `${key}: в обоих текстах изменены одни и те же строки (${files}). Оба, с метками, лежат в ${at}. Доведи текст там, затем: skl resolve ${key} --apply`,
     ),
-  keepOne: minuses =>
-    L(
-      `keep one, add the other to the project row with a minus: ${minuses}`,
-      `оставь один, добавь в строку проекта лишний с минусом: ${minuses}`,
-    ),
-  lost: (id, name) =>
-    L(`it may be on another branch; to forget it: skl remove ${id}:${name}`, `он может быть в другой ветке; забыть его: skl remove ${id}:${name}`),
   oneOfTwo: () =>
-    L('two versions in one project: keep the right one in .agents/skills, delete the other and run sync again', 'в проекте две версии: нужную оставь в .agents/skills, другую удали и повтори sync'),
+    L('keep the right text in .agents/skills, delete the other and run sync again', 'нужный текст оставь в .agents/skills, другой удали и повтори sync'),
   oneFolder: (dir, main) =>
     L(`${dir} is a link to ${main}: make it an ordinary folder, or give the skill to all agents`, `${dir} – ссылка на ${main}: сделай её обычной папкой или дай скилл всем агентам`),
   sharedAgents: list => L(`${list} read one folder, so the skill is for all of them or for none`, `${list} читают одну папку, поэтому скилл виден им всем или никому`),
@@ -168,11 +162,6 @@ export const msg = {
       `Name a target and skills: skl ${command} project pack-or-skill`,
       `Назови цель и скиллы: skl ${command} проект пак-или-скилл`,
     ),
-  noPackNameSkill: name =>
-    L(
-      `No pack ${name}. Name a skill in full: skills/${name} or owner/repo@${name}`,
-      `Нет пака ${name}. Скилл называй полностью: skills/${name} или владелец/репозиторий@${name}`,
-    ),
   notFromLibrary: (project, name) =>
     L(
       `${project}: ${name} does not come from the library here`,
@@ -190,13 +179,6 @@ export const msg = {
       'Name the skills: skl get owner/repo@name',
       'Назови скиллы: skl get владелец/репозиторий@имя',
     ),
-  oneAtATime: list =>
-    L(`One at a time, these share a name: ${list}`, `Один скилл за раз: одинаковое имя ${list}`),
-  maybeNewer: (error, version, source) =>
-    L(
-      `${error} at the recorded version ${version}. It may be newer: skl update ${source}`,
-      `${error} в записанной версии ${version}. Возможно, он появился позже: skl update ${source}`,
-    ),
   // --- update
   noSource: (name, list) =>
     L(`No source ${name}. There are: ${list}`, `Нет источника ${name}. Есть: ${list}`),
@@ -208,11 +190,6 @@ export const msg = {
   noPrevious: source => L(`${source}: no previous version recorded`, `${source}: прежняя версия не записана`),
   noNewVersions: () => L('no new versions', 'новых версий нет'),
   authorRemoved: () => L('the author removed or renamed it', 'автор убрал или переименовал'),
-  removedByAuthor: (error, name) =>
-    L(
-      `${error}. The author removed or renamed ${name}: remove it from skills.json first. No versions accepted`,
-      `${error}. Автор убрал или переименовал ${name}: сначала убери его из skills.json. Версии не приняты`,
-    ),
   // --- agents
   expectedVisible: () => L('expected to be visible', 'должно быть видно'),
   agentAbsent: () => L('not on this computer', 'нет на этом компьютере'),

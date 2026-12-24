@@ -32,20 +32,21 @@ function inUse(t) {
   skill(path.join(lib, 'skills', 'solo'));
   w.settings = {
     ...w.settings,
-    global: ['skills/wiki', `${w.src}@plan`],
-    projects: { hub: { remote: 'me/hub', use: ['skills/solo'] }, shop: { remote: 'me/shop', use: ['dev'] }, site: { remote: 'me/site', use: [] } },
+    global: ['wiki'],
+    projects: { hub: { remote: 'me/hub', skills: ['solo'] }, shop: { remote: 'me/shop', skills: ['pack:dev'] }, site: { remote: 'me/site', skills: [] } },
   };
   w.device = { ...w.device, library: lib, skip: ['site'] };
   w.save();
   w.saveDevice();
   w.skl(['get', `${w.src}@plan`]);
+  w.skl(['add', 'global', `${w.src}@plan`, '--apply']);
   w.ready();
   w.skl(['mode', 'plan', 'name', '--apply']);
-  w.skl(['only', 'skills/solo', 'claude-code', '--apply']);
+  w.skl(['only', 'solo', 'claude-code', '--apply']);
   // Git for Windows saves a link in the library as a folder, and a clone needs a sync there.
   if (process.platform !== 'win32') {
     fs.mkdirSync(path.join(lib, 'server'));
-    w.skl(['add', path.join(lib, 'server'), 'skills/wiki', '--flat', '--apply']);
+    w.skl(['add', path.join(lib, 'server'), 'wiki', '--flat', '--apply']);
   }
   w.skl(['sync', '--apply']);
   w.skl(['status', '--check']);
@@ -133,6 +134,6 @@ test('a skill edited while the library was away is not overwritten', t => {
   w.skl(['leave', '--apply']);
   const file = path.join(w.at(w.user, 'wiki'), 'SKILL.md');
   write(file, 'edited');
-  match(w.skl(['connect', w.lib, '--apply'], 1), /wiki\s+edited by hand/);
+  match(w.skl(['connect', w.lib, '--apply'], 1), /wiki\s+another skill with the same name/);
   equal(read(file), 'edited');
 });

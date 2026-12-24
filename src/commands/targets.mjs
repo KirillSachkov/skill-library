@@ -1,4 +1,4 @@
-// status, add, drop, sync, settle, forget, agents: what stands in the global folder and in the projects.
+// status, add, drop, sync, settle, variant, resolve, set, forget, agents: what stands in the global folder and in the projects.
 import fs from 'node:fs';
 import path from 'node:path';
 import * as act from '../actions.mjs';
@@ -11,14 +11,14 @@ import { fail } from '../errors.mjs';
 import { skillAt, temporaryDir } from '../files.mjs';
 import { decide, exclusive } from '../journal.mjs';
 import { L } from '../lang.mjs';
-import { isMinus, isRef, parse, targetId } from '../packs.mjs';
+import { isAddress, isMinus, targetId } from '../packs.mjs';
 import { gitNote, label, plan } from '../plan.mjs';
 import { advise, table } from '../print.mjs';
 import { report } from '../report.mjs';
 import { found, sayFound } from './found.mjs';
 import { details } from '../skill-file.mjs';
+import { clashes } from '../store.mjs';
 import { msg } from '../texts.mjs';
-
 
 export function status([only], on) {
   const places = plan(only);
@@ -27,7 +27,7 @@ export function status([only], on) {
   return {
     code: on.check && !clean ? 1 : 0,
     get data() {
-      return { ...report(only), clean, found: found(only), ...(here && { notInLibrary: here }) };
+      return { ...report(only), clean, found: found(), ...(here && { notInLibrary: here }) };
     },
     say() {
       for (const { target: t, exists, rows } of places) {
@@ -36,7 +36,7 @@ export function status([only], on) {
           console.log(`  ${msg.projectAbsent()}`);
           continue;
         }
-        const from = r => r.owners?.map(o => o.label).join(' + ') || (r.skill?.ref.replace(/@.*/, '') ?? '–');
+        const from = r => r.owners?.map(o => o.label).join(' + ') || (r.skill?.label ? r.skill.ref : '');
         table(rows.map(r => [r.name, from(r), r.state]));
         advise(rows);
         const over = (t.flat ? [] : AGENTS).map(id => usage(id, visible(places, t, rows))).filter(u => u.limit && u.chars > u.limit);
@@ -49,7 +49,7 @@ export function status([only], on) {
       const absent = places.filter(p => !p.exists).map(p => label(p.target));
       const rest = absent.length ? L(` Not on this computer: ${absent.join(', ')}.`, ` Нет на этом компьютере: ${absent.join(', ')}.`) : '';
       console.log(`\n${clean ? L('Everything matches the library.', 'Всё совпадает с библиотекой.') + rest : L('There are differences. Plan: skl sync', 'Есть расхождения. План: skl sync')}`);
-      const past = found(only);
+      const past = only && only !== 'global' ? [] : found();
       if (past.length) sayFound(past);
       if (here) console.log(L(`This project is not in the library: ${short(here)}. Add it: skl add ${short(here)} [pack or skill]`, `Этого проекта нет в библиотеке: ${short(here)}. Добавить: skl add ${short(here)} [пак или скилл]`));
     },
@@ -68,29 +68,26 @@ function visible(places, target, rows) {
 }
 
 // The plan and the record go together: without --apply nothing is written.
-// names: skills whose copies change although the rows stay the same.
-export function change({ on, what, detail, goal, gone, undo, names }, mutate) {
+// names: skills whose copies change although the rows stay the same. concerns: a narrower choice of what sync touches.
+// mutate may return work in other folders as a function, or as { after }: it runs once the decision is written.
+export function change({ on, what, detail, goal, undo, names, concerns }, mutate) {
   const work = () => {
     const before = wants();
-    const had = act.strangers();
-    const { changes, result } = decide({ what, detail, gone, undo, write: Boolean(on.apply) }, () => {
-      const value = mutate();
-      act.checkNew(had, on.accept);
-      return value;
-    });
+    const { changes, result } = decide({ what, detail, undo, write: Boolean(on.apply) }, mutate);
+    if (on.apply) (typeof result === 'function' ? result : result?.after)?.();
     const moved = movedSince(before);
-    const plan = on.now === false ? null : sync(undefined, { apply: on.apply, empty: changes.length ? (on.apply ? L('Written', 'Записано') : L('No folder changes. Write it: the same command with --apply', 'Папки не изменятся. Записать: та же команда с --apply')) : undefined, concerns: (t, name) => t.id === (typeof goal === 'function' ? goal() : goal) || names?.has(name) || moved(t, name), quiet: true });
+    const plan = sync(undefined, { apply: on.apply, empty: changes.length ? (on.apply ? L('Written', 'Записано') : L('No folder changes. Write it: the same command with --apply', 'Папки не изменятся. Записать: та же команда с --apply')) : undefined, concerns: concerns ?? ((t, name) => t.id === (typeof goal === 'function' ? goal() : goal) || names?.has(name) || moved(t, name)), quiet: true });
     if (on.apply && device.projects) saveDevice();
     return { changes, result, plan };
   };
   const { changes, result, plan } = on.apply ? exclusive(work) : work();
   return {
-    code: plan?.code ?? 0,
+    code: plan.code,
     result,
-    data: { decision: changes.map(c => ({ key: c.key, before: c.before && JSON.parse(c.before), after: c.after && JSON.parse(c.after) })), ...plan?.data },
+    data: { decision: changes.map(c => ({ key: c.key, before: c.before && JSON.parse(c.before), after: c.after && JSON.parse(c.after) })), ...plan.data },
     say() {
       for (const c of changes) if (c.key.startsWith('config/')) console.log(spoken(c));
-      plan?.say();
+      plan.say();
     },
   };
 }
@@ -99,29 +96,25 @@ export function change({ on, what, detail, goal, gone, undo, names }, mutate) {
 function spoken({ key, before, after }) {
   const [, group, ...rest] = key.split('/');
   if (group !== 'projects' || before !== undefined) return `${[group, ...rest].join('/')}: ${before ?? '–'} → ${after ?? '–'}`;
-  const { use = [], own = [] } = JSON.parse(after);
+  const { skills = [] } = JSON.parse(after);
   const name = rest.join('/');
-  return [
-    L(`New project: ${name}`, `Новый проект: ${name}`),
-    ...(use.length ? [L(`  from the library: ${use.join(', ')}`, `  из библиотеки: ${use.join(', ')}`)] : []),
-    ...(own.length ? [L(`  its own skills, they stay in it: ${own.join(', ')}`, `  свои скиллы, останутся в нём: ${own.join(', ')}`)] : []),
-  ].join('\n');
+  return [L(`New project: ${name}`, `Новый проект: ${name}`), ...(skills.length ? [`  ${skills.join(', ')}`] : [])].join('\n');
 }
 
 // In the journal: names of skills and packs without their sources, projects by their names.
-const shortNames = items => items.map(i => (isRef(i) && !isMinus(i) ? parse(i).name : i)).join(', ');
+const shortNames = items => items.map(i => (isAddress(i) && !isMinus(i) ? i.slice(i.lastIndexOf('@') + 1) : i)).join(', ');
 const placeName = (known, folder) => (known ? titleOf(known) : path.basename(path.resolve(folder)));
 
 export function add([only, ...items], on) {
   if (!only) fail(msg.nameTarget('add'));
   const known = targetId(only);
-  // A new project may join without skills: its own ones become visible in the library.
+  // A new project may join without skills: the library takes those it already has.
   if (known && !items.length) fail(msg.nameTarget('add'));
   const before = structuredClone(device);
   let id = known;
   const mutate = () => {
     id = known ?? act.newProject(only, on.name, on.flat);
-    for (const item of items) act.addItem(id, item);
+    for (const item of items) act.addItem(id, act.entry(item, on.accept));
   };
   if (!known && !fs.existsSync(only))
     fail(L(`No target ${only}. Name a new project by the path to its folder`, `Нет цели ${only}. Новый проект назови путём к его папке`));
@@ -135,9 +128,9 @@ export function drop([only, ...items], on) {
   const id = targetId(only) ?? fail(msg.noTarget(only, ['global', ...Object.keys(config.projects)].join(', ')));
   return change({ on, what: shortNames(items), detail: L(`from ${titleOf(id)}`, `из ${titleOf(id)}`), goal: id }, () => {
     const to = (on.to ?? '').split(',').filter(Boolean).map(t => targetId(t) ?? fail(msg.noTarget(t, Object.keys(config.projects).join(', '))));
-    const refs = to.length ? items.map(act.skillRef) : [];
-    for (const item of items) act.dropItem(id, item);
-    for (const target of to) for (const ref of refs) act.addItem(target, ref);
+    const entries = items.map(item => (isMinus(item) ? item : act.entry(item)));
+    for (const item of entries) act.dropItem(id, item);
+    for (const target of to) for (const item of entries) act.addItem(target, item);
   });
 }
 
@@ -146,17 +139,49 @@ export function runSync([only], on) {
   return sync(only, { apply: on.apply, at: on.at, concerns: names && ((_, name) => names.includes(name)) });
 }
 
+const KEEP = {
+  all: () => L('This text goes to the library and to every project with the skill', 'Этот текст уйдёт в библиотеку и во все проекты с этим скиллом'),
+  mine: () => L('This text replaces the one in the library, without a merge, and goes to every project with the skill', 'Этот текст встанет в библиотеку вместо прежнего, без слияния, и уйдёт во все проекты с этим скиллом'),
+  here: () => L('The library keeps this text as a version of this project only', 'Библиотека сохранит этот текст как версию только для этого проекта'),
+  library: () => L("The library's text takes the place, the replaced one waits in the trash", 'Встанет текст библиотеки, прежний подождёт в корзине'),
+};
 export function settle([only, name], on) {
   const id = only && targetId(only);
-  const keep = on.library ? 'library' : on.mine ? 'mine' : on.keep;
+  const { keep } = on;
   if (!id || !name || !keep)
-    fail(L('Name a target, a skill and the choice: skl settle <target> <skill> --take-library | --keep-mine | --keep <reference>', 'Назови цель, скилл и выбор: skl settle <цель> <скилл> --take-library | --keep-mine | --keep <ссылка>'));
-  if (!on.apply)
-    return {
-      data: { target: id, name, keep },
-      say: () => console.log(keep === 'library' ? L('The copy will move to the trash and the library version will take its place. Repeat with --apply', 'Копия уйдёт в корзину, на её место встанет версия библиотеки. Повтори с --apply') : keep === 'mine' ? L('Your copy stays: your own skill is updated in the library, someone else’s becomes the project’s own. Repeat with --apply', 'Останется твоя копия: свой скилл обновится в библиотеке, чужой станет скиллом проекта. Повтори с --apply') : L(`${keep} stays, the other is excluded here. Repeat with --apply`, `Останется ${keep}, другой здесь исключается. Повтори с --apply`)),
-    };
-  return exclusive(() => change({ on, what: name, detail: L(`settled in ${titleOf(id)}`, `выбор в ${titleOf(id)}`), goal: undefined, undo: false }, () => act.settle(id, name, keep)) && sync(id, { apply: true, concerns: (_, n) => n === name, quiet: true }));
+    fail(L('Name a place, a skill and the choice: skl settle <target> <skill> --keep all | here | library', 'Назови место, скилл и выбор: skl settle <цель> <скилл> --keep all | here | library'));
+  if (!on.apply) return { data: { target: id, name, keep }, say: () => console.log(`${KEEP[keep]?.() ?? L(`${keep} stays here`, `Здесь останется ${keep}`)}\n${L('Repeat with --apply', 'Повтори с --apply')}`) };
+  const everywhere = ['all', 'mine'].includes(keep);
+  return change({ on, what: name, detail: L(`settled in ${titleOf(id)}`, `выбор в ${titleOf(id)}`), concerns: (t, n) => n === name && (everywhere || t.id === id) }, () => act.settle(id, name, keep));
+}
+
+// One project gets its own version of a common skill.
+export function variant([item, only], on) {
+  const id = only && targetId(only);
+  if (!item || !id) fail(L('Name a skill and a project: skl variant <skill> <project>', 'Назови скилл и проект: skl variant <скилл> <проект>'));
+  const key = act.skillRef(item);
+  const answer = change({ on, what: key, detail: L(`a version for ${id}`, `версия для ${id}`), goal: id }, () => act.variant(key, id));
+  return { ...answer, data: { key: answer.result, from: key, project: id, ...answer.data }, say: () => (answer.say(), on.apply && console.log(L(`Edit it in the library: skills/${answer.result}, then: skl sync ${id} --apply`, `Правь в библиотеке: skills/${answer.result}, затем: skl sync ${id} --apply`))) };
+}
+
+// A clash of two texts that a person or an agent has finished by hand.
+export function resolve([key], on) {
+  const open = clashes();
+  if (!key)
+    return { data: open, say: () => (open.length ? table(open.map(c => [c.key, c.clash.join(', '), short(c.dir)])) : console.log(L('Nothing waits for you', 'Ничего не ждёт'))) };
+  const found = open.find(c => c.key === key) ?? fail(L(`${key} has no open clash`, `У ${key} нет незаконченного слияния`));
+  return change({ on, what: key, detail: L('merged by hand', 'слит вручную'), names: new Set([key.split('@')[0]]) }, () => act.resolve(found));
+}
+
+export function set([only, option, value], on) {
+  const id = only && targetId(only);
+  const about = Object.entries(act.OPTIONS).map(([k, list]) => `${k} ${list.join('|')}`).join(', ');
+  if (!id || !option || !value) fail(L(`skl set <project|global> <option> <value>: ${about}`, `skl set <проект|global> <настройка> <значение>: ${about}`));
+  const before = structuredClone(device);
+  const answer = change({ on, what: titleOf(id), detail: `${option}: ${value}`, goal: id, undo: id === 'global' ? false : undefined }, () => act.setOption(id, option, value));
+  if (on.apply) saveDevice();
+  else Object.assign(device, before);
+  return answer;
 }
 
 export function forget([only, name], on) {
@@ -170,10 +195,11 @@ export function forget([only, name], on) {
     };
   return exclusive(() => {
     if (on.remove) {
-      config.projects[id].use = [];
+      config.projects[id].skills = [];
       sync(id, { apply: true, quiet: true });
     }
-    decide({ what: titleOf(id), detail: L('left the library', 'снят с управления') }, () => act.forgetProject(id));
+    const { result: after } = decide({ what: titleOf(id), detail: L('left the library', 'снят с управления') }, () => act.forgetProject(id));
+    after();
     saveDevice();
     return { data: { project: id }, say: () => console.log(L(`${id} is no longer managed`, `${id} больше не под управлением`)) };
   });

@@ -21,8 +21,8 @@ test('an edit on the Claude side survives a removal and a broken link', { skip: 
   }
   fs.rmSync(w.at(w.shop, 'test'), { recursive: true });
   fs.symlinkSync('nowhere', w.at(w.shop, 'test'));
-  match(w.skl(['sync', '--apply'], 1), /leave alone/);
-  w.settings.projects.shop.use = [];
+  match(w.skl(['sync', '--apply']), /waits for a commit/);
+  w.settings.projects.shop.skills = [];
   w.save();
   w.skl(['sync', '--apply'], 1);
   for (const name of ['build', 'test']) match(read(path.join(w.claude(w.shop, name), 'SKILL.md')), /edited for Claude/);
@@ -32,12 +32,12 @@ test('a skills folder that leads into the library never loses the originals', { 
   const w = world(t);
   fs.mkdirSync(path.join(w.user, '.claude'));
   fs.symlinkSync(path.join(w.lib, 'skills'), path.join(w.user, '.claude/skills'));
-  for (const global of [['skills/wiki'], []]) {
+  for (const global of [['wiki'], []]) {
     w.settings.global = global;
     w.save();
     w.skl(['sync', 'global', '--apply'], global.length ? 1 : 0);
     match(read(path.join(w.lib, 'skills/wiki/SKILL.md')), /v1/);
-    ok(!isLink(path.join(w.lib, 'skills/wiki')));
+    ok(!isLink(path.join(w.lib, 'skills', 'wiki')));
   }
 });
 
@@ -62,25 +62,18 @@ test('a repository that is one skill', t => {
   const w = world(t);
   write(path.join(w.author, 'SKILL.md'), '---\nname: solo\ndescription: one\n---\n');
   commit(w.author);
-  w.settings.projects.shop.use = [`${w.src}@solo`];
-  w.save();
+  // The library knows an earlier commit of this repository.
+  w.skl(['update']);
+  w.skl(['update', '--apply']);
   match(w.skl(['get', `${w.src}@solo`]), /solo/);
-  w.skl(['sync', '--apply']);
+  w.skl(['add', 'shop', `${w.src}@solo`, '--apply']);
   ok(exists(w.at(w.shop, 'solo')) && !exists(path.join(w.at(w.shop, 'solo'), '.git')));
-});
-
-test('a project skill hidden from Claude Code is reported', t => {
-  const w = world(t);
-  skill(w.at(w.shop, 'answers'));
-  match(w.skl(['status', 'shop']), /not visible to Claude Code/);
-  skill(w.claude(w.hub, 'only-claude'));
-  match(w.skl(['status', 'hub']), /not visible to Codex/);
 });
 
 test('a project copy waits for the global one', t => {
   const w = world(t);
   w.ready();
-  w.settings.global = [`${w.src}@test`];
+  w.settings.global = ['test'];
   w.save();
   match(w.skl(['status', 'shop', '--check'], 1), /not installed yet/);
   w.skl(['sync', 'shop', '--apply']);
@@ -90,24 +83,28 @@ test('a project copy waits for the global one', t => {
   w.skl(['status', '--check']);
 });
 
-test('a matching copy is taken under control and later removed', t => {
+test('a copy that is already right gets its mark and is later removed', t => {
   const w = world(t);
   w.ready();
-  const lock = w.lock();
-  write(path.join(w.lib, 'skills.lock.json'), JSON.stringify({ ...lock, placed: {}, skills: {} }));
+  const marks = path.join(w.shop, '.agents/skills.lock.json');
+  match(read(marks), /"build": \{ "from": "build", "version": "[0-9a-f]+" \}/);
+  fs.rmSync(marks);
   w.skl(['status', 'shop', '--check']);
+  match(w.skl(['sync']), /written down in: shop[\s\S]*This is the plan/);
+  ok(!exists(marks), 'the plan writes nothing');
   w.skl(['sync', '--apply']);
-  w.settings.projects.shop.use = [];
+  ok(exists(marks));
+  w.settings.projects.shop.skills = [];
   w.save();
   w.skl(['sync', '--apply']);
-  ok(!exists(w.at(w.shop, 'build')));
+  ok(!exists(w.at(w.shop, 'build')) && !exists(marks));
 });
 
 test('a clone with history is never removed', t => {
   const w = world(t);
   w.ready();
   repository(w.at(w.shop, 'build'));
-  w.settings.projects.shop.use = [];
+  w.settings.projects.shop.skills = [];
   w.save();
   w.skl(['sync', '--apply'], 1);
   ok(exists(path.join(w.at(w.shop, 'build'), '.git')));
@@ -117,7 +114,7 @@ test('a project copy stays while Claude has another global skill of that name', 
   const w = world(t);
   w.ready();
   skill(w.claude(w.user, 'test'), 'not mine');
-  w.settings.global = [`${w.src}@test`];
+  w.settings.global = ['test'];
   w.save();
   w.skl(['sync', '--apply'], 1);
   match(w.installed(w.shop, 'test'), /test v1/);
@@ -132,20 +129,20 @@ test('a small note in place of a skill survives', t => {
   equal(read(w.at(w.shop, 'build')), 'my note');
 });
 
-test('two packs with one name stop only that skill until one is chosen', t => {
+test('two packs with two versions of a skill stop only that skill until one is chosen', t => {
   const w = world(t);
-  const rival = w.rival();
-  w.settings.packs.second = { when: 'x', skills: [rival] };
-  w.settings.projects.shop.use = ['dev', 'second'];
+  skill(path.join(w.lib, 'skills', 'build@other'), 'other v1');
+  w.settings.packs.second = { when: 'x', skills: ['build@other'] };
+  w.settings.projects.shop.skills = ['pack:dev', 'pack:second'];
   w.save();
-  w.skl(['get', `${w.src}@build`]);
-  w.skl(['get', rival]);
-  match(w.skl(['sync', '--apply'], 1), /name conflict/);
+  match(w.skl(['sync', '--apply'], 1), /two versions of one skill: build \(dev\) and build@other \(second\)/);
   ok(!exists(w.at(w.shop, 'build')));
   match(w.installed(w.shop, 'test'), /test v1/);
-  w.skl(['settle', 'shop', 'build', '--keep', `${w.src}@build`, '--apply']);
-  deepEqual(w.use('shop'), ['dev', 'second', `-${rival}`]);
+  w.skl(['settle', 'shop', 'build', '--keep', 'build@other', '--apply']);
+  deepEqual(w.use('shop'), ['pack:dev', 'pack:second', 'build@other']);
+  match(w.installed(w.shop, 'build'), /other v1/);
+  w.skl(['add', 'shop', 'build', '--apply']);
+  deepEqual(w.use('shop'), ['pack:dev', 'pack:second', 'build']);
   match(w.installed(w.shop, 'build'), /build v1/);
   w.skl(['status', '--check']);
 });
-

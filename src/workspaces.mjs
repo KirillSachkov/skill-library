@@ -1,11 +1,11 @@
 // A combined project ("includes") shows the skills of its repositories as pointers to the originals:
-// scripts and resources stay with their owner.
+// scripts and resources stay with their owner, and each owner may have its own version.
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { rootOf } from './config.mjs';
 import { fail } from './errors.mjs';
-import { link, names, real, stat } from './files.mjs';
+import { link, names, real, skillAt, stat } from './files.mjs';
 import { mainFolder } from './folders.mjs';
 import { L } from './lang.mjs';
 import { details, flaws } from './skill-file.mjs';
@@ -43,7 +43,7 @@ export function workspaceSkills(target) {
     if (!stat(path.join(root, 'AGENTS.md'))?.isFile() || !names(dir).length)
       fail(L('Unavailable skill project', 'Недоступен проект со скиллами') + ': ' + id);
     const route = real(alias) === real(root) ? alias : root;
-    for (const name of names(dir)) {
+    for (const name of names(dir).filter(n => skillAt(path.join(dir, n)))) {
       const folder = path.join(dir, name);
       const error = flaws(folder, name);
       if (error) fail(name + ': ' + error);
@@ -52,10 +52,8 @@ export function workspaceSkills(target) {
         .split(path.sep).map(encodeURIComponent).join('/');
       const owner = { id, label, relative, path: real(folder) };
       const entry = sources.get(name);
-      if (entry) {
-        entry.owners.push(owner);
-        if (entry.hash !== info.hash) entry.conflict = true;
-      } else sources.set(name, { owners: [owner], hash: info.hash, manual: info.manual.codex,
+      if (entry) entry.owners.push(owner);
+      else sources.set(name, { owners: [owner], manual: info.manual.codex,
         head: info.text.replaceAll('\r\n', '\n').split('\n---')[0] });
     }
   }
@@ -73,7 +71,6 @@ export function workspaceRow(row, place) {
   row.code = 'workspace';
   if (place.sources.missing) return Boolean(Object.assign(row, { state: L('Linked skill', 'Через проект') }));
   const block = text => Object.assign(row, { stop: true, state: text });
-  if (source?.conflict) return block(L('Different implementations', 'Разные реализации'));
   if (row.skill || place.target.above.has(name) || place.target.rivals.has(name) || place.insideLibrary)
     return block(L('Name already reserved', 'Имя уже занято'));
   const client = path.join(at, 'agents/openai.yaml');

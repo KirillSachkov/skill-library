@@ -109,7 +109,7 @@ export function locate([name, folder], on) {
 export function use([folder], on) {
   const at = path.resolve((folder ?? cfg.device.library ?? fail(L('Name the library folder: skl use <folder>', 'Назови папку библиотеки: skl use <папка>'))).replace(/^~(?=\/|$)/, cfg.USER));
   const old = fs.existsSync(path.join(at, 'skills.json')) && dev.isOld(at);
-  const format = old ? L('\nIts format is converted: your own skills move from own/ to skills/, links follow, skills stay where they are', '\nФормат обновится: твои скиллы переедут из own/ в skills/, ссылки – за ними, у агентов всё останется на местах') : '';
+  const format = old ? L('\nIts format is converted: every skill, also those of authors and of single projects, becomes a folder of the library. The agents keep what they have', '\nФормат обновится: каждый скилл, в том числе чужие и проектные, станет папкой библиотеки. У агентов всё останется на местах') : '';
   if (!on.apply) return { data: { library: at, old }, say: () => console.log(`${L(`${cfg.short(at)} becomes the library of this computer`, `${cfg.short(at)} станет библиотекой этого компьютера`)}${format}\n${again()}`) };
   const converted = journal.exclusive(() => {
     const was = dev.move(at, list(on.agents));

@@ -9,48 +9,45 @@ import * as cfg from '../config.mjs';
 import { look as askAgents } from '../commands/targets.mjs';
 import { checkAgents, leave, nearby, refreshOwnSkill } from '../device.mjs';
 import { fail } from '../errors.mjs';
-import { files, onPath, real } from '../files.mjs';
+import { files, onPath, real, temporaryDir } from '../files.mjs';
 import { readers as groups } from '../folders.mjs';
 import { decide, exclusive, record, undo } from '../journal.mjs';
 import { count, L, setLang } from '../lang.mjs';
-import * as locals from '../locals.mjs';
-import { search } from '../search.mjs';
-import { filesMode } from '../commands/found.mjs';
 import * as repo from '../library-git.mjs';
-import { isRef, parse, targetId, validate } from '../packs.mjs';
-import { plan, print } from '../plan.mjs';
+import { isPack, nameIn, PACK, packItem, parse, targetId, validate } from '../packs.mjs';
+import { markAll, plan, print } from '../plan.mjs';
 import { accept as acceptFindings, scan } from '../scan.mjs';
+import { search } from '../search.mjs';
 import { read } from '../skill-file.mjs';
-import { msg } from '../texts.mjs';
+import { clashes, has, ownDir, sourceDir } from '../store.mjs';
 import * as updates from '../updates.mjs';
 import * as used from '../usage.mjs';
 import { openOutside } from './server.mjs';
-import { folderOfSkill, state } from './state.mjs';
+import { aboutClash, state } from './state.mjs';
 
 const by = 'panel';
 const skillsText = n => count(n, ['skill', 'skills'], ['скилл', 'скилла', 'скиллов']);
 const quoted = ids => ids.map(id => `«${titleOf(id)}»`).join(', ');
-const target = id => (id === 'global' || cfg.config.projects[id] ? id : fail(`? ${id}`));
+const target = id => (id === 'global' || (typeof id === 'string' && Object.hasOwn(cfg.config.projects, id)) ? id : fail(`? ${id}`));
+const pack = id => (typeof id === 'string' && Object.hasOwn(cfg.config.packs, id) ? id : fail(`? ${id}`));
+const skill = id => (has(parse(id).ref) ? id : fail(L(`No skill ${id} in the library`, `Скилла ${id} нет в библиотеке`)));
 const packName = id => L(`Pack «${id}»`, `Пак «${id}»`);
-const pack = id => (cfg.config.packs[id] ? id : fail(`? ${id}`));
-// "project:skill" is a skill that lives in a project.
-const isHome = id => /^[^/@:]+:[^/@:]+$/.test(id);
-const home = id => (isHome(id) ? locals.find(id) : null);
-const names = ids => (ids.length === 1 ? (isHome(ids[0]) ? ids[0].split(':')[1] : parse(ids[0]).name) : skillsText(ids.length));
+const names = ids => (ids.length === 1 ? ids[0] : skillsText(ids.length));
+const itemName = item => (isPack(item) ? packName(item.slice(PACK.length)) : item.replace(/^-/, ''));
 
-// The decision is written at once; folders wait for sync.
+// The decision is written at once; folders of projects wait for sync.
+// What has to happen outside the library comes back as a function and runs after the writing.
 function write(about, mutate) {
   return exclusive(() => {
-    const had = act.strangers();
-    const { result } = decide({ by, ...about }, () => {
-      const value = mutate();
-      act.checkNew(had);
-      return value;
-    });
-    if (cfg.device.projects || cfg.device.kept) cfg.saveDevice();
-    return result ?? {};
+    const { result } = decide({ by, ...about }, mutate);
+    (typeof result === 'function' ? result : result?.after)?.();
+    cfg.saveDevice();
+    return result;
   });
 }
+// The answer about one skill is carried out at once, in every place it concerns.
+const carry = (name, only) => sync(undefined, { apply: true, by, quiet: true, concerns: (t, n) => n === name && (!only || t.id === only) });
+const openOf = key => clashes().filter(c => c.key === key).map(aboutClash)[0] ?? null;
 
 const ACTIONS = {
   state,
@@ -60,39 +57,67 @@ const ACTIONS = {
     if (!saved) fail(L(`The count was not saved: no access to ${cfg.short(cfg.CACHE_DIR)}`, `Подсчёт не сохранился: нет доступа к ${cfg.short(cfg.CACHE_DIR)}`));
   },
   skill({ id }) {
-    const dir = folderOfSkill(id) ?? fail(L('This skill is not on this computer', 'Этого скилла нет на компьютере'));
+    const dir = ownDir(skill(id));
     return { id, text: read(dir).replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, ''), files: files(dir), path: cfg.short(dir) };
+  },
+  // What a place has changed in a skill, compared with the library.
+  diff({ target: id, name }) {
+    const row = plan(target(id))[0].rows.find(r => r.name === name);
+    const key = row?.skill?.ref ?? (has(name) ? name : null);
+    const mine = row?.mine ?? (row ? act.local(id, name) : fail(`? ${name}`));
+    return { patch: updates.patch(key && has(key) ? sourceDir(key) : temporaryDir('skl-'), mine) };
   },
   async agents({ only }) {
     const { places, rows } = await askAgents(only);
     return { places: places.map(p => ({ id: p.id, expected: p.skills.length })), rows };
   },
 
-  // --- Rows
+  // --- What stands where
   toggle({ target: id, item, on }) {
     const to = target(id);
-    const name = cfg.config.packs[item] ? packName(item) : isRef(item.replace(/^-/, '')) ? parse(item.replace(/^-/, '')).name : item.replace(/^-/, '');
-    write({ what: name, detail: on ? L(`to ${quoted([to])}`, `в ${quoted([to])}`) : L(`from ${quoted([to])}`, `убран из ${quoted([to])}`) }, () => (on ? act.addItem(to, item) : act.dropItem(to, item)));
+    write({ what: itemName(item), detail: on ? L(`to ${quoted([to])}`, `в ${quoted([to])}`) : L(`from ${quoted([to])}`, `убран из ${quoted([to])}`) }, () => (on ? act.addItem(to, act.entry(item)) : act.dropItem(to, item)));
   },
   place({ ids, targets }) {
-    write({ what: names(ids), detail: L(`to ${quoted(targets)}`, `в ${quoted(targets)}`) }, () => targets.forEach(t => ids.forEach(id => act.addItem(target(t), id))));
+    write({ what: names(ids), detail: L(`to ${quoted(targets)}`, `в ${quoted(targets)}`) }, () => targets.forEach(t => ids.forEach(id => act.addItem(target(t), skill(id)))));
   },
   dropAll({ id }) {
-    write({ what: parse(id).name, detail: L('taken away everywhere', 'убран отовсюду') }, () => act.where(id).forEach(t => act.dropItem(t, id)));
+    write({ what: id, detail: L('taken away everywhere', 'убран отовсюду') }, () => act.where(skill(id)).forEach(t => act.dropItem(t, id)));
   },
   mode({ ids, byName }) {
-    write({ what: names(ids), detail: byName ? L('by name only', 'только по имени') : L('the agent chooses it', 'агент выбирает сам') }, () => ids.forEach(id => (home(id) ? locals.setMode(home(id), byName) : act.setMode(act.skillRef(id), byName))));
+    write({ what: names(ids), detail: byName ? L('by name only', 'только по имени') : L('the agent chooses it', 'агент выбирает сам') }, () => ids.forEach(id => act.setMode(skill(id), byName)));
   },
   // Empty: every agent gets the skill
   only({ id, readers = [] }) {
-    const ref = act.skillRef(id);
     const titles = groups().filter(g => readers.includes(g.id)).flatMap(g => g.agents).map(title).join(', ');
-    write({ what: parse(ref).name, detail: titles ? L(`for ${titles}`, `для ${titles}`) : L('for all agents', 'для всех агентов') }, () => act.setOnly(ref, readers));
+    write({ what: skill(id), detail: titles ? L(`for ${titles}`, `для ${titles}`) : L('for all agents', 'для всех агентов') }, () => act.setOnly(id, readers));
   },
+
+  // --- A place has changed a skill: all, here, library, or a key when two versions compete
   settle({ target: id, name, keep }) {
-    write({ what: name, detail: L(`settled in ${quoted([id])}`, `выбор в ${quoted([id])}`), undo: false }, () => act.settle(target(id), name, keep));
-    const answer = sync(id, { apply: true, by, concerns: (_, n) => n === name, quiet: true });
-    return { left: answer.data.decisions };
+    return exclusive(() => {
+      try {
+        write({ what: name, detail: L(`settled in ${quoted([id])}`, `выбор в ${quoted([id])}`), undo: false }, () => act.settle(target(id), name, keep));
+      } catch (e) {
+        // The same lines were changed on both sides: both texts wait in a folder.
+        const open = e.reason === 'clash' && clashes().filter(c => nameIn(c.key) === name).at(-1);
+        if (!open) throw e;
+        return { clash: aboutClash(open) };
+      }
+      return { left: carry(name, ['all', 'mine'].includes(keep) ? null : id).data.decisions };
+    });
+  },
+  resolve({ key }) {
+    return exclusive(() => {
+      const open = clashes().find(c => c.key === key) ?? fail(`? ${key}`);
+      write({ what: key, detail: L('merged by hand', 'слит вручную') }, () => act.resolve(open));
+      return { left: carry(nameIn(key)).data.decisions };
+    });
+  },
+  variant({ id, target: to }) {
+    return { id: write({ what: skill(id), detail: L(`a version for ${quoted([to])}`, `версия для ${quoted([to])}`) }, () => act.variant(id, target(to))) };
+  },
+  set({ target: id, option, value }) {
+    write({ what: titleOf(target(id)), detail: `${option}: ${value}`, undo: id !== 'global' }, () => act.setOption(id, option, value));
   },
 
   // --- Packs
@@ -105,7 +130,7 @@ const ACTIONS = {
     else
       write({ what: packName(name), detail: L('created', 'создан') }, () => {
         act.newPack(name, { when, skills });
-        targets.forEach(t => act.addItem(target(t), name));
+        targets.forEach(t => act.addItem(target(t), packItem(name)));
       });
     return { id: name };
   },
@@ -121,63 +146,51 @@ const ACTIONS = {
   },
 
   // --- Skills
-  adopt({ target: id, name }) {
-    const lines = act.outward(act.local(target(id), name));
-    write({ what: name, detail: L(`from ${quoted([id])} to the library`, `из ${quoted([id])} в библиотеку`), undo: false }, () => void act.adopt(id, name));
-    return { id: `skills/${name}`, outward: lines };
-  },
   rename({ from, to }) {
-    const it = home(from);
-    if (it) {
-      if (!act.goodName(to)) fail(`${to}: ${msg.badName()}`);
-      const mentions = write({ what: it.name, detail: `→ ${to}`, undo: false }, () => locals.rename(it, to));
-      return { id: locals.refOf({ ...it, name: to }), mentions };
-    }
-    const mentions = write({ what: from, detail: `→ ${to}`, undo: false }, () => act.rename(from, to));
-    return { id: `skills/${to}`, mentions };
+    const { mentions } = write({ what: skill(from), detail: `→ ${to}` }, () => ({ mentions: act.rename(from, to) }));
+    const { label } = parse(from);
+    return { id: label ? `${to}@${label}` : to, mentions };
   },
-  // Skills that live in a project
-  keep({ target: id, names: list }) {
-    write({ what: names(list.map(n => `skills/${n}`)), detail: L(`stay in ${quoted([id])}`, `остаются в ${quoted([id])}`), undo: id !== 'global' }, () => locals.keep(target(id), list.filter(n => locals.foundIn(id).includes(n))));
+  // A global skill of another program: into the library, or it stays as it is.
+  adopt({ name }) {
+    const lines = act.outward(act.local('global', name));
+    const { key } = write({ what: name, detail: L('to the library', 'в библиотеку'), undo: false }, () => act.adopt('global', name));
+    carry(name, 'global');
+    return { id: key, outward: lines };
   },
-  move({ id, to }) {
-    const it = home(id) ?? fail(`? ${id}`);
-    write({ what: it.name, detail: L(`from ${quoted([it.id])} to ${quoted([to])}`, `из ${quoted([it.id])} в ${quoted([to])}`), undo: false }, () => locals.moveTo(it, target(to)));
-    return { id: locals.refOf({ id: to, name: it.name }) };
-  },
-  files({ target: id, copies }) {
-    write({ what: titleOf(target(id)), detail: copies ? L('files in every agent folder', 'файлы в папке каждого агента') : L('links to .agents/skills', 'ссылки на .agents/skills') }, () => filesMode(id, copies));
+  keep({ names: list }) {
+    const there = plan('global')[0].rows.filter(r => r.found).map(r => r.name);
+    exclusive(() => cfg.saveDevice({ kept: [...new Set([...(cfg.device.kept ?? []), ...list.filter(n => there.includes(n))])].sort() }));
   },
   // A skill found on the disk: its folder stays as it was
   take({ path: at }) {
     const { from, name } = act.outside(at);
-    write({ what: name, detail: L('to the library', 'в библиотеку'), undo: false }, () => void act.takeFolder(from, name));
-    return { id: `skills/${name}` };
+    write({ what: name, detail: L('to the library', 'в библиотеку') }, () => void act.takeFolder(from, name));
+    return { id: name };
   },
   search: ({ folder }) => search(folder?.trim() || cfg.USER),
   remove({ id }) {
-    const it = home(id);
-    if (it) return write({ what: it.name, detail: it.lost ? L('forgotten', 'забыт') : L(`from ${quoted([it.id])} to the trash`, `из ${quoted([it.id])} в корзину`), undo: false }, () => locals.remove(it));
-    const ref = act.skillRef(id);
-    write({ what: parse(ref).name, detail: L('to the trash', 'в корзину'), undo: false, gone: [ref] }, () => void act.removeSkill(ref));
+    write({ what: skill(id), detail: L('to the trash', 'в корзину'), undo: false }, () => act.removeSkill(id));
   },
   restore({ id }) {
-    let entry;
-    write({ what: L('Trash', 'Корзина'), detail: L('restored', 'возвращено'), undo: false }, () => void (entry = act.restoreSkill(id)));
+    const entry = write({ what: L('Trash', 'Корзина'), detail: L('restored', 'возвращено'), undo: false }, () => act.restoreSkill(id));
     return { name: entry.name, to: entry.to ? cfg.short(entry.to) : null };
   },
   accept({ id }) {
-    const dir = folderOfSkill(id);
+    const dir = ownDir(skill(id));
     write({ what: L('Check', 'Проверка'), detail: L(`${id} accepted`, `${id} принято`) }, () => acceptFindings(id, scan(id, dir)));
   },
 
-  // --- Versions
+  // --- News from authors and from common skills
   updates({ source, back }) {
     const { list, failed } = updates.look(source, back);
     return { updates: Object.keys(list), failed };
   },
-  update: ({ source }) => write({ what: L('Update', 'Обновление'), detail: source }, () => ({ accepted: updates.accept(source) })),
-  skip: ({ source }) => write({ what: source, detail: L('version skipped', 'версия пропущена') }, () => updates.skip(source)),
+  update({ source }) {
+    const { ids, clash } = write({ what: L('Update', 'Обновление'), detail: source }, () => updates.accept(source));
+    return { accepted: ids, clash: clash.map(c => openOf(c.key)).filter(Boolean) };
+  },
+  skip: ({ source }) => void write({ what: source, detail: L('version skipped', 'версия пропущена') }, () => void updates.skip(source)),
 
   // --- Sync: only the rows the person saw, and only while the files are the same
   sync({ rows }) {
@@ -185,14 +198,22 @@ const ACTIONS = {
       refreshOwnSkill();
       const chosen = new Map(rows.map(r => [`${r.target}\0${r.name}`, r.fp]));
       const seen = new Map();
-      for (const p of plan()) for (const r of p.todo) seen.set(`${p.target.id}\0${r.name}`, print(p, r));
+      const taken = new Set();
+      for (const p of plan())
+        for (const r of p.todo) {
+          seen.set(`${p.target.id}\0${r.name}`, print(p, r));
+          if (r.todo === 'take' && chosen.has(`${p.target.id}\0${r.name}`)) taken.add(r.name);
+        }
       const stale = [...chosen].filter(([key, fp]) => seen.get(key) !== fp).map(([key]) => key.split('\0').at(1));
       if (stale.length) return { stale };
       const upper = new Set(rows.filter(r => r.target === 'global').map(r => r.name));
-      const concerns = (t, name) => chosen.has(`${t.id}\0${name}`);
+      // An edit that goes to the library goes to the other places with the skill in the same step.
+      const concerns = (t, name) => chosen.has(`${t.id}\0${name}`) || taken.has(name);
       const answer = sync(undefined, { apply: true, by, concerns });
       // A copy in a project goes together with the arrival of its global twin.
-      const twins = upper.size ? sync(undefined, { apply: true, by, quiet: true, concerns: (t, name) => t.id !== 'global' && upper.has(name) && !t.want.has(name) && t.above.has(name) }) : null;
+      const wanted = (t, name) => [...t.want.values()].some(s => s.name === name);
+      const twins = upper.size ? sync(undefined, { apply: true, by, quiet: true, concerns: (t, name) => t.id !== 'global' && upper.has(name) && !wanted(t, name) && t.above.has(name) }) : null;
+      plan().filter(p => p.exists).forEach(markAll);
       return { done: answer.data.changes + (twins?.data.changes ?? 0), projects: [...new Set(rows.map(r => r.target))].filter(id => id !== 'global') };
     });
   },
@@ -205,12 +226,12 @@ const ACTIONS = {
     if (targetId(folder)) fail(L('This project is already here', 'Этот проект уже есть'));
     const id = write({ what: path.basename(folder), detail: L('new project', 'новый проект') }, () => {
       const name = act.newProject(folder);
-      packs.forEach(p => act.addItem(name, pack(p)));
+      packs.forEach(p => act.addItem(name, packItem(pack(p))));
       return name;
     });
     return { id };
   },
-  projectForget: ({ id }) => write({ what: titleOf(target(id)), detail: L('left the library', 'снят с управления') }, () => act.forgetProject(id)),
+  projectForget: ({ id }) => void write({ what: titleOf(target(id)), detail: L('left the library', 'снят с управления') }, () => act.forgetProject(id)),
   agent({ id, on }) {
     if (!ALL.includes(id) && !cfg.config.folders?.[id]) checkAgents([id]);
     const next = on ? [...new Set([...cfg.AGENTS, id])] : cfg.AGENTS.filter(a => a !== id);
@@ -231,10 +252,10 @@ const ACTIONS = {
   pull: () => void repo.pull(),
   leave: () => ({ links: leave().length }),
   // Opens only folders the program already knows.
-  open({ skill, target: id }) {
-    const dir = skill ? folderOfSkill(skill) : id === 'library' ? cfg.LIB : id === 'global' ? path.join(cfg.USER, '.agents', 'skills') : cfg.rootOf(target(id));
+  open({ skill: key, clash, target: id }) {
+    const dir = key ? ownDir(skill(key)) : clash ? clashes().find(c => c.key === clash)?.dir : id === 'library' ? cfg.LIB : id === 'global' ? path.join(cfg.USER, '.agents', 'skills') : cfg.rootOf(target(id));
     if (!dir || !real(dir)) fail(L('The folder is not on this computer', 'Папки нет на этом компьютере'));
-    const editor = skill && ['code', 'cursor', 'zed', 'windsurf'].find(onPath);
+    const editor = (key || clash) && ['code', 'cursor', 'zed', 'windsurf'].find(onPath);
     const windows = process.platform === 'win32';
     if (editor) spawn(editor, [windows ? `"${real(dir)}"` : real(dir)], { stdio: 'ignore', detached: true, shell: windows }).unref();
     else openOutside(real(dir));

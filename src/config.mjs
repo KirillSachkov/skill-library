@@ -1,6 +1,6 @@
 // Three records with different owners:
 //   skills.json       the person's decisions, shared between devices through Git
-//   skills.lock.json  the program's records: versions and what it installed itself
+//   skills.lock.json  the program's records: where each skill came from and which versions it had
 //   device.json       this computer: where the library and the projects are, which agents it has
 import fs from 'node:fs';
 import os from 'node:os';
@@ -24,7 +24,7 @@ function serviceFolder(own, xdg, home, windows) {
 export const DEVICE_DIR = serviceFolder('SKL_CONFIG_DIR', 'XDG_CONFIG_HOME', '.config', process.env.APPDATA);
 export const CACHE_DIR = serviceFolder('SKL_CACHE_DIR', 'XDG_CACHE_HOME', '.cache');
 const DEVICE = path.join(DEVICE_DIR, 'device.json');
-export const VERSION = 3;
+export const VERSION = 4;
 
 // Filled by open(). Other modules read these names, they always show the open library.
 export let LIB = null;
@@ -60,9 +60,10 @@ export function languageHere() {
   }
 }
 
-export const emptyLock = () => ({ version: VERSION, sources: {}, before: {}, skills: {}, placed: {} });
+export const emptyLock = () => ({ version: VERSION, sources: {}, before: {}, origins: {}, versions: {} });
 
-export function open(folder = device.library) {
+// ready: records of an earlier format that are being converted, they are not on the disk yet.
+export function open(folder = device.library, ready) {
   if (!folder && device.left)
     fail(
       L(
@@ -89,7 +90,7 @@ export function open(folder = device.library) {
       'no-library',
     );
   LIB = at;
-  config = readJson(path.join(LIB, 'skills.json'));
+  config = ready?.config ?? readJson(path.join(LIB, 'skills.json'));
   setLang(config.lang);
   setLang(device.lang);
   if ((config.version ?? 1) < VERSION)
@@ -110,8 +111,7 @@ export function open(folder = device.library) {
   config.global ??= [];
   config.packs ??= {};
   config.projects ??= {};
-  dropOld();
-  lock = { ...emptyLock(), ...readJson(path.join(LIB, 'skills.lock.json'), {}) };
+  lock = { ...emptyLock(), ...(ready?.lock ?? readJson(path.join(LIB, 'skills.lock.json'), {})) };
   AGENTS = device.agents ?? ['claude-code'];
   const stranger = AGENTS.find(id => !known(id) && !config.folders?.[id]);
   if (stranger !== undefined)
@@ -121,16 +121,6 @@ export function open(folder = device.library) {
         `Незнакомый агент ${stranger}. Опиши его папку скиллов в "folders" файла skills.json`,
       ),
     );
-}
-
-// Earlier versions could show folders without managing them; now a project is either in the library or not.
-// They also kept titles next to names; now a project is called like its folder and a pack by its name.
-function dropOld() {
-  delete config.shown;
-  for (const item of [...Object.values(config.projects), ...Object.values(config.packs)]) delete item.title;
-  const gone = new Set(Object.keys(config.projects).filter(id => config.projects[id].manage === false));
-  for (const [id, p] of Object.entries(config.projects)) if (gone.has(p.in)) gone.add(id);
-  for (const id of gone) delete config.projects[id];
 }
 
 // Where a library that was taken off this computer comes back from: its folder, or its repository when the folder is gone.
@@ -146,7 +136,7 @@ export function saveConfig() {
   writeJson(path.join(LIB, 'skills.json'), config);
 }
 export function saveLock() {
-  const { version, sources, before, skills, placed, ...rest } = lock;
+  const { version, sources, before, origins, versions, ...rest } = lock;
   const optional = Object.fromEntries(
     Object.entries(rest)
       .filter(([, value]) => Object.keys(value ?? {}).length)
@@ -156,8 +146,8 @@ export function saveLock() {
     version: VERSION,
     sources: sorted(sources),
     before: sorted(before),
-    skills: sorted(skills),
-    placed: sorted(placed),
+    origins: sorted(origins),
+    versions: sorted(versions),
     ...optional,
   });
 }
@@ -184,11 +174,15 @@ export const flatRoot = folder => path.resolve(LIB, folder.replace(/^~(?=\/)/, U
 export const isFlat = root => Object.values(config?.projects ?? {}).some(p => p.flat && flatRoot(p.flat) === root);
 
 // A place in one Git with the library: a project that holds it, or a flat folder inside it.
-// It uses links to the originals, not copies.
+// It uses links to the library, not copies.
 export const sharesGit = root => {
   const at = root && (real(root) ?? root);
   return Boolean(at) && at !== LIB && (inside(LIB, at) || (isFlat(root) && inside(at, LIB)));
 };
+
+// Where skills are links to the library: the global folder and places in one Git with it. Everywhere else they are
+// copies, because a project goes to other people and servers. Without links on this computer all of them are copies.
+export const linked = target => (target.id === 'global' ? device.copies !== true : sharesGit(target.root));
 
 export const short = p => {
   const home = real(USER) ?? USER;

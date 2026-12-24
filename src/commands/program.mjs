@@ -14,6 +14,7 @@ import { validate } from '../packs.mjs';
 import { plan } from '../plan.mjs';
 import { table } from '../print.mjs';
 import * as program from '../program.mjs';
+import { clashes } from '../store.mjs';
 import { finish, goodbye } from './library.mjs';
 
 const again = () => L('Repeat with --apply', 'Повтори с --apply');
@@ -58,6 +59,8 @@ function look() {
   const stopped = places.reduce((n, p) => n + p.stop.length, 0);
   if (stopped) add('bad', 'skills', L(`Skills that wait for your decision: ${stopped}`, `Ждут твоего решения: ${stopped}`), 'skl status');
   if (waiting) add('bad', 'skills', L(`Skills that differ from the library: ${waiting}`, `Расходятся с библиотекой: ${waiting}`), 'skl sync');
+  const open = clashes();
+  if (open.length) add('warn', 'merge', L(`Texts to finish by hand: ${open.map(c => c.key).join(', ')}`, `Тексты, которые надо закончить вручную: ${open.map(c => c.key).join(', ')}`), 'skl resolve');
   if (!stopped && !waiting) add('ok', 'skills', L('Every skill stands where it should', 'Все скиллы на своих местах'));
   return checks;
 }

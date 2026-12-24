@@ -28,8 +28,8 @@ const short = s => [s.state, s.byAgent, s.byPerson];
 // wiki stands globally, build and test in the shop.
 function ready(t) {
   const w = world(t);
-  w.settings.global = ['skills/wiki'];
-  w.settings.projects.hub.use = [];
+  w.settings.global = ['wiki'];
+  w.settings.projects.hub.skills = [];
   w.save();
   w.ready();
   return w;

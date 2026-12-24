@@ -56,9 +56,11 @@ test('unknown actions, targets and folders are refused', async t => {
   const w = world(t);
   const { ask } = await panel(t, w);
   for (const action of ['constructor', '__proto__', 'nothing']) await ask(action, {}, 422);
-  await ask('toggle', { target: 'ghost', item: 'skills/wiki', on: true }, 422);
+  await ask('toggle', { target: 'ghost', item: 'wiki', on: true }, 422);
+  await ask('toggle', { target: 'shop', item: 'ghost', on: true }, 422);
   await ask('open', { target: '../../etc' }, 422);
-  await ask('skill', { id: 'skills/../../etc' }, 422);
+  await ask('open', { clash: '../../etc' }, 422);
+  await ask('skill', { id: '../../etc' }, 422);
   await ask('projectAdd', { path: 'shop' }, 422);
   await ask('create', { name: '../out', when: 'x' }, 422);
   ok(!exists(path.join(w.lib, 'out')));
@@ -68,8 +70,8 @@ test('a switch writes the decision, and folders change only by sync', async t =>
   const w = world(t);
   w.ready();
   const { ask } = await panel(t, w);
-  await ask('toggle', { target: 'shop', item: 'skills/wiki', on: true });
-  deepEqual(w.use('shop'), ['dev', 'skills/wiki']);
+  await ask('toggle', { target: 'shop', item: 'wiki', on: true });
+  deepEqual(w.use('shop'), ['pack:dev', 'wiki']);
   ok(!exists(w.at(w.shop, 'wiki')));
 
   const rows = waiting(await ask('state'));
@@ -81,7 +83,7 @@ test('a switch writes the decision, and folders change only by sync', async t =>
   // Back through the journal: again only the decision.
   const { log } = await ask('state');
   await ask('undo', { id: log.find(e => e.canUndo).id });
-  deepEqual(w.use('shop'), ['dev']);
+  deepEqual(w.use('shop'), ['pack:dev']);
   ok(exists(w.at(w.shop, 'wiki')));
 });
 
@@ -89,8 +91,8 @@ test('sync takes only the chosen rows and refuses a stale list', async t => {
   const w = world(t);
   w.ready();
   const { ask } = await panel(t, w);
-  await ask('place', { ids: ['skills/wiki'], targets: ['shop', 'global'] });
-  await ask('toggle', { target: 'shop', item: `${w.src}@test`, on: false });
+  await ask('place', { ids: ['wiki'], targets: ['shop', 'global'] });
+  await ask('toggle', { target: 'shop', item: 'test', on: false });
   let rows = waiting(await ask('state'));
   const leaving = rows.filter(r => r.name === 'test');
   equal(leaving.length, 1);
@@ -106,8 +108,8 @@ test('sync takes only the chosen rows and refuses a stale list', async t => {
 
 test('a project counts the descriptions of its own and of the global skills', async t => {
   const w = world(t);
-  w.settings.global = ['skills/wiki'];
-  w.settings.projects.hub.use = [];
+  w.settings.global = ['wiki'];
+  w.settings.projects.hub.skills = [];
   w.save();
   w.ready();
   const { ask } = await panel(t, w);
@@ -135,35 +137,27 @@ test('the panel counts loads after the page is shown', async t => {
   equal(skills.find(x => x.name === 'build').usage.byPerson, 1);
 });
 
-test('the state names whose each skill is and where its original lies', async t => {
+test('the state shows every skill of the library, whose it is and what it was made from', async t => {
   const w = world(t);
   w.ready();
-  // The author's repository is a connected project now: what it gives to others is still mine.
-  skill(w.at(w.author, 'plan'), 'plan v2');
-  fs.rmSync(path.join(w.author, 'skills', 'dev', 'plan'), { recursive: true });
-  commit(w.author);
-  const elsewhere = w.rival();
-  skill(w.at(w.hub, 'status'));
-  skill(w.at(w.hub, 'stray'));
-  w.settings = { ...w.json(), projects: { ...w.json().projects, author: { remote: w.src, use: [], own: ['plan'] } } };
-  w.settings.projects.hub.own = ['status'];
-  w.settings.projects.site = { remote: 'me/site', use: [`${w.src}@plan`, elsewhere] };
-  Object.assign(w.device.projects, { author: w.author, site: w.site });
-  w.save();
-  w.saveDevice();
-  git(w.author, 'remote', 'add', 'origin', w.src);
-  w.skl(['get', elsewhere]);
   const { ask } = await panel(t, w);
-  const { skills } = await ask('state');
-  const about = Object.fromEntries(skills.map(x => [x.id, [x.mine, x.home, x.same ?? null]]));
-  deepEqual(about['skills/wiki'], [true, 'library', null]);
-  deepEqual(about['hub:status'], [true, 'hub', null]);
-  deepEqual(about[elsewhere], [false, null, null]);
-  deepEqual(about[`${w.src}@plan`], [true, 'author', null]);
-  // One skill, although the project and the library both name it.
-  deepEqual(about['author:plan'], [true, 'author', `${w.src}@plan`]);
-  // Nobody has decided about this one yet.
-  deepEqual(about['hub:stray'], [false, 'hub', null]);
+  equal((await ask('variant', { id: 'build', target: 'shop' })).id, 'build@shop');
+  skill(path.join(w.user, '.agents', 'skills', 'stray'));
+  const s = await ask('state');
+  deepEqual(s.skills.map(x => [x.id, x.label, x.author, x.base]), [
+    ['build', null, w.src, null],
+    ['build@shop', 'shop', w.src, 'build'],
+    ['test', null, w.src, null],
+    ['wiki', null, null, null],
+  ]);
+  // The version takes the place of the common skill in this project only.
+  deepEqual(w.use('shop'), ['pack:dev', 'build@shop']);
+  ok(s.targets.find(x => x.id === 'shop').want.some(x => x.ref === 'build@shop'));
+  // A skill of another program is not counted as one of the library.
+  deepEqual(s.strangers.map(x => x.name), ['stray']);
+  await ask('keep', { names: ['stray', 'ghost'] });
+  deepEqual((await ask('state')).strangers, []);
+  deepEqual(JSON.parse(read(path.join(w.config, 'device.json'))).kept, ['stray']);
 });
 
 test('a new version is shown, accepted and taken back', async t => {
@@ -172,9 +166,9 @@ test('a new version is shown, accepted and taken back', async t => {
   w.publish('build', 'build v2');
   const { ask } = await panel(t, w);
   deepEqual((await ask('updates')).updates, [w.src]);
-  const [source] = (await ask('state')).sources;
-  deepEqual(source.update.skills.map(x => x.name), ['build']);
-  ok(source.update.skills[0].patch[0].lines.includes('+build v2'));
+  const [source] = (await ask('state')).updates;
+  deepEqual(source.skills.map(x => x.name), ['build']);
+  ok(source.skills[0].patch[0].lines.includes('+build v2'));
   await ask('update', { source: w.src });
   await ask('sync', { rows: waiting(await ask('state')) });
   match(w.installed(w.shop, 'build'), /build v2/);
@@ -188,33 +182,96 @@ test('packs, own skills and the trash', async t => {
   const w = world(t);
   const { ask } = await panel(t, w);
   w.skl(['new', 'cover', '--when', 'Makes covers', '--apply']);
-  await ask('packSave', { name: 'Видео', when: 'videos', skills: ['skills/cover'] }, 422);
-  equal((await ask('packSave', { name: 'films', when: 'films', skills: ['skills/cover'], targets: ['hub'] })).id, 'films');
+  await ask('packSave', { name: 'Видео', when: 'videos', skills: ['cover'] }, 422);
+  equal((await ask('packSave', { name: 'films', when: 'films', skills: ['cover'], targets: ['hub'] })).id, 'films');
   equal((await ask('packSave', { id: 'films', name: 'video', when: 'videos' })).id, 'video');
-  deepEqual(w.use('hub'), ['skills/wiki', 'video']);
+  deepEqual(w.use('hub'), ['wiki', 'pack:video']);
   await ask('packDelete', { id: 'video', unpack: true });
-  deepEqual(w.use('hub'), ['skills/wiki', 'skills/cover']);
-  await ask('remove', { id: 'skills/cover' });
+  deepEqual(w.use('hub'), ['wiki', 'cover']);
+  await ask('remove', { id: 'cover' });
   ok(!exists(path.join(w.lib, 'skills/cover')));
   const { trash } = await ask('state');
   await ask('restore', { id: trash[0].id });
   ok(exists(path.join(w.lib, 'skills/cover/SKILL.md')));
 });
 
-test('an edited copy waits for a decision and goes to the library or back', async t => {
+test('an edited skill goes to everybody, stays here as a version, or gives way to the library', async t => {
+  const w = world(t);
+  w.settings.projects.shop.skills.push('wiki');
+  w.save();
+  w.ready();
+  for (const dir of [w.hub, w.shop]) commit(dir);
+  const { ask } = await panel(t, w);
+  const row = async () => (await ask('state')).targets.find(x => x.id === 'shop').rows.find(r => r.name === 'wiki');
+
+  // Before the commit it is somebody's work in progress: shown, but nothing is asked.
+  skill(w.at(w.shop, 'wiki'), 'edited');
+  equal((await row()).code, 'draft');
+  commit(w.shop);
+  deepEqual([(await row()).code, (await row()).stop], ['edited', true]);
+  const { patch } = await ask('diff', { target: 'shop', name: 'wiki' });
+  deepEqual([patch[0].file, patch[0].lines.filter(l => /^[-+]/.test(l))], ['SKILL.md', ['-v1', '+edited']]);
+
+  await ask('settle', { target: 'shop', name: 'wiki', keep: 'all' });
+  match(w.library('wiki'), /edited/);
+  match(w.installed(w.hub, 'wiki'), /edited/);
+
+  w.edit(w.shop, 'wiki', 'once more');
+  await ask('settle', { target: 'shop', name: 'wiki', keep: 'library' });
+  match(w.installed(w.shop, 'wiki'), /edited/);
+  equal((await ask('state')).trash.length, 1);
+
+  w.edit(w.shop, 'wiki', 'my way');
+  await ask('settle', { target: 'shop', name: 'wiki', keep: 'here' });
+  match(w.library('wiki@shop'), /my way/);
+  match(w.library('wiki'), /edited/);
+  match(w.installed(w.shop, 'wiki'), /my way/);
+  deepEqual(waiting(await ask('state')), []);
+});
+
+test('a new skill of a project and the edit of its only skill come to the library with sync', async t => {
   const w = world(t);
   w.ready();
-  w.skl(['add', 'shop', 'skills/wiki', '--apply']);
+  w.edit(w.shop, 'deploy', 'ship it');
+  w.edit(w.shop, 'build', 'build here');
   const { ask } = await panel(t, w);
-  const edit = () => fs.appendFileSync(path.join(w.at(w.shop, 'wiki'), 'SKILL.md'), 'edited here\n');
-  edit();
-  const row = (await ask('state')).targets.find(x => x.id === 'shop').rows.find(r => r.name === 'wiki');
-  equal(row.stop, true);
-  await ask('settle', { target: 'shop', name: 'wiki', keep: 'mine' });
-  match(read(path.join(w.lib, 'skills/wiki/SKILL.md')), /edited here/);
-  fs.appendFileSync(path.join(w.at(w.shop, 'wiki'), 'SKILL.md'), 'once more\n');
-  await ask('settle', { target: 'shop', name: 'wiki', keep: 'library' });
-  ok(!w.installed(w.shop, 'wiki').includes('once more'));
+  const rows = (await ask('state')).targets.flatMap(x => x.rows.filter(r => r.todo).map(r => [x.id, r.name, r.todo, r.key]));
+  deepEqual(rows, [['shop', 'build', 'take', 'build'], ['shop', 'deploy', 'take', 'deploy']]);
+  await ask('sync', { rows: waiting(await ask('state')) });
+  match(w.library('deploy'), /ship it/);
+  match(w.library('build'), /build here/);
+  deepEqual(waiting(await ask('state')), []);
+});
+
+test('the same lines changed on both sides wait for a person', async t => {
+  const w = world(t);
+  w.settings.projects.shop.skills.push('wiki');
+  w.save();
+  w.ready();
+  for (const dir of [w.hub, w.shop]) commit(dir);
+  skill(path.join(w.lib, 'skills', 'wiki'), 'from the library');
+  w.edit(w.shop, 'wiki', 'from the shop');
+  const { ask } = await panel(t, w);
+  const { clash } = await ask('settle', { target: 'shop', name: 'wiki', keep: 'all' });
+  deepEqual([clash.key, clash.files], ['wiki', ['SKILL.md']]);
+  deepEqual((await ask('state')).clashes, [clash]);
+  await ask('resolve', { key: 'wiki' }, 422);
+  skill(path.join(w.config, 'merge', 'wiki', 'skill'), 'from both');
+  // The folder is named "skill", and the skill keeps its name.
+  const file = path.join(w.config, 'merge', 'wiki', 'skill', 'SKILL.md');
+  write(file, read(file).replace(/^name:.*$/m, 'name: wiki'));
+  await ask('resolve', { key: 'wiki' });
+  match(w.library('wiki'), /from both/);
+  match(w.installed(w.shop, 'wiki'), /from both/);
+  match(w.installed(w.hub, 'wiki'), /from both/);
+  deepEqual((await ask('state')).clashes, []);
+  // Another choice ends a merge that waits.
+  skill(path.join(w.lib, 'skills', 'wiki'), 'the library again');
+  w.edit(w.shop, 'wiki', 'the shop again');
+  equal((await ask('settle', { target: 'shop', name: 'wiki', keep: 'all' })).clash.place, 'shop');
+  await ask('settle', { target: 'shop', name: 'wiki', keep: 'here' });
+  deepEqual((await ask('state')).clashes, []);
+  match(w.library('wiki@shop'), /the shop again/);
 });
 
 test('a skill needed by another one is brought back or leaves together with it', async t => {
@@ -222,12 +279,12 @@ test('a skill needed by another one is brought back or leaves together with it',
   w.ready();
   const { ask } = await panel(t, w);
   const needed = async () => (await ask('state')).targets.find(x => x.id === 'shop').rows.find(r => r.code === 'needed');
-  await ask('toggle', { target: 'shop', item: `${w.src}@test`, on: false });
+  await ask('toggle', { target: 'shop', item: 'test', on: false });
   await ask('sync', { rows: waiting(await ask('state')) });
   equal((await needed()).by, 'build');
   await ask('toggle', { target: 'shop', item: '-test', on: false });
-  deepEqual(w.use('shop'), ['dev']);
-  await ask('toggle', { target: 'shop', item: `${w.src}@test`, on: false });
+  deepEqual(w.use('shop'), ['pack:dev']);
+  await ask('toggle', { target: 'shop', item: 'test', on: false });
   await ask('toggle', { target: 'shop', item: 'build', on: false });
   equal(await needed(), undefined);
 });
@@ -236,8 +293,9 @@ test('a leftover copy from the library goes to the trash', async t => {
   const w = world(t);
   w.ready();
   fs.cpSync(w.at(w.shop, 'build'), w.at(w.site, 'build'), { recursive: true });
+  skill(path.join(w.lib, 'skills', 'build'), 'build v2');
   w.settings = w.json();
-  w.settings.projects.site = { use: ['skills/wiki'] };
+  w.settings.projects.site = { skills: ['wiki'] };
   w.save();
   w.device.projects.site = w.site;
   w.saveDevice();
@@ -249,49 +307,40 @@ test('a leftover copy from the library goes to the trash', async t => {
   equal((await ask('state')).trash.length, 1);
 });
 
-test('skills past the library: leave, move, rename, delete, and a search on the disk', async t => {
+test('options of a place, a skill taken from the disk and a rename', async t => {
   const w = world(t);
   w.ready();
-  w.skl(['add', w.site, '--apply']);
-  for (const name of ['deploy', 'audit']) skill(w.at(w.shop, name));
   skill(path.join(w.root, 'notes', 'letters'), 'write letters');
   const { ask } = await panel(t, w);
-  const strays = s => s.skills.filter(x => x.found).map(x => x.id).sort();
-  const ownOf = id => w.json().projects[id].own;
-  deepEqual(strays(await ask('state')), ['shop:audit', 'shop:deploy']);
+  const shop = async () => (await ask('state')).targets.find(x => x.id === 'shop');
 
-  await ask('keep', { target: 'shop', names: ['audit', 'deploy'] });
-  const s = await ask('state');
-  deepEqual([strays(s), ownOf('shop')], [[], ['audit', 'deploy']]);
-  // A recorded skill is shown to every agent by the next sync, not before the person agrees.
-  await ask('sync', { rows: waiting(s) });
-  match(w.installed(w.shop, 'deploy'), /name: deploy/);
-
-  await ask('mode', { ids: ['shop:deploy'], byName: true });
-  ok((await ask('state')).skills.find(x => x.id === 'shop:deploy').byName);
-  equal((await ask('move', { id: 'shop:deploy', to: 'site' })).id, 'site:deploy');
-  equal((await ask('rename', { from: 'site:deploy', to: 'release' })).id, 'site:release');
-  await ask('rename', { from: 'site:release', to: '../x' }, 422);
-  match(w.installed(w.site, 'release'), /name: release/);
-  deepEqual([ownOf('shop'), ownOf('site')], [['audit'], ['release']]);
-
-  await ask('remove', { id: 'site:release' });
-  ok(!exists(w.at(w.site, 'release')));
-  const { trash } = await ask('state');
-  ok(trash[0].local);
-  await ask('restore', { id: trash[0].id });
-  match(w.installed(w.site, 'release'), /name: release/);
-
-  await ask('files', { target: 'site', copies: true });
+  await ask('set', { target: 'shop', option: 'files', value: 'copies' });
+  await ask('set', { target: 'shop', option: 'edits', value: 'leave' });
+  await ask('set', { target: 'shop', option: 'edits', value: 'sometimes' }, 422);
+  await ask('set', { target: 'shop', option: 'store', value: 'no' });
+  deepEqual([(await shop()).files, (await shop()).edits, (await shop()).store], ['copies', 'leave', 'no']);
   await ask('sync', { rows: waiting(await ask('state')) });
-  ok(!fs.lstatSync(w.claude(w.site, 'release')).isSymbolicLink());
+  ok(!fs.lstatSync(w.claude(w.shop, 'build')).isSymbolicLink());
+  // Left alone: neither a question nor a skill for the library.
+  w.edit(w.shop, 'build', 'our own way');
+  w.edit(w.shop, 'deploy', 'only ours');
+  deepEqual(waiting(await ask('state')), []);
+  ok(!(await ask('state')).skills.some(x => x.name === 'deploy'));
 
-  const found = await ask('search', { folder: w.root });
+  const found = await ask('search', { folder: path.join(w.root, 'notes') });
   deepEqual(found.loose.map(x => x.name), ['letters']);
   await ask('search', { folder: path.join(w.root, 'nowhere') }, 422);
-  equal((await ask('take', { path: found.loose[0].places[0].path })).id, 'skills/letters');
-  ok(exists(path.join(w.lib, 'skills/letters/SKILL.md')) && exists(path.join(w.root, 'notes/letters/SKILL.md')));
-  equal((await ask('search', { folder: w.root })).loose[0].have, true);
+  equal((await ask('take', { path: found.loose[0].places[0].path })).id, 'letters');
+  ok(exists(path.join(w.root, 'notes/letters/SKILL.md')));
+  equal((await ask('search', { folder: path.join(w.root, 'notes') })).loose[0].have, true);
+  await ask('rename', { from: 'letters', to: '../x' }, 422);
+  equal((await ask('rename', { from: 'letters', to: 'mail' })).id, 'mail');
+  match(w.library('mail'), /name: mail/);
+
+  skill(path.join(w.user, '.agents', 'skills', 'stray'));
+  equal((await ask('adopt', { name: 'stray' })).id, 'stray');
+  ok(fs.lstatSync(path.join(w.user, '.agents', 'skills', 'stray')).isSymbolicLink());
+  deepEqual(w.use('global'), ['stray']);
 });
 
 test('an open panel notices that the command turned the library off, and that it is back', async t => {

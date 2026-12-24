@@ -4,9 +4,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { config, isFlat, LIB, rootOf } from './config.mjs';
 import { fail } from './errors.mjs';
-import { inside } from './files.mjs';
+import { inside, writeJson } from './files.mjs';
 import { L } from './lang.mjs';
-import { OWN } from './packs.mjs';
+import { OWN } from './store.mjs';
 import { git } from './sources.mjs';
 
 // What belongs to a library. In its own repository files that are already in Git are saved too;
@@ -54,10 +54,43 @@ function separate() {
   return now;
 }
 
+// Two computers may have saved different things. Git joins them; the program's own records are joined here by their keys.
+// When the same decision or the same lines were changed twice, nothing is written and the files are named.
+const RECORDS = 'skills.lock.json';
 export function pull() {
-  separate();
-  git(['pull', '--ff-only', '-q'], LIB);
+  if (separate().dirty.length) fail(L('The library has unsaved changes. Save them first: skl save --apply', 'В библиотеке есть несохранённое. Сначала сохрани: skl save --apply'));
+  git(['fetch', '-q'], LIB);
+  try {
+    git(['merge', '--no-edit', '-q', '@{upstream}'], LIB);
+  } catch (e) {
+    const open = git(['diff', '--name-only', '--relative', '--diff-filter=U'], LIB).split('\n').filter(Boolean);
+    if (open.length !== 1 || open[0] !== RECORDS) {
+      if (open.length) git(['merge', '--abort'], LIB);
+      fail(open.length ? L(`Both computers changed the same place: ${open.filter(f => f !== RECORDS).join(', ')}. Merge it with Git in ${LIB}: git pull --no-rebase`, `Оба компьютера изменили одно место: ${open.filter(f => f !== RECORDS).join(', ')}. Слей его средствами Git в ${LIB}: git pull --no-rebase`) : String(e.stderr || e.message).trim());
+    }
+    const [base, ours, theirs] = [1, 2, 3].map(n => JSON.parse(git(['show', `:${n}:./${RECORDS}`], LIB)));
+    writeJson(path.join(LIB, RECORDS), joined(base, ours, theirs));
+    git(['add', '--', RECORDS], LIB);
+    git(['commit', '-q', '--no-edit'], LIB);
+  }
   return state();
+}
+function joined(base, ours, theirs) {
+  const all = {};
+  for (const group of new Set([...Object.keys(ours), ...Object.keys(theirs)])) {
+    const [b, o, t] = [base, ours, theirs].map(x => x[group]);
+    if (typeof (o ?? t) !== 'object') {
+      all[group] = o ?? t;
+      continue;
+    }
+    all[group] = {};
+    for (const key of [...new Set([...Object.keys(o ?? {}), ...Object.keys(t ?? {})])].sort()) {
+      const [was, mine, other] = [b?.[key], o?.[key], t?.[key]].map(v => JSON.stringify(v));
+      const value = group === 'versions' && mine && other ? [...new Set([...o[key], ...t[key]])] : mine === was ? t?.[key] : o?.[key];
+      if (value !== undefined) all[group][key] = value;
+    }
+  }
+  return all;
 }
 
 export const toSave = () => separate();

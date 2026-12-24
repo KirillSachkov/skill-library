@@ -1,15 +1,14 @@
-// Other people's repositories: fetch the exact version, find a skill in it and recognise it later by its fingerprint.
+// Authors' repositories: fetch the exact version and find a skill in it.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { CACHE_DIR, config, lock } from './config.mjs';
+import { CACHE_DIR, config } from './config.mjs';
 import { fail } from './errors.mjs';
 import { digest, files, hash, inside, real, skillAt, stat, temporaryDir } from './files.mjs';
-import { ownDir } from './folders.mjs';
 import { L } from './lang.mjs';
-import { isOwn, parse } from './packs.mjs';
-import { declaredName, setManual } from './skill-file.mjs';
+import { address, isAddress } from './packs.mjs';
+import { declaredName } from './skill-file.mjs';
 import { msg } from './texts.mjs';
 
 export const git = (args, cwd, timeout = 120000) =>
@@ -45,7 +44,6 @@ export function head(source) {
   return line?.[0] || fail(msg.noLatest(source));
 }
 
-// The project itself keeps this skill, and the library gives its copies to others.
 const remotes = new Map();
 export function remoteOf(root) {
   if (!remotes.has(root)) {
@@ -58,14 +56,6 @@ export function remoteOf(root) {
     remotes.set(root, value);
   }
   return remotes.get(root);
-}
-export function authored(root, name) {
-  const sources = Object.keys(lock.skills)
-    .filter(ref => ref.includes('@') && parse(ref).name === name)
-    .map(ref => parse(ref).source);
-  if (!sources.length) return false;
-  const remote = remoteOf(root);
-  return Boolean(remote) && sources.some(s => plainUrl(url(s)) === plainUrl(remote));
 }
 
 // --- Fetch
@@ -159,61 +149,6 @@ export function withNotices(source, commit, name) {
   return prepared.get(key);
 }
 
-function byName(dir, name) {
-  const out = path.join(temporaryDir('skl-'), name);
-  fs.cpSync(dir, out, { recursive: true, verbatimSymlinks: true });
-  setManual(out, true);
-  return out;
-}
-
-export const isManual = ({ ref, own }) => !own && Boolean(config.manual?.includes(ref));
-
-// The folder a skill is installed from: your own or a downloaded one.
-export function sourceDir(skill) {
-  if (skill.own) return skillAt(ownDir(skill.name)) ? ownDir(skill.name) : fail(msg.noOwn(skill.name));
-  const commit = lock.sources[skill.source] ?? fail(msg.readFirst(skill.ref), 'unread');
-  const plain = withNotices(skill.source, commit, skill.name);
-  if (!isManual(skill)) return plain;
-  const key = `${plain} by name`;
-  if (!prepared.has(key)) prepared.set(key, byName(plain, skill.name));
-  return prepared.get(key);
-}
-
-// --- Recognise a version
-
-// lock.skills keeps fingerprints of every version the program installed, the current one first.
-// They tell an old version from a manual edit. lock.manual keeps the current "by name" variant.
-export function remember(skill, value) {
-  const { ref } = skill;
-  const versions = lock.skills[ref] ?? [];
-  if (isManual(skill)) {
-    lock.manual = { ...lock.manual, [ref]: value };
-    if (!versions.includes(value)) lock.skills[ref] = [...versions, value];
-  } else if (versions[0] !== value) lock.skills[ref] = [value, ...versions.filter(v => v !== value)];
-}
-
-// Fingerprint of the version that must stand now.
-export function current(skill) {
-  if (skill.own) return hash(sourceDir(skill));
-  const variant = lock.manual?.[skill.ref];
-  const known = isManual(skill) ? variant : lock.skills[skill.ref]?.find((v, i) => i === 0 && v !== variant);
-  if (known) return known;
-  const value = hash(sourceDir(skill));
-  remember(skill, value);
-  return value;
-}
-
-// The same skill installed by hand differs only in the license the program adds: it can be replaced without a loss.
-export function knowPlain(skill) {
-  try {
-    const value = current(skill);
-    const plain = hash(findSkill(fetchSource(skill.source, lock.sources[skill.source]), skill.name));
-    lock.skills[skill.ref] = [...new Set([...(lock.skills[skill.ref] ?? [value]), plain])];
-  } catch {
-    /* the source is out of reach: the recorded versions decide */
-  }
-}
-
 // --- What the person typed: owner/repo, a GitHub or skills.sh address, or a folder
 
 export function readAddress(text) {
@@ -231,11 +166,7 @@ export function readAddress(text) {
     const name = parts[0] === 'tree' || parts[0] === 'blob' ? parts.slice(2).at(-1) : parts.at(-1);
     return { source: `${owner}/${repo}`, name };
   }
-  if (isOwn(input)) fail(msg.notASource(input));
   const at = input.lastIndexOf('@');
-  if (at > 0 && !/[/:]/.test(input.slice(at + 1))) {
-    const { source, name } = parse(input);
-    return { source, name };
-  }
-  return { source: parse(`${input}@x`).source };
+  if (at > 0 && !/[/:]/.test(input.slice(at + 1)) && isAddress(input)) return address(input);
+  return { source: address(`${input}@x`).source };
 }

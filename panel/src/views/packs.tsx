@@ -1,6 +1,6 @@
 import { PackDialog, Pick } from '../dialogs';
 import { L, projects, skills as skillsText } from '../i18n';
-import { isGlobal, isLibrary, nameOf, packPlaces } from '../model';
+import { isGlobal, packPlaces } from '../model';
 import { SkillRow } from '../skill-parts';
 import { useStore } from '../store';
 import type { Pack } from '../types';
@@ -21,7 +21,7 @@ export function Packs() {
             <article className="card" key={p.id}>
               <header><button className="cover title" onClick={() => go('packs', p.id)}>{p.id}</button><span className="dim">{p.skills.length}</span></header>
               <p>{p.when}</p>
-              <span className="mono dim two-lines">{p.skills.map(nameOf).join(', ')}</span>
+              <span className="mono dim two-lines">{p.skills.join(', ')}</span>
               <footer><span className={at.length ? 'clip' : 'dim'}>{at.some(t => t.id === 'global') ? L('Global', 'Глобально') : at.length === 1 ? at[0].title : at.length ? projects(at.length) : L('Not installed', 'Не стоит')}</span></footer>
             </article>
           );
@@ -35,7 +35,7 @@ function PackPage({ p }: { p: Pack }) {
   const { s, go, act, open } = useStore();
   const at = packPlaces(s, p.id);
   const everywhere = at.some(t => t.id === 'global');
-  const add = () => open(<Pick title={L(`Add to “${p.id}”`, `Добавить в «${p.id}»`)} ok={L('Add', 'Добавить')} options={s.skills.filter(x => isLibrary(x) && !p.skills.includes(x.id)).map(x => ({ id: x.id, title: x.name, about: x.caption, mono: true }))} onOk={ids => act('packSkills', { id: p.id, add: ids }, L('Written', 'Записано'))} />);
+  const add = () => open(<Pick title={L(`Add to “${p.id}”`, `Добавить в «${p.id}»`)} ok={L('Add', 'Добавить')} options={s.skills.filter(x => !p.skills.includes(x.id)).map(x => ({ id: x.id, title: x.id, about: x.caption, mono: true }))} onOk={ids => act('packSkills', { id: p.id, add: ids }, L('Written', 'Записано'))} />);
   const drop = (unpack: boolean) => act('packDelete', { id: p.id, unpack }, L(`Pack “${p.id}” deleted`, `Пак «${p.id}» удалён`)).then(ok => ok && go('packs'));
   const remove = () => open(at.length
     ? <Confirm title={L(`Delete the pack “${p.id}”?`, `Удалить пак «${p.id}»?`)} danger ok={L('Delete with its skills', 'Удалить со скиллами')} other={[L('Keep the skills', 'Оставить скиллы'), () => drop(true)]} onOk={() => drop(false)}>{L('It stands in: ', 'Стоит: ')}{at.map(t => t.title).join(', ')}.</Confirm>
@@ -48,8 +48,8 @@ function PackPage({ p }: { p: Pack }) {
           <div className="box">
             {p.skills.map(ref => {
               const x = s.skills.find(y => y.id === ref);
-              const out = <IconBtn icon="x" label={L(`Take ${nameOf(ref)} out of the pack`, `Убрать ${nameOf(ref)} из пака`)} onClick={() => act('packSkills', { id: p.id, drop: [ref] }, L('Written', 'Записано'))} />;
-              return x ? <SkillRow key={ref} x={x} side={<>{isGlobal(s, ref) && !everywhere && <span className="dim wide-only">{L('already global', 'уже глобально')}</span>}{out}</>} /> : <div className="row" key={ref}><b className="mono grow">{nameOf(ref)}</b>{out}</div>;
+              const out = <IconBtn icon="x" label={L(`Take ${ref} out of the pack`, `Убрать ${ref} из пака`)} onClick={() => act('packSkills', { id: p.id, drop: [ref] }, L('Written', 'Записано'))} />;
+              return x ? <SkillRow key={ref} x={x} side={<>{isGlobal(s, ref) && !everywhere && <span className="dim wide-only">{L('already global', 'уже глобально')}</span>}{out}</>} /> : <div className="row" key={ref}><b className="mono grow">{ref}</b>{out}</div>;
             })}
           </div>
         </Section>
@@ -57,7 +57,7 @@ function PackPage({ p }: { p: Pack }) {
           <div className="box tight">
             {s.targets.map(t => {
               const above = everywhere && t.id !== 'global' && !t.flat;
-              return <label className="row" key={t.id}><b className="grow clip">{t.title}</b><Switch on={above || t.use.includes(p.id)} disabled={above && !t.use.includes(p.id)} label={`${p.id} – ${t.title}`} onChange={on => act('toggle', { target: t.id, item: p.id, on }, L(`“${p.id}” – written`, `«${p.id}» – записано`))} /></label>;
+              return <label className="row" key={t.id}><b className="grow clip">{t.title}</b><Switch on={above || t.packs.includes(p.id)} disabled={above && !t.packs.includes(p.id)} label={`${p.id} – ${t.title}`} onChange={on => act('toggle', { target: t.id, item: `pack:${p.id}`, on }, L(`“${p.id}” – written`, `«${p.id}» – записано`))} /></label>;
             })}
           </div>
         </Section>

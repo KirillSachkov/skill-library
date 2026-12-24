@@ -1,6 +1,5 @@
 // Looks at a repository or a folder: which skills it holds, before anything is installed.
 import path from 'node:path';
-import { known } from './actions.mjs';
 import { lock } from './config.mjs';
 import { fail } from './errors.mjs';
 import { files, skillAt } from './files.mjs';
@@ -8,14 +7,14 @@ import { L } from './lang.mjs';
 import { open as findings } from './scan.mjs';
 import { details, flaws, declaredName } from './skill-file.mjs';
 import { fetchSource, head, readAddress, skillsIn, withNotices } from './sources.mjs';
-import { ownRef } from './packs.mjs';
+import { keys, originOf } from './store.mjs';
 
 // { source, commit, skills: [{ name, ref, description, flaws, findings, have, dir }] }
 export function look(address, only) {
   const { folder, source, name } = readAddress(address);
-  const all = new Set(known());
+  const all = new Set(keys().flatMap(key => [key, originOf(key)?.from]));
   const wanted = only ?? (name && name !== '*' ? [name] : null);
-  if (folder) return { folder, skills: inFolder(folder).filter(s => !wanted || wanted.includes(s.name)).map(s => about(s.dir, s.name, ownRef(s.name), all)) };
+  if (folder) return { folder, skills: inFolder(folder).filter(s => !wanted || wanted.includes(s.name)).map(s => about(s.dir, s.name, s.name, all)) };
   const commit = lock.sources[source] ?? head(source);
   const repo = fetchSource(source, commit);
   const skills = [];

@@ -1,9 +1,9 @@
 // Skills by projects: one look shows what stands where. A mark switches a skill of the library on and off.
 import { L } from './i18n';
-import { groupName, isLibrary, target } from './model';
+import { groupName, target } from './model';
 import { useStore } from './store';
 import type { Skill, Target } from './types';
-import { Dot, Icon } from './ui';
+import { Dot, Key } from './ui';
 
 export function Matrix({ groups }: { groups: [string, Skill[]][] }) {
   const { s, go, act } = useStore();
@@ -13,14 +13,12 @@ export function Matrix({ groups }: { groups: [string, Skill[]][] }) {
 
   const cell = (x: Skill, t: Target) => {
     const want = wants.get(t.id)!.get(x.id);
-    if (x.home === t.id && !want) return <span className="spot home" title={L(`${x.name}: the original is in ${t.title}`, `${x.name}: оригинал в «${t.title}»`)}><Icon n="folder" /></span>;
-    if (!isLibrary(x)) return null;
     const above = t.id !== 'global' && !t.flat && everywhere.has(x.id);
     const pack = s.packs.find(p => p.id === want?.packs[0])?.id;
     const how = want ? (pack ? L(`pack “${pack}”`, `пак «${pack}»`) : want.by ? L('needed by another skill', 'нужен другому скиллу') : L('installed', 'стоит')) : above ? L('global', 'стоит глобально') : L('not installed', 'не стоит');
-    const about = `${x.name} – ${t.title}: ${how}`;
+    const about = `${x.id} – ${t.title}: ${how}`;
     if (above && !want) return <span className="spot above" title={about} />;
-    return <button className={`spot ${want ? 'on' : ''}`} aria-pressed={Boolean(want)} aria-label={about} title={about} onClick={() => act('toggle', { target: t.id, item: x.id, on: !want }, L(`${x.name} – written`, `${x.name} – записано`))} />;
+    return <button className={`spot ${want ? 'on' : ''}`} aria-pressed={Boolean(want)} aria-label={about} title={about} onClick={() => act('toggle', { target: t.id, item: x.id, on: !want }, L(`${x.id} – written`, `${x.id} – записано`))} />;
   };
   return (
     <div className="box matrix" tabIndex={0} role="region" aria-label={L('Skills by projects', 'Скиллы по проектам')}>
@@ -29,7 +27,7 @@ export function Matrix({ groups }: { groups: [string, Skill[]][] }) {
         {groups.map(([group, list]) => (
           <tbody key={group}>
             <tr className="part"><th scope="colgroup" colSpan={columns.length + 1}><span>{groupName(group)}</span></th></tr>
-            {list.map(x => <tr key={x.id}><th scope="row"><button className="line" onClick={() => go('skill', x.id)}><Dot skill={x} /><span className="mono clip">{x.name}</span></button></th>{columns.map(t => <td key={t.id}>{cell(x, t)}</td>)}</tr>)}
+            {list.map(x => <tr key={x.id}><th scope="row"><button className="line" onClick={() => go('skill', x.id)}><Dot skill={x} /><Key id={x.id} /></button></th>{columns.map(t => <td key={t.id}>{cell(x, t)}</td>)}</tr>)}
           </tbody>
         ))}
       </table>

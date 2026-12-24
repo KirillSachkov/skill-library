@@ -1,5 +1,5 @@
 import { L, num, skills as skillsText } from '../i18n';
-import { agentTitle, isLibrary, isOver, isUnused, strays } from '../model';
+import { agentTitle, isOver, isUnused } from '../model';
 import { SkillRow } from '../skill-parts';
 import { useStore } from '../store';
 import { FoundPage } from './found';
@@ -17,7 +17,7 @@ export function Control() {
   const tab = path[1] === 'usage' || path[1] === 'check' || path[1] === 'found' ? path[1] : 'context';
   return (
     <Page title={L('Control', 'Контроль')}>
-      <Tabs value={tab} onChange={t => go(...(t === 'context' ? ['control'] : ['control', t]))} items={[['context', L('Context', 'Контекст'), s.targets.filter(isOver).length], ['usage', L('Usage', 'Использование'), s.targets.flatMap(t => t.rows).filter(r => r.id && r.usage?.state === 'unused').length], ['check', L('Check', 'Проверка'), found.length], ['found', L('Found', 'Найдено'), strays(s).length]]} />
+      <Tabs value={tab} onChange={t => go(...(t === 'context' ? ['control'] : ['control', t]))} items={[['context', L('Context', 'Контекст'), s.targets.filter(isOver).length], ['usage', L('Usage', 'Использование'), s.targets.flatMap(t => t.rows).filter(r => r.id && r.usage?.state === 'unused').length], ['check', L('Check', 'Проверка'), found.length], ['found', L('Found', 'Найдено'), s.strangers.length]]} />
       {tab === 'context' ? <Context /> : tab === 'usage' ? <UsagePage /> : tab === 'check' ? <Findings /> : <FoundPage />}
     </Page>
   );
@@ -25,7 +25,7 @@ export function Control() {
 
 function Context() {
   const { s, go } = useStore();
-  const long = s.skills.filter(x => isLibrary(x) && !x.byName && !x.absent).sort((a, b) => b.description.length - a.description.length).slice(0, 5);
+  const long = s.skills.filter(x => !x.byName).sort((a, b) => b.description.length - a.description.length).slice(0, 5);
   return (
     <>
       <div className="line wrap"><p className="grow dim">{L('How much place skill descriptions take before the work starts', 'Сколько места занимают описания скиллов до начала работы')}</p><Window /></div>
@@ -45,8 +45,8 @@ function Findings() {
   return (
     <>
       {found.map(x => (
-        <Section key={x.id} title={x.name} side={<Link onClick={() => go('skill', x.id)}>{x.project ? s.targets.find(t => t.id === x.project)?.title : L('Open', 'Открыть')}</Link>}>
-          <div className="box">{x.findings.map((f, i) => <FindingRow key={f.key} f={f} action={i === 0 && isLibrary(x) && <Btn kind="small" onClick={() => act('accept', { id: x.id }, L('Accepted until the files change', 'Принято, пока файлы не изменятся'))}>{L('Accept', 'Принять')}</Btn>} />)}</div>
+        <Section key={x.id} title={x.id} side={<Link onClick={() => go('skill', x.id)}>{L('Open', 'Открыть')}</Link>}>
+          <div className="box">{x.findings.map((f, i) => <FindingRow key={f.key} f={f} action={i === 0 && <Btn kind="small" onClick={() => act('accept', { id: x.id }, L('Accepted until the files change', 'Принято, пока файлы не изменятся'))}>{L('Accept', 'Принять')}</Btn>} />)}</div>
         </Section>
       ))}
       {!found.length && <Empty>{L(`${skillsText(s.skills.length)} checked, nothing suspicious`, `Проверено: ${skillsText(s.skills.length)}. Подозрительного нет`)}</Empty>}

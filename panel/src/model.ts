@@ -2,50 +2,45 @@
 import { L } from './i18n';
 import type { Row, Skill, State, Target } from './types';
 
-export const nameOf = (ref: string) => ref.split(/[@/]/).pop()!;
-export const isLibrary = (s: Skill) => s.source !== 'project';
-export const isOwnRef = (ref?: string | null) => /^skills\/[^/@]+$/.test(ref ?? '');
-export const isForeign = (s: Skill) => !s.mine && !s.found;
+// A skill is named by its key: name, or name@label for a version of it.
+export const nameOf = (key: string) => key.split('@')[0];
+export const labelOf = (key: string) => key.split('@')[1] ?? null;
 export const sourceName = (source: string) => source.replace(/^\w+:\/\/(github\.com\/)?/, '');
-// Lists and numbers name a skill once.
-export const listed = (s: State) => s.skills.filter(x => !x.same);
-// Whose it is: mine together, others by author, then what nobody has decided about.
-export const groupOf = (x: Skill) => (x.mine ? 'mine' : x.found ? 'found' : x.source);
-export const groupName = (group: string) => (group === 'mine' ? L('Mine', 'Мои') : group === 'found' ? L('Not decided yet', 'Не разобраны') : sourceName(group));
-export const originOf = (s: State, x: Skill) => (x.home === 'library' ? L('library', 'библиотека') : x.home ? (target(s, x.home)?.title ?? x.home) : sourceName(x.source));
+export const skillOf = (s: State, id: string | null) => s.skills.find(x => x.id === id);
+// Mine together, the others by author.
+export const groupOf = (x: Skill) => x.author ?? '';
+export const groupName = (group: string) => (group ? sourceName(group) : L('Mine', 'Мои'));
+export const authorOf = (x: Skill) => (x.author ? sourceName(x.author) : L('me', 'я'));
+// Other versions of the same skill.
+export const versionsOf = (s: State, x: Skill) => s.skills.filter(y => y.name === x.name && y.id !== x.id);
 
 export const projectsOf = (s: State) => s.targets.filter(t => t.id !== 'global');
 export const globalOf = (s: State) => s.targets[0];
 export const target = (s: State, id: string) => s.targets.find(t => t.id === id);
 
-export type Pending = { target: Target; row: Row; kind: 'new' | 'gone' | 'changed'; key: string };
+// in: the library takes a new or changed text, then the folders get theirs.
+export type Pending = { target: Target; row: Row; kind: 'in' | 'new' | 'gone' | 'changed'; key: string };
 export const pending = (s: State): Pending[] =>
   s.targets.flatMap(t =>
     t.rows
       .filter(r => r.todo)
-      .map(row => ({ target: t, row, key: `${t.id}/${row.name}`, kind: row.todo === 'remove' ? 'gone' : row.code === 'absent' ? 'new' : ('changed' as const) })),
+      .map(row => ({ target: t, row, key: `${t.id}/${row.name}`, kind: row.todo === 'take' ? 'in' : row.todo === 'remove' ? 'gone' : row.code === 'absent' ? 'new' : ('changed' as const) })),
   );
 export const pendingAt = (t: Target) => t.rows.filter(r => r.todo).length;
 
 export type Problem = { target: Target; row: Row };
-// "twin-early" passes by itself after the next sync.
-export const problems = (s: State): Problem[] =>
-  s.targets.flatMap(t => t.rows.filter(r => !r.todo && (r.stop || (r.warn && r.code !== 'twin-early'))).map(row => ({ target: t, row })));
+const rowsOf = (s: State, test: (r: Row) => boolean): Problem[] => s.targets.flatMap(t => t.rows.filter(test).map(row => ({ target: t, row })));
+// "twin-early" passes by itself after the next sync, "draft" – with a commit in the project.
+export const problems = (s: State) => rowsOf(s, r => !r.todo && (r.stop || (r.warn && !['twin-early', 'draft'].includes(r.code))));
+export const drafts = (s: State) => rowsOf(s, r => r.code === 'draft');
 
-// Where a skill is wanted by the lists.
-export const places = (s: State, id: string) => s.targets.filter(t => t.want.some(w => w.ref === id) || t.rows.some(r => r.id === id && r.id.startsWith(`${t.id}:`)));
-// The same and the project that keeps the original.
-export const stands = (s: State, x: Skill) => {
-  const at = places(s, x.id);
-  return s.targets.filter(t => t.id === x.home || at.includes(t));
-};
+// Where a skill stands by the lists.
+export const places = (s: State, id: string) => s.targets.filter(t => t.want.some(w => w.ref === id));
 export const isGlobal = (s: State, id: string) => globalOf(s).want.some(w => w.ref === id);
-export const packPlaces = (s: State, pack: string) => s.targets.filter(t => t.use.includes(pack));
-// Skills in agents' folders and projects that nobody has decided about.
-export const strays = (s: State) => s.skills.filter(x => x.found);
-export const updates = (s: State) => s.sources.filter(x => x.update);
+export const packPlaces = (s: State, pack: string) => s.targets.filter(t => t.packs.includes(pack));
 // A version that changes nothing here does not ask for attention.
-export const news = (s: State) => updates(s).filter(x => x.update!.skills.length);
+export const news = (s: State) => s.updates.filter(x => x.skills.length);
+export const newsOf = (s: State, id: string) => news(s).find(u => u.skills.some(x => x.ref === id));
 export const isOver = (t: Target) => Boolean(t.chars.limit && t.chars.chars > t.chars.limit);
 export const isUnused = (x: Skill) => x.usage?.state === 'unused';
 export const agentTitle = (s: State, id: string | null) => [...s.agents, ...s.others].find(a => a.id === id)?.title ?? id ?? '';

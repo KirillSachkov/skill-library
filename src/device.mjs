@@ -6,11 +6,12 @@ import { ALL, detected, folderOf } from './clients.mjs';
 import * as cfg from './config.mjs';
 import { fail } from './errors.mjs';
 import { hash, inside, link, names, real, skillAt, stat, writeJson } from './files.mjs';
-import { linkFolders, mainFolder, ownDir } from './folders.mjs';
+import { linkFolders, mainFolder } from './folders.mjs';
 import { L } from './lang.mjs';
-import { migrate, moveOwn } from './migrate.mjs';
-import { OWN, ownRef, targets } from './packs.mjs';
+import { keepEverything, migrate, moveOwn } from './migrate.mjs';
+import { targets } from './packs.mjs';
 import { git, plainUrl, remoteOf, url } from './sources.mjs';
+import { draft, OWN, ownDir, stage, writeStaged } from './store.mjs';
 import { knownSource } from './actions.mjs';
 
 export const PACKAGE = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -47,7 +48,7 @@ export function create(folder, agents) {
   if (fs.existsSync(at) && fs.readdirSync(at).some(n => !n.startsWith('.')))
     fail(L(`${at} is not empty, name a new folder`, `${at} – папка не пустая, назови новую`));
   fs.mkdirSync(at, { recursive: true });
-  writeJson(path.join(at, 'skills.json'), { version: cfg.VERSION, global: [ownRef(MANAGER)], packs: {}, projects: {} });
+  writeJson(path.join(at, 'skills.json'), { version: cfg.VERSION, global: [MANAGER], packs: {}, projects: {} });
   writeJson(path.join(at, 'skills.lock.json'), cfg.emptyLock());
   fs.writeFileSync(path.join(at, '.gitattributes'), '* text=auto eol=lf\n');
   fs.cpSync(BUNDLED, path.join(at, OWN, MANAGER), { recursive: true });
@@ -74,8 +75,9 @@ export function refreshOwnSkill() {
   if (now === hash(BUNDLED)) return false;
   const shipped = cfg.readJson(path.join(PACKAGE, 'skill', 'shipped.json'));
   if (!shipped.includes(now)) return false;
-  fs.rmSync(at, { recursive: true });
-  fs.cpSync(BUNDLED, at, { recursive: true });
+  stage(MANAGER, draft(MANAGER, BUNDLED));
+  writeStaged();
+  cfg.saveLock();
   return true;
 }
 
@@ -106,9 +108,8 @@ export function move(folder, agents) {
   if (old) {
     const next = migrate(at);
     moveOwn(at);
-    writeJson(path.join(at, 'skills.json'), next.config);
-    writeJson(path.join(at, 'skills.lock.json'), next.lock);
     cfg.saveDevice({ projects: { ...cfg.device.projects, ...next.projects }, agents: agents ?? cfg.device.agents ?? next.agents });
+    keepEverything(at, next);
   }
   register(at, agents ?? cfg.device.agents ?? findAgents());
   if (old) relink();
@@ -237,17 +238,17 @@ export function leaveGone() {
 
 // Where things are, for a person.
 export const storage = () => [
-  ...(cfg.device.library ? [{ id: 'library', at: cfg.device.library, what: L('your skills and what stands where', 'твои скиллы и что где стоит') }] : []),
+  ...(cfg.device.library ? [{ id: 'library', at: cfg.device.library, what: L('all skills and what stands where', 'все скиллы и что где стоит') }] : []),
   { id: 'global', at: path.join(cfg.USER, '.agents', 'skills'), what: L('global skills; other agents have links to them', 'глобальные скиллы; у остальных агентов ссылки на них') },
   { id: 'project', at: null, path: L('<project>/.agents/skills', '<проект>/.agents/skills'), what: L('skills of one project, in its own Git', 'скиллы одного проекта, в его Git') },
   { id: 'settings', at: cfg.DEVICE_DIR, what: L('settings of this computer, journal, trash', 'настройки этого компьютера, журнал, корзина') },
-  { id: 'cache', at: cfg.CACHE_DIR, what: L('downloaded skills of others and the counted loads, may be deleted', 'скачанные чужие скиллы и посчитанные загрузки, можно удалить') },
+  { id: 'cache', at: cfg.CACHE_DIR, what: L('downloaded repositories, earlier texts and the counted loads, may be deleted', 'скачанные репозитории, прежние тексты и посчитанные загрузки, можно удалить') },
   { id: 'program', at: PACKAGE, what: L('the program', 'программа') },
 ].map(({ at, path: place = cfg.short(at), ...about }) => ({ ...about, path: place }));
 
 // Everything the program keeps on this computer apart from the library: settings, journal, trash, downloaded skills.
-const RECORDS = ['device.json', 'journal.jsonl', 'updates.json', 'trash', 'busy'];
-const CACHED = ['sources', 'usage.json', 'opened.json'];
+const RECORDS = ['device.json', 'journal.jsonl', 'updates.json', 'trash', 'merge', 'busy'];
+const CACHED = ['sources', 'versions', 'usage.json', 'opened.json'];
 export function forgetComputer() {
   for (const [dir, list] of [[cfg.DEVICE_DIR, RECORDS], [cfg.CACHE_DIR, CACHED]]) {
     for (const name of list) fs.rmSync(path.join(dir, name), { recursive: true, force: true });

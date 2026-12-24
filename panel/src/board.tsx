@@ -1,8 +1,8 @@
 // The board: one library, lines to every agent. Pins are drawn above the cards, so nothing covers them.
 import { useLayoutEffect, useRef, useState } from 'react';
-import { FOREIGN, L, PACKS, PROJECTS, SKILLS, word } from './i18n';
+import { L, PACKS, PROJECTS, SKILLS, TAKEN, word } from './i18n';
 import { AddAgent } from './dialogs';
-import { isForeign, listed, pending, projectsOf } from './model';
+import { pending, projectsOf } from './model';
 import { useStore } from './store';
 import { Icon, Logo, type IconName } from './ui';
 
@@ -44,11 +44,11 @@ export function Board() {
     return () => watch.disconnect();
   }, [s]);
 
-  const all = listed(s).length;
-  const foreign = listed(s).filter(isForeign).length;
+  const all = s.skills.length;
+  const taken = s.skills.filter(x => x.author).length;
   const counts: [IconName, number, string, string[]][] = [
     ['skill', all, word(all, SKILLS), ['skills']],
-    ['source', foreign, word(foreign, FOREIGN), ['skills', 'all', 'foreign']],
+    ['source', taken, word(taken, TAKEN), ['skills', 'all', 'author']],
     ['pack', s.packs.length, word(s.packs.length, PACKS), ['packs']],
     ['folder', projectsOf(s).length, word(projectsOf(s).length, PROJECTS), ['projects']],
   ];

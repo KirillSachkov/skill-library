@@ -5,7 +5,7 @@ import { L, num } from './i18n';
 import { LOGOS } from './logos';
 import { pendingAt } from './model';
 import { useStore } from './store';
-import type { Finding, Skill, Target, Usage } from './types';
+import type { Finding, Patch, Skill, Target, Usage } from './types';
 
 const PATHS = {
   home: 'M4 4h7v9H4zM13 4h7v5h-7zM13 11h7v9h-7zM4 15h7v5H4z',
@@ -106,8 +106,14 @@ export const Logo = ({ id, title }: { id: string; title: string }) => LOGOS[id]
   ? <span className="logo-mark" dangerouslySetInnerHTML={{ __html: LOGOS[id] }} />
   : <span className="logo-mark letter">{title[0]}</span>;
 export const Mark = ({ icon }: { icon: IconName }) => <span className="mark"><Icon n={icon} /></span>;
-// The colour names the source: mine, someone else's, a project's.
-export const Dot = ({ skill }: { skill: Pick<Skill, 'mine' | 'found'> }) => <span className={`dot ${skill.mine ? 'own' : skill.found ? 'local' : 'foreign'}`} />;
+// The colour says whose it is: mine or an author's.
+export const Dot = ({ skill }: { skill: Pick<Skill, 'author'> }) => <span className={`dot ${skill.author ? 'foreign' : 'own'}`} />;
+// The name of a skill and, when the library keeps several versions, which one it is.
+export const Key = ({ id }: { id: string }) => {
+  const [name, label] = id.split('@');
+  return <span className="mono clip key" title={id}>{name}{label && <i>@{label}</i>}</span>;
+};
+export const Diff = ({ patch }: { patch: Patch[] }) => <>{patch.map(p => <div key={p.file}><div className="mono dim">{p.file}</div><div className="diff">{p.lines.map((l, i) => <div key={i} className={l[0] === '+' ? 'plus' : l[0] === '-' ? 'minus' : l === '@' ? 'gap' : ''}>{l === '@' ? '…' : l}</div>)}{!p.lines.length && <div>{L('not a text file', 'не текстовый файл')}</div>}</div></div>)}</>;
 
 export function Status({ target }: { target: Target }) {
   const n = pendingAt(target);

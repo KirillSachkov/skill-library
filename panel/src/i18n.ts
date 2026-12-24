@@ -18,7 +18,7 @@ const count = (n: number, forms: Forms) => `${num(n)} ${word(n, forms)}`;
 export const SKILLS: Forms = ['skill', 'skills', 'скилл', 'скилла', 'скиллов'];
 export const PACKS: Forms = ['pack', 'packs', 'пак', 'пака', 'паков'];
 export const PROJECTS: Forms = ['project', 'projects', 'проект', 'проекта', 'проектов'];
-export const FOREIGN: Forms = ['from others', 'from others', 'чужой', 'чужих', 'чужих'];
+export const TAKEN: Forms = ['from authors', 'from authors', 'от авторов', 'от авторов', 'от авторов'];
 export const skills = (n: number) => count(n, SKILLS);
 export const projects = (n: number) => count(n, PROJECTS);
 export const changes = (n: number) => count(n, ['change', 'changes', 'изменение', 'изменения', 'изменений']);

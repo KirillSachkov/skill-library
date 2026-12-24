@@ -10,10 +10,12 @@ English · [Русский](README.ru.md)
 
 Without a library, skills multiply: a copy in every project, another in every agent, each a little different. Here:
 
-- **One source.** Your own skills live in one folder. Fix a skill there, and every agent gets the new text.
+- **One source.** All skills live in one folder: yours, someone's, and those of single projects. Fix a skill there, and every agent gets the new text.
+- **Edit where you are.** An edit made in a project comes back to the library. It asks one question: for everybody or only for this project?
+- **Versions when you want them.** One project may have its own `tdd`. It remembers the common one and can take its news.
 - **The right skills in the right place.** Some stand in all projects, others only where they are needed. A pack installs a set with one switch.
 - **Nothing changes behind your back.** Every command shows a plan first. A copy edited by hand is never overwritten silently.
-- **Everything in sight.** The library shows skills that live in your projects and the ones that appeared past it. Project files stay ordinary files.
+- **Nothing is lost.** Delete a project, and its skills stay in the library. Delete the library, and projects keep working: they hold ordinary files.
 - **Someone's skills under control.** The exact version is recorded, a new one shows its changes before you accept it, and a check looks for common tricks.
 - **Works for you or for your agent.** Ask in plain words, use the command, or open the panel.
 
@@ -57,6 +59,8 @@ Skills are created, found and installed by the agent: it reads someone's skill b
 - “Find a skill for release notes and add it to this project.”
 - “Make my `design-review` skill available everywhere.”
 - “Create a skill for our releases, only for this project.”
+- “Improve `tdd`: write one test at a time.”
+- “In this project let `tdd` run the tests in Docker.”
 - “Add this project to the library with the `code` pack.”
 - “Collect these three into a pack and connect it to two projects.”
 - “Which skills do I not use?”
@@ -72,12 +76,14 @@ Skills are created, found and installed by the agent: it reads someone's skill b
 skl get mattpocock/skills@tdd                    # download, check and read
 skl add ~/work/shop mattpocock/skills@tdd        # the plan
 skl add ~/work/shop mattpocock/skills@tdd --apply
-skl new release-notes --when "Writes release notes" --apply              # yours, for any project
-skl new deploy --when "Deploys the shop" --in ~/work/shop --apply        # lives in one project
-skl add ~/work/site                              # a new project, without skills yet
+skl new release-notes --when "Writes release notes" --apply              # a new skill in the library
+skl new deploy --when "Deploys the shop" --in ~/work/shop --apply        # and listed for a project at once
+skl add ~/work/site                              # a new project; the library takes the skills it has
+skl variant tdd shop --apply                     # shop gets its own version of tdd
+skl sync                                         # take edits from projects, bring the others up to date
 skl pack new code --when "the project holds code" tdd code-review --apply
 skl add shop code --apply
-skl status                                       # what stands where, and what appeared past the library
+skl status                                       # what stands where, and what differs
 skl scan ~/work                                  # look for skills in a folder; --all looks everywhere
 skl usage                                        # how often each skill was loaded, and which were not used
 skl update                                       # new versions with their changes
@@ -90,18 +96,20 @@ skl undo                                         # take the last decision back
 
 ```text
 your library (a folder in Git)
-├── skills.json        which skill stands where
-├── skills.lock.json   exact versions of someone's skills
-└── skills/            your skills
-        │
-        │  skl sync
-        ├── ~/.agents/skills, ~/.claude/skills, …   for all projects: links to your skills
-        └── project/.agents/skills, .claude/skills  for one project: copies, so they travel with its Git
+├── skills.json        what stands where
+├── skills.lock.json   where skills came from and which texts they had
+└── skills/            all skills: tdd, tdd@shop, release-notes, …
+        │  ▲
+        │  │  skl sync
+        ├──│── ~/.agents/skills, ~/.claude/skills, …   for all projects: links to the library
+        └──┴── project/.agents/skills, .claude/skills  for one project: copies, so they travel with its Git
 ```
 
 - **Global or in a project.** Agents see a global skill in every folder. A project skill takes no attention elsewhere.
-- **Copies in projects are real files.** A teammate without the library gets them with the repository.
-- **Skills that only one project needs** live in that project and travel with its Git. `skl new --in` creates one that every connected agent sees. The library knows them: `skl rename`, `move`, `mode`, `remove` and `restore` work with `project:skill`.
+- **A link globally, a copy in a project.** A link needs no update. A copy is a real file: a teammate without the library gets it with the repository.
+- **Two ways.** `skl sync` takes what a project changed and committed on `main`, then brings the other copies up to date. Only one project has the skill – no question. Several have it – one question: for all, only here, or back to the library's text.
+- **Versions.** “Only here” makes `tdd@shop`. In the project the folder is still called `tdd`. A different text alone never makes a version: it may be an old copy, and `.agents/skills.lock.json` in the project tells which one was put there.
+- **Someone's skill is yours to edit.** The library remembers the author. A new version is merged with your lines; when both changed the same ones, you finish the text by hand.
 - **You choose the place.** One project, several, everywhere or a pack: when you do not say, the agent asks.
 - **For some agents only.** `skl only <skill> claude-code` leaves a skill to the agents you name. Codex, Cursor and many others read one folder, `.agents/skills`, so they get it together.
 - **By name only.** `skl mode <skill> name` hides a skill's description from the agent until you call it. The panel shows how much of the limit descriptions take, and `skl status` warns when they do not fit.
@@ -110,21 +118,30 @@ your library (a folder in Git)
 
 | Place | What it holds | Who changes it |
 | --- | --- | --- |
-| `~/skill-library` | your skills in `skills/`, the list of what stands where, versions. Keep it in a private repository | you, your agent and `skl` |
+| `~/skill-library` | all skills in `skills/`, the list of what stands where, versions. Keep it in a private repository | you, your agent and `skl` |
 | `~/.agents/skills`, `~/.claude/skills` and the like | skills for all projects | `skl` |
-| `<project>/.agents/skills`, `.claude/skills` | skills of one project, saved in its Git | `skl` places library skills, the project's own ones are edited there |
+| `<project>/.agents/skills`, `.claude/skills` | skills of one project, saved in its Git | `skl`, and you or your agent when you edit there |
 | `~/.config/skill-library` | settings of this computer: agents, project folders; the journal and the trash | `skl` |
-| `~/.cache/skill-library` | downloaded skills of others and the counted loads, may be deleted | `skl` |
+| `~/.cache/skill-library` | downloaded repositories, earlier texts and the counted loads, may be deleted | `skl` |
 
 `skl doctor` shows these places on your computer. `XDG_CONFIG_HOME` and `XDG_CACHE_HOME` are respected; on Windows the settings are in `%APPDATA%`.
 
 ### What the library watches
 
 1. **The agents.** `skl agents` asks each one what it really sees, its built-in skills and plugins included.
-2. **Connected projects and the agents' own folders.** A skill that appeared there past the library is listed as found in `skl status` and in the panel. You decide: leave it where it is (`skl keep`), take it into the library (`skl adopt`) or delete it (`skl remove`).
-3. **The whole disk, when you ask.** `skl scan <folder>`, `skl scan --all` or the button in the panel finds projects and forgotten skills. It reads names only, and skips packages, caches and folders of programs.
+2. **Connected projects.** A skill that appeared there comes to the library with the next `skl sync`. An edited one too, after the question when others use it.
+3. **The agents' own global folders.** A skill that another program put there is named in `skl status`: take it (`skl adopt global`) or leave it alone (`skl keep`).
+4. **The whole disk, when you ask.** `skl scan <folder>`, `skl scan --all` or the button in the panel finds projects and forgotten skills. It reads names only, and skips packages, caches and folders of programs.
 
-The project itself needs none of this. Its skills are files in its own Git, and a colleague without the library sees the same skills. When colleagues use Windows, where Git may not write links, `skl files <project> copies` puts files into every agent's folder.
+### Settings
+
+Nothing has to be set. When you want it otherwise:
+
+| `skl set <project> …` | What changes |
+| --- | --- |
+| `files copies` | every agent's folder holds files, not links: for colleagues on Windows, where Git may not write links. `skl set global files copies` does the same for this computer |
+| `edits take`, `edits leave` | an edit of a shared skill is taken for everybody at once, or stays in the project; without it `skl` asks |
+| `store no` | the library does not keep the skills this project has of its own |
 
 ### Which skills are used
 
@@ -157,7 +174,7 @@ The library is `~/skill-library` unless you name another folder. Keep it in a pr
 skl connect you/skills
 ```
 
-It finds your projects by their Git addresses. `skl save` sends changes, `skl pull` fetches them.
+It finds your projects by their Git addresses. `skl save` sends changes, `skl pull` fetches them and joins what both computers changed.
 
 ### Safety
 
@@ -179,7 +196,7 @@ Without `--apply` each of them only shows what it would do. You can ask your age
 
 **Your skills never leave with the program.** On `leave` and `uninstall` links turn into ordinary copies, so every agent and project keeps its skills. Only the skill `skill-library` goes, because it serves the program itself. `uninstall` also deletes the settings, the journal, the trash and the cache.
 
-**The library folder stays**, it is yours. The commands warn when it holds something its repository does not. Delete it by hand, after `skl leave`: links to your own skills lead into it.
+**The library folder stays**, it is yours. The commands warn when it holds something its repository does not. Delete it by hand, after `skl leave`: the global links lead into it.
 
 **To come back**, install the program and run `skl init` or `skl connect <folder or repository>`. Skills, packs and projects are as before. After `leave` the computer also remembers its agents and project folders. A skill you edited in the meantime waits for your decision.
 

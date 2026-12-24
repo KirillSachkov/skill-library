@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { Keys } from './dialogs';
 import { L } from './i18n';
-import { isOver, news, pending, problems, projectsOf, strays } from './model';
+import { isOver, news, pending, problems, projectsOf } from './model';
 import { useStore } from './store';
 import { isDark, setTheme } from './theme';
 import { Icon, IconBtn, type IconName } from './ui';
@@ -27,14 +27,14 @@ export function Shell() {
   const page = path[0] ?? '';
   const Page = PAGES[page] ?? Overview;
 
-  const control = projectsOf(s).filter(isOver).length + s.skills.filter(x => x.findings.length).length + strays(s).length;
+  const control = projectsOf(s).filter(isOver).length + s.skills.filter(x => x.findings.length).length + s.strangers.length;
   const items: [string, IconName, string, number?][] = [
     ['', 'home', L('Overview', 'Обзор')],
     ['skills', 'skill', L('Skills', 'Скиллы'), news(s).length],
     ['packs', 'pack', L('Packs', 'Паки')],
     ['projects', 'folder', L('Projects', 'Проекты')],
     ['agents', 'bot', L('Agents', 'Агенты')],
-    ['sync', 'sync', L('Sync', 'Синхронизация'), pending(s).length + problems(s).length],
+    ['sync', 'sync', L('Sync', 'Синхронизация'), pending(s).length + problems(s).length + s.clashes.filter(c => !c.place).length],
     ['control', 'shield', L('Control', 'Контроль'), control],
     ['settings', 'cog', L('Settings', 'Настройки')],
   ];

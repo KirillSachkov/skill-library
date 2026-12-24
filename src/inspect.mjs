@@ -1,14 +1,17 @@
 // Compares the folders of one target with its row in skills.json. Changes nothing.
-// A row of the answer: code and state – what is with the skill, todo – what sync will do ('install' or 'remove'),
+// A row of the answer: code and state – what is with the skill, todo – what sync will do ('install', 'remove' or 'take'),
 // stop – the person must decide, warn – worth a look, advice – what to do.
+import fs from 'node:fs';
 import path from 'node:path';
 import { title } from './clients.mjs';
-import { AGENTS, config, device, LIB, lock, sharesGit } from './config.mjs';
+import { device, LIB, linked } from './config.mjs';
 import { brokenLink, hash, inside, names, real, skillAt, stat } from './files.mjs';
-import { connect, connection, inLibrary, leadsToLibrary, linkFolders, mainFolder, meant, ownDir, removable } from './folders.mjs';
-import { GLOBAL } from './packs.mjs';
+import { leadsToLibrary, linkFolders, mainFolder, meant, removable } from './folders.mjs';
+import * as marks from './marks.mjs';
+import { GLOBAL, where } from './packs.mjs';
+import { accepted } from './project-git.mjs';
 import { flaws } from './skill-file.mjs';
-import { authored, current, knowPlain } from './sources.mjs';
+import { current, has, knows, merge, nameOf, ownDir, sourceDir, version } from './store.mjs';
 import { msg, states } from './texts.mjs';
 import { workspaceRow, workspaceSkills } from './workspaces.mjs';
 
@@ -26,9 +29,6 @@ export function inspect(target) {
     return row;
   });
   rows.push(...uselessMinuses(place));
-  const present = new Set(rows.map(r => r.name));
-  for (const name of place.recorded ?? [])
-    if (!present.has(name)) rows.push(mark({ name, todo: null, advice: msg.lost(target.id, name) }, 'lost'));
   if (place.sources.missing) rows.push(mark({ name: place.sources.missing, todo: null, warn: true }, 'part-absent'));
   return rows.sort((a, b) => (a.name < b.name ? -1 : 1));
 }
@@ -39,8 +39,7 @@ function survey(target) {
   const main = mainFolder(target.root);
   const folders = linkFolders(target);
   const dirs = [main, ...folders.map(f => f.dir)];
-  const byName = skills => new Map([...skills.values()].map(s => [s.name, s]));
-  const wanted = byName(target.want);
+  const wanted = new Map([...target.want.values()].map(s => [s.name, s]));
   return {
     target,
     sources,
@@ -48,17 +47,15 @@ function survey(target) {
     folders,
     wanted,
     isGlobal: target.id === 'global',
-    placed: lock.placed[target.id] ?? [],
-    // Skills of the project's own that the library knows about.
-    recorded: target.id === 'global' ? null : (config.projects[target.id].own ?? []),
+    isLink: linked(target),
+    marks: linked(target) ? new Map() : marks.read(target.root),
     insideLibrary: !target.flat && dirs.some(d => real(d) && inside(real(d), LIB)),
     names: [...new Set([...sources.keys(), ...wanted.keys(), ...target.rivals.keys(), ...dirs.flatMap(names)])],
   };
 }
 
-function blank(name, { target, main, folders, wanted, isGlobal }) {
+function blank(name, { target, main, folders, wanted, isLink }) {
   const skill = wanted.get(name);
-  const isLink = Boolean(skill?.own && (isGlobal || sharesGit(target.root)));
   const to = skill && meant(skill.ref, target);
   return {
     name,
@@ -68,8 +65,8 @@ function blank(name, { target, main, folders, wanted, isGlobal }) {
     // Which agents the skill is for; false – the shared folder stays free of it.
     shared: !to || to.shared,
     ...(to && { meant: to.agent }),
-    // Your own skill is a link to the original globally and in the project that holds the library, elsewhere a copy.
-    isLink,
+    // A link to the library, or a copy that travels with the project.
+    isLink: Boolean(skill && isLink),
     // For colleagues whose Git writes no links: every agent's folder holds files.
     copies: Boolean(target.copies) && !isLink,
     code: '',
@@ -85,67 +82,107 @@ function judge(row, place) {
   if (rivals) return conflict(row, rivals);
 
   const there = [at, ...row.links.map(l => l.at)].filter(p => stat(p));
-  if (skill && !skill.own && !lock.sources[skill.source]) return mark(row, 'unread', skill.ref, { stop: true });
-  if (skill && lock.sources[skill.source] && there.some(p => skillAt(p) && !removable(p, name)))
-    knowPlain(skill);
-  // Whether everything that stands here can be replaced without a loss.
-  const leadsToMain = p => p !== at && real(p) === real(at);
-  const safe = there.every(p => removable(p, name) || (leadsToMain(p) && removable(at, name)));
-
-  if (!skill) return notListed(row, place, there, safe);
+  if (!skill) return notListed(row, place, there);
   if (place.insideLibrary) return mark(row, 'inside-library', null, { stop: true });
   const inShared = row.links.find(l => (l.use || l.off) && Boolean(l.off) === row.shared && real(l.dir) && real(l.dir) === real(place.main));
   if (inShared) return mark(row, 'one-folder', title(inShared.agent), { stop: true, advice: msg.oneFolder(inShared.dir, place.main) });
-  if (!row.shared && !row.links.some(l => l.use)) return mark(row, 'elsewhere', null, there.length && safe ? { todo: 'remove' } : {});
-  if (!there.length) return mark(row, 'absent', null, { todo: 'install' });
-  if (!safe && !there.every(p => sameByHand(p, skill))) return changed(row, place);
+  if (!has(skill.ref)) return missing(row, place, there);
+  if (!there.length) return absent(row, place);
+
+  const texts = folders(there).map(hash);
+  const strange = folders(there).filter(p => isEdit(place, name, hash(p), skill.ref, texts));
+  if (strange.length) return changed(row, place, strange);
+  if (!there.every(p => fits(p, there, row))) return mark(row, 'occupied', null, { stop: true, advice: msg.freePlace() });
+  if (!row.shared && !row.links.some(l => l.use)) return mark(row, 'elsewhere', null, { todo: 'remove' });
   return compare(row, there);
 }
 
-// Two different skills with one name.
+// Real folders with a skill, links apart.
+const folders = there => there.filter(p => !stat(p).isSymbolicLink() && skillAt(p));
+// Whether what stands here can be replaced: a link, a text the library has, or a way to the shared folder that has it.
+function fits(p, there, { name, at }) {
+  if (removable(p, name) || folders([p]).length) return true;
+  return p !== at && real(p) === real(at) && there.includes(at) && (removable(at, name) || folders([at]).length > 0);
+}
+
+// The mark of the project knows which version was put here. Everything else is somebody's edit, also a step back to an old text.
+// Without a mark the copy is judged by the versions the library had.
+// texts: all copies of the project. An old text next to the one that was put here is a copy that lags behind.
+function isEdit(place, name, value, key, texts) {
+  if (value === current(key)) return false;
+  const put = place.marks.get(name);
+  return put && !texts.includes(put.version) ? true : value !== put?.version && !knows(name, value);
+}
+
+// Two versions of one skill.
 function conflict(row, rivals) {
   const pack = p => (p === GLOBAL ? msg.fromGlobal() : p);
   const from = s => `${s.ref} (${[...s.packs].map(pack).join(', ') || msg.fromRow()})`;
-  const minuses = rivals.filter(s => !s.packs.has(GLOBAL)).map(s => `"-${s.ref}"`);
+  const above = rivals.some(s => s.packs.has(GLOBAL));
   mark(row, 'conflict', rivals.map(from).join(msg.and()), {
-    advice: msg.keepOne(minuses.join(msg.or())),
+    advice: above ? msg.notGlobal(rivals[0].ref) : msg.keepOne(rivals.map(s => s.ref).join(msg.or())),
     stop: true,
   });
 }
 
-// The version that is needed now, but installed by something else.
-function sameByHand(p, skill) {
-  if (brokenLink(p) || !stat(real(p)).isDirectory()) return false;
-  return !inLibrary(p) && hash(real(p)) === current(skill);
+function absent(row, place) {
+  if (!row.shared && !row.links.some(l => l.use)) return mark(row, 'elsewhere');
+  // Somebody deleted it from the project by hand: whether it leaves the project is a decision.
+  if (place.marks.has(row.name)) return mark(row, 'gone', null, { stop: true, advice: msg.gone(place.target.id) });
+  return mark(row, 'absent', null, { todo: 'install' });
+}
+
+// skills.json names the skill, but the library has no folder for it yet: a project may be the only one that has it.
+function missing(row, place, there) {
+  const [dir] = folders(there);
+  if (!dir) return mark(row, 'missing', null, { stop: true, advice: msg.missing(row.skill.ref) });
+  return take(row, place, 'new', { key: row.skill.ref, dir, mine: dir });
 }
 
 // --- The skill lies in a folder but is not on the list
 
-function notListed(row, place, there, safe) {
+function notListed(row, place, there) {
   const { name } = row;
-  const managed = place.placed.includes(name);
-  const upper = place.target.above.get(name);
-  const twin = Boolean(upper);
-  if (twin) {
+  const { target } = place;
+  const mine = folders(there);
+  const safe = there.every(p => removable(p, name) || (p !== row.at && real(p) === real(row.at) && removable(row.at, name)));
+  const managed = place.marks.has(name) || there.some(p => leadsHere(p, name));
+  const upper = target.above.get(name);
+  if (upper) {
     const code = compareTwin(upper, there);
     mark(row, code, null, { warn: code !== 'twin' });
-    if (code === 'twin-early') return;
-  } else {
-    nameStranger(row, place, there, safe, managed);
+    if (code === 'twin-early' || place.insideLibrary || !managed) return;
+    row.warn = false;
+    return safe ? Object.assign(row, { todo: 'remove' }) : Object.assign(row, { stop: true, advice: msg.choose(target.id, name) });
+  }
+  if (managed && !place.insideLibrary) {
+    if (safe) return mark(row, 'dropped', null, { todo: 'remove' });
+    return Object.assign(mark(row, 'dropped-edited', null, { stop: true, advice: msg.choose(target.id, name), mine: mine[0] }));
   }
 
-  const isOwnLink = p => stat(p).isSymbolicLink() && real(p) && real(p) === real(ownDir(name));
-  const ours = managed || (place.isGlobal && there.some(isOwnLink));
-  if (place.insideLibrary || !ours) return;
-  if (!twin) mark(row, safe ? 'dropped' : 'dropped-edited');
-  row.warn = false;
-  if (safe) row.todo = 'remove';
-  else Object.assign(row, { stop: true, advice: msg.saveEdits() });
+  if (place.isGlobal) return mark(row, 'stranger', null, { found: !device.kept?.includes(name) });
+  // Links to a folder of another program: its files are not ours.
+  if (!target.store || !mine.length) return mark(row, 'local', null, { local: true });
+  row.found = true;
+  if (new Set(mine.map(hash)).size > 1) return mark(row, 'client-differs', null, { stop: true, advice: msg.oneOfTwo() });
+  const [dir] = mine;
+  if (has(name) && hash(dir) !== current(name))
+    return knows(name, hash(dir))
+      ? mark(row, 'unlisted', null, { warn: true, advice: msg.unlisted(target.id, name) })
+      : mark(row, 'foreign', null, { stop: true, mine: dir, advice: msg.choose(target.id, name) });
+  return take(row, place, has(name) ? 'listed' : 'new', { key: name, dir, mine: dir });
 }
+// Also a link to a skill that the library has just lost.
+const leadsHere = (p, name) => {
+  if (!stat(p).isSymbolicLink()) return false;
+  if (real(p)) return leadsToLibrary(p, name) && inside(real(p), LIB);
+  const to = path.resolve(real(path.dirname(p)), fs.readlinkSync(p));
+  return path.dirname(to) === path.dirname(ownDir('x')) && nameOf(path.basename(to)) === name;
+};
 
 // The copy below goes only when the skill above really stands there for every agent.
 function compareTwin(skill, there) {
-  const same = p => skillAt(p) && hash(real(p)) === current(skill);
+  const same = p => skillAt(p) && has(skill.ref) && hash(real(p)) === current(skill.ref);
   const { level } = skill;
   if (!level.root) return 'twin-early';
   const folders = linkFolders(level).filter(f => f.use);
@@ -155,51 +192,44 @@ function compareTwin(skill, there) {
   return there.every(same) ? 'twin' : 'twin-differs';
 }
 
-function nameStranger(row, place, there, safe, managed) {
-  // A recorded skill is the project's own even when its files once came from the library.
-  const recorded = place.recorded?.includes(row.name);
-  const known = !recorded && there.length && safe && !there.every(brokenLink);
-  if (!managed && (authored(place.target.root, row.name) || !known)) own(row, place);
-  if (!managed && authored(place.target.root, row.name)) return mark(row, 'original');
-  if (!managed && known) return mark(row, 'unlisted', null, { warn: true });
-  if (place.isGlobal) return mark(row, 'stranger');
-  const blind = AGENTS.filter(id => !skillAt(row.links.find(l => l.agent === id)?.at ?? row.at));
-  if (row.local && !row.found) {
-    const states = row.links.filter(l => l.use).map(l => [l, connection(place.target, row.name, l)]);
-    const other = states.find(([, s]) => s === 'differs');
-    if (other) return mark(row, 'client-differs', title(other[0].agent), { stop: true, advice: msg.oneOfTwo() });
-    // Recorded skills are shown to every connected agent by sync.
-    if (blind.length || states.some(([, s]) => s === 'connect'))
-      return mark(row, blind.length ? 'hidden' : 'unconnected', blind.map(title).join(', '), { todo: 'install', write: () => connect(place.target, row.name) });
-  }
-  if (blind.length) return mark(row, 'hidden', blind.map(title).join(', '));
-  return mark(row, 'local');
-}
-// The skill belongs to this place, not to the library. found: nobody has decided about it yet.
-function own(row, place) {
-  row.local = true;
-  row.found = !(place.isGlobal ? device.kept : place.recorded)?.includes(row.name);
-}
-
 // --- The skill is on the list
 
-// Not what the program installed: it must not be replaced, the person decides.
-function changed(row, place) {
-  const { name, at, links } = row;
-  row.stop = true;
-  const mainIsOurs = removable(at, name);
-  if (!mainIsOurs && !place.isGlobal && !place.placed.includes(name)) {
-    return mark(row, 'foreign', null, { advice: msg.keepOrTake() });
+// The library takes a new text from the place, once the project has accepted it.
+function take(row, place, code, what) {
+  row.mine = what.mine;
+  if (!accepted(place.target, what.mine)) return mark(row, 'draft', null, { warn: true });
+  return mark(row, code, null, { todo: 'take', take: what });
+}
+
+// The copy was edited in the project.
+function changed(row, place, strange) {
+  const { name, skill } = row;
+  const { target } = place;
+  if (new Set(strange.map(hash)).size > 1) return mark(row, 'client-differs', null, { stop: true, advice: msg.oneOfTwo() });
+  const [dir] = strange;
+  const put = place.marks.get(name);
+  const ask = code => mark(row, code, null, { stop: true, mine: dir, advice: msg.choose(target.id, name) });
+  if (!put) return ask('foreign');
+  if (target.edits === 'leave') return mark(row, 'apart', null, { mine: dir });
+  if (!accepted(target, dir)) return mark(row, 'draft', null, { warn: true, mine: dir });
+  if (put.key !== skill.ref) return ask('edited');
+  let text = dir;
+  if (current(skill.ref) !== put.version) {
+    const base = version(skill.ref, put.version);
+    const merged = base && merge(skill.ref, base, sourceDir(skill.ref), dir);
+    if (!merged || merged.clash.length) return ask('clash');
+    text = merged.dir;
   }
-  row.advice = msg.saveEdits();
-  const other = mainIsOurs && links.find(l => stat(l.at) && !removable(l.at, name));
-  return other ? mark(row, 'client-differs', title(other.agent)) : mark(row, 'edited');
+  if (target.edits !== 'take' && where(skill.ref).length > 1) return ask('edited');
+  take(row, place, 'edited', { key: skill.ref, dir: text, mine: dir });
 }
 
 function compare(row, there) {
-  const own = real(ownDir(row.name));
-  const fresh = p => hash(real(p)) === current(row.skill);
-  const good = p => (row.isLink ? real(p) === own : !leadsToLibrary(p, row.name) && fresh(p));
+  const own = real(ownDir(row.skill.ref));
+  const fresh = p => hash(real(p)) === current(row.skill.ref);
+  // A copy is a folder of the project. Only an agent's own folder may hold a link, and it leads to that copy.
+  const apart = p => stat(p).isSymbolicLink() && (p === row.at || real(p) !== real(row.at));
+  const good = p => (row.isLink ? real(p) === own : !apart(p) && fresh(p));
   const install = { todo: 'install' };
   if (there.some(brokenLink)) return mark(row, 'broken-link', null, install);
   if (!there.every(good)) return mark(row, there.every(fresh) ? 'other-link' : 'old', null, install);

@@ -6,16 +6,30 @@ import { real } from './files.mjs';
 import { L } from './lang.mjs';
 import { msg } from './texts.mjs';
 
-export const isRef = item => /[/@]/.test(item);
+// An entry of a row: "pack:code", a skill of the library, or either of them with a minus.
+export const PACK = 'pack:';
+export const isPack = item => item.startsWith(PACK);
 export const isMinus = item => item.startsWith('-');
+export const packItem = name => PACK + name;
 
-// --- One entry: skills/name for your own, source@name for someone's
+// --- A skill of the library: name, or name@label for a version of its own
 
-// The folder with your own skills in the library. skills/repo@name is still a repository on GitHub.
-export const OWN = 'skills';
-export const ownRef = name => `${OWN}/${name}`;
-export const isOwn = ref => /^skills\/[^/@]+$/.test(ref);
+export function parse(key) {
+  const [, name, label] = key.match(/^([a-z0-9][a-z0-9._-]*)(?:@([\p{L}\p{N}][\p{L}\p{N}._-]*))?$/iu) ?? fail(msg.notASkill(key));
+  return { ref: key, name, label: label ?? null };
+}
+export const nameIn = key => parse(key).name;
 
+// --- A skill in its author's repository: owner/repo@name
+
+export const isAddress = text => /[/:]/.test(text) && text.includes('@') && !isPack(text);
+export function address(text) {
+  const at = text.lastIndexOf('@');
+  const [source, name] = [text.slice(0, at), text.slice(at + 1)];
+  if (!/^[a-z0-9][a-z0-9._-]*$/i.test(name) || !/^([\w.-]+\/[\w.-]+|(https|ssh|file):\/\/\S+)$/.test(source)) fail(msg.notASource(text));
+  checkSource(source);
+  return { source, name };
+}
 function checkSource(source) {
   const key = value =>
     value
@@ -26,20 +40,10 @@ function checkSource(source) {
   if (config?.retiredSources?.some(old => key(old) === key(source))) fail(msg.retiredSource(source));
 }
 
-export function parse(ref) {
-  if (/^own\/[^/@]+$/.test(ref)) fail(L(`Your own skills live in skills/ now: ${ownRef(ref.slice(4))}`, `Свои скиллы теперь лежат в skills/: ${ownRef(ref.slice(4))}`));
-  const at = ref.lastIndexOf('@');
-  const own = isOwn(ref);
-  const name = own ? ref.slice(OWN.length + 1) : ref.slice(at + 1);
-  const source = own ? null : ref.slice(0, at);
-  if (!/^[a-z0-9][a-z0-9._-]*$/i.test(name)) fail(msg.notASkill(ref));
-  if (!own && !/^([\w.-]+\/[\w.-]+|(https|ssh|file):\/\/\S+)$/.test(source)) fail(msg.notASource(ref));
-  if (source) checkSource(source);
-  return { ref, own, name, source };
-}
-
-const rowOf = name => config.projects[name]?.use ?? [];
+const rowOf = name => config.projects[name]?.skills ?? [];
 export const rows = () => [config.global, ...Object.keys(config.projects).map(rowOf)];
+
+export const EDITS = ['ask', 'take', 'leave'];
 
 // Everything skills.json says must make sense before anything is written.
 export function validate() {
@@ -50,8 +54,10 @@ export function validate() {
       bad(`"${name}" cannot be a project name`, `«${name}» не подходит как имя проекта`);
     if (project.in && (!projects[project.in] || !project.folder || !isInner(project.folder)))
       bad(`${name}: "in" and "folder" must lead inside another project`, `${name}: in и folder должны вести внутрь другого проекта`);
-    if (project.own !== undefined && (!Array.isArray(project.own) || !project.own.every(n => typeof n === 'string')))
-      bad(`${name}: "own" must be a list of skill names`, `${name}: own должен быть списком имён скиллов`);
+    if (!Array.isArray(project.skills ?? []) || !(project.skills ?? []).every(i => typeof i === 'string'))
+      bad(`${name}: "skills" must be a list`, `${name}: skills должен быть списком`);
+    if (project.edits !== undefined && !EDITS.includes(project.edits))
+      bad(`${name}: "edits" is one of ${EDITS.join(', ')}`, `${name}: edits – одно из ${EDITS.join(', ')}`);
     const parts = project.includes;
     if (project.flat !== undefined && (typeof project.flat !== 'string' || project.in || parts))
       bad(`${name}: "flat" must be the path to a folder with skills`, `${name}: flat должен быть путём к папке со скиллами`);
@@ -70,61 +76,60 @@ export function validate() {
   }
   rows().forEach(expand);
   Object.keys(lock.sources).forEach(checkSource);
-  const refs = [...Object.keys(lock.skills), ...Object.entries(config.needs ?? {}).flatMap(([k, v]) => [k, ...v])];
-  refs.push(...Object.keys(config.only ?? {}));
-  refs.forEach(parse);
+  for (const { from } of Object.values(lock.origins)) from.includes('/') ? address(from) : parse(from);
+  [...Object.entries(config.needs ?? {}).flatMap(([k, v]) => [k, ...v]), ...Object.keys(config.only ?? {})].forEach(parse);
   for (const [ref, list] of Object.entries(config.only ?? {}))
     if (!Array.isArray(list) || !list.length || !list.every(id => typeof id === 'string'))
       bad(`only: ${ref} needs a list of agents`, `only: у ${ref} должен быть список агентов`);
-  // A minus names a skill or its reference; a retired source must not remain even there.
-  for (const item of rows().flat()) if (isMinus(item) && item.includes('@')) parse(item.slice(1));
 }
 const isInner = folder => !path.isAbsolute(folder) && !folder.split(/[\\/]/).includes('..');
 
 // --- A target's row: packs, skills and minuses
 
 // Expands packs and adds the skills that the chosen ones cannot work without.
-// "-name" or "-reference" removes a skill: the project has its own variant or two packs compete for a name.
-//   skills – what to install, rivals – different skills with one name,
+// A skill named in the row itself takes the place of its namesake from a pack: that is how a project gets its own version.
+//   skills – what to install, rivals – different versions of one skill, nobody chose between them,
 //   needed – removed by a minus but needed by another skill, idle – minuses that removed nothing.
 export function expand(items) {
   const skills = new Map();
   const needed = new Map();
   const minuses = new Map(items.filter(isMinus).map(item => [item.slice(1), { used: false }]));
+  const direct = items.filter(i => !isMinus(i) && !isPack(i));
+  const chosen = new Map(direct.map(key => [nameIn(key), key]));
 
-  const add = (ref, pack, by) => {
-    const skill = parse(ref);
-    const minus = minuses.get(ref) ?? minuses.get(skill.name);
+  const add = (key, pack, by) => {
+    const skill = parse(key);
+    const minus = minuses.get(key) ?? minuses.get(skill.name);
     if (minus) {
       minus.used = true;
-      if (by) needed.set(skill.name, parse(by).name);
+      if (by) needed.set(skill.name, nameIn(by));
       return;
     }
-    if (skills.has(ref)) {
-      if (pack) skills.get(ref).packs.add(pack);
+    if ((pack || by) && chosen.has(skill.name) && chosen.get(skill.name) !== key) return;
+    if (skills.has(key)) {
+      if (pack) skills.get(key).packs.add(pack);
       return;
     }
-    skills.set(ref, { ...skill, packs: new Set(pack ? [pack] : []), by: by ?? null });
-    for (const need of config.needs?.[ref] ?? []) add(need, pack, ref);
+    skills.set(key, { ...skill, packs: new Set(pack ? [pack] : []), by: by ?? null });
+    for (const need of config.needs?.[key] ?? []) add(need, pack, key);
   };
 
-  for (const item of items.filter(i => !isMinus(i))) {
-    if (isRef(item)) add(item, null);
-    else for (const ref of (config.packs[item] ?? fail(msg.noPack(item))).skills) add(ref, item);
+  for (const key of direct) add(key, null);
+  for (const item of items.filter(isPack)) {
+    const name = item.slice(PACK.length);
+    for (const key of (config.packs[name] ?? fail(msg.noPack(name))).skills) add(key, name);
   }
 
   // The pack that names the skill directly goes first, before one that brings it as a need.
-  const direct = (pack, ref) => config.packs[pack].skills.includes(ref);
-  for (const s of skills.values()) {
-    s.packs = new Set([...s.packs].sort((a, b) => direct(b, s.ref) - direct(a, s.ref)));
-  }
+  const names = (pack, key) => config.packs[pack].skills.includes(key);
+  for (const s of skills.values()) s.packs = new Set([...s.packs].sort((a, b) => names(b, s.ref) - names(a, s.ref)));
 
   const rivals = separateRivals(skills);
   const idle = [...minuses].filter(([, minus]) => !minus.used).map(([key]) => key);
   return { skills, rivals, needed, idle };
 }
 
-// Two different skills with one name are not installed: the person decides.
+// Two versions of one skill cannot stand in one folder: the person decides.
 function separateRivals(skills) {
   const rivals = new Map();
   for (const name of new Set([...skills.values()].map(s => s.name))) {
@@ -163,6 +168,8 @@ export function targets(only) {
       parent: project.in,
       flat: Boolean(project.flat),
       copies: project.copies === true,
+      store: project.store !== false,
+      edits: project.edits ?? 'ask',
     })),
   ];
   const id = only && targetId(only);
@@ -178,6 +185,9 @@ export function targets(only) {
   });
 }
 
+// Which places get a skill, packs included.
+export const where = key => targets().filter(t => t.want.has(key)).map(t => t.id);
+
 // What an agent already sees in this folder from the levels above it, by name.
 function levelsAbove(target) {
   const found = new Map();
@@ -190,7 +200,7 @@ function levelsAbove(target) {
   return found;
 }
 
-// A skill from above is not repeated below, and another one with its name would be a second for the agent.
+// A skill from above is not repeated below. Another version with its name would not work: agents take the global one or show both.
 function withoutAbove(want, rivals, above) {
   for (const s of above.values()) {
     want.delete(s.ref);

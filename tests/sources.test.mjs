@@ -7,45 +7,50 @@ const { match, doesNotMatch, equal, deepEqual, ok } = assert;
 test('a new conflict keeps the installed copy', t => {
   const w = world(t);
   w.ready();
-  const rival = w.rival();
-  w.skl(['get', rival]);
-  w.settings.projects.shop.use = ['dev', rival];
+  skill(path.join(w.lib, 'skills', 'build@other'), 'other v1');
+  w.settings.packs.second = { when: 'x', skills: ['build@other'] };
+  w.settings.projects.shop.skills = ['pack:dev', 'pack:second'];
   w.save();
   w.skl(['sync', '--apply'], 1);
   match(w.installed(w.shop, 'build'), /build v1/);
 });
 
-test('a project skill never doubles a global name', t => {
+test('another author with the same name becomes a version, both stand next to each other in the library', t => {
   const w = world(t);
   const rival = w.rival();
-  w.settings.global = [`${w.src}@build`];
-  w.settings.projects.shop.use = [rival];
-  w.save();
-  w.skl(['get', `${w.src}@build`]);
+  w.ready();
   w.skl(['get', rival]);
-  match(w.skl(['sync', '--apply'], 1), /global/);
-  ok(!exists(w.at(w.shop, 'build')));
-  match(w.skl(['settle', 'shop', 'build', '--keep', rival, '--apply'], 2), /above/);
-  w.skl(['settle', 'shop', 'build', '--keep', `${w.src}@build`, '--apply']);
-  deepEqual(w.use('shop'), []);
+  match(w.skl(['add', 'shop', rival, '--apply']), /build@/);
+  const [, key] = w.use('shop');
+  match(key, /^build@/);
+  equal(w.lock().origins[key].from, rival);
+  match(w.installed(w.shop, 'build'), /other v1/);
+  match(w.library('build'), /build v1/);
+  w.skl(['drop', 'shop', key, '--apply']);
+  match(w.installed(w.shop, 'build'), /build v1/);
+  w.skl(['status', '--check']);
 });
 
-test('a project keeps its own skill with a minus', t => {
+test('a global skill wins, so a version of a project asks to move the common one', t => {
   const w = world(t);
-  skill(w.at(w.shop, 'build'), 'mine');
-  w.skl(['get', `${w.src}@build`]);
-  match(w.skl(['sync', '--apply'], 1), /its own skill with this name[\s\S]*"-build"/);
-  w.settings.projects.shop.use = ['dev', '-build'];
+  skill(path.join(w.lib, 'skills', 'build@shop'), 'shop v1');
+  w.settings.global = ['build'];
+  w.settings.projects.shop.skills = ['build@shop'];
   w.save();
-  w.skl(['sync', '--apply']);
-  match(read(path.join(w.at(w.shop, 'build'), 'SKILL.md')), /mine/);
+  match(w.skl(['sync', '--apply'], 1), /build is global[\s\S]*skl drop global build --to/);
+  ok(!exists(w.at(w.shop, 'build')));
+  match(w.skl(['variant', 'wiki', 'global'], 2), /for a project/);
+  match(w.skl(['variant', 'test', 'shop'], 2), /test is global/);
+  w.skl(['drop', 'global', 'build', '--to', 'hub', '--apply']);
+  match(w.installed(w.shop, 'build'), /shop v1/);
+  match(w.installed(w.hub, 'build'), /build v1/);
+  w.skl(['status', '--check']);
 });
 
 test('a minus on a needed skill and an idle minus are reported', t => {
   const w = world(t);
-  w.settings.projects.shop.use = ['dev', '-test', '-ghost'];
+  w.settings.projects.shop.skills = ['pack:dev', '-test', '-ghost'];
   w.save();
-  w.skl(['get', `${w.src}@build`]);
   const out = w.skl(['sync', '--apply']);
   match(out, /build needs it/);
   match(out, /removes nothing/);
@@ -56,7 +61,6 @@ test("sync names the project's branch and unsaved work", t => {
   const w = world(t);
   git(w.shop, 'checkout', '-q', '-b', 'task');
   skill(w.at(w.shop, 'ship'));
-  w.skl(['get', `${w.src}@build`]);
   const out = w.skl(['sync']);
   match(out, /uncommitted files/);
   match(out, /branch task/);
@@ -64,8 +68,8 @@ test("sync names the project's branch and unsaved work", t => {
 
 test('mistakes in skills.json end with a short message', t => {
   const w = world(t);
-  for (const item of ['skills/../../x', 'a/b@../x', 'no-such-pack']) {
-    w.settings.projects.shop.use = [item];
+  for (const item of ['skills/../../x', 'a/b@../x', 'pack:no-such']) {
+    w.settings.projects.shop.skills = [item];
     w.save();
     doesNotMatch(w.skl(['status'], 2), /at .*\.mjs/);
   }
@@ -75,20 +79,10 @@ test('mistakes in skills.json end with a short message', t => {
   match(w.skl(['status'], 2), /newer version/);
 });
 
-test('a hand copy that lacks only the license is replaced', t => {
-  const w = world(t);
-  for (const name of ['build', 'test']) fs.cpSync(path.join(w.author, 'skills/dev', name), w.at(w.shop, name), { recursive: true });
-  fs.appendFileSync(path.join(w.at(w.shop, 'test'), 'SKILL.md'), 'my edit\n');
-  w.skl(['get', `${w.src}@build`]);
-  w.skl(['sync', 'shop', '--apply'], 1);
-  ok(exists(path.join(w.at(w.shop, 'build'), 'LICENSE')));
-  match(read(path.join(w.at(w.shop, 'test'), 'SKILL.md')), /my edit/);
-});
-
 test('the pack that names the skill comes before the one that needs it', t => {
   const w = world(t);
-  w.settings.packs.check = { when: 'x', skills: [`${w.src}@test`] };
-  w.settings.projects.shop.use = ['dev', 'check'];
+  w.settings.packs.check = { when: 'x', skills: ['test'] };
+  w.settings.projects.shop.skills = ['pack:dev', 'pack:check'];
   w.save();
   w.ready();
   const rows = w.data(['status', 'shop']).targets[0].skills;
@@ -100,8 +94,7 @@ test('a retired source is refused before a download', t => {
   w.settings.retiredSources = ['owner/old'];
   w.save();
   for (const ref of ['owner/old@build', 'https://github.com/Owner/Old.git@build']) match(w.skl(['get', ref], 2), /retired/);
-  w.settings.packs.unused = { when: 'x', skills: ['owner/old@build'] };
-  w.save();
+  write(path.join(w.lib, 'skills.lock.json'), JSON.stringify({ ...w.lock(), sources: { 'owner/old': 'x' } }));
   match(w.skl(['status'], 2), /retired/);
 });
 
@@ -114,6 +107,9 @@ test('an author keeps mirrors for clients and links inside a skill', { skip: pro
   skill(path.join(w.author, '.cursor/skills/build'), 'mirror');
   commit(w.author);
   w.ready();
+  w.skl(['update']);
+  w.skl(['update', '--apply']);
+  w.skl(['sync', '--apply']);
   equal(read(path.join(w.at(w.shop, 'build'), 'guide.md')), 'guide');
   equal(read(path.join(w.at(w.shop, 'build'), 'hosts')), '/etc/hosts');
 });
@@ -128,16 +124,15 @@ test('a skill that strict clients would skip is reported', t => {
 
 test('a skill in the parent project is not repeated in its folder', t => {
   const w = world(t);
-  w.settings.projects.web = { in: 'shop', folder: 'apps/web', use: ['dev', 'skills/wiki'] };
+  w.settings.projects.web = { in: 'shop', folder: 'apps/web', skills: ['pack:dev', 'wiki'] };
   w.save();
-  w.skl(['get', `${w.src}@build`]);
   fs.mkdirSync(path.join(w.shop, 'apps/web'), { recursive: true });
   w.skl(['sync', '--apply']);
   const web = path.join(w.shop, 'apps/web');
   ok(!exists(w.at(web, 'build')));
   match(w.installed(web, 'wiki'), /v1/);
   // It moves up: the copy below goes only after the upper one stands.
-  w.skl(['add', 'shop', 'skills/wiki', '--apply']);
+  w.skl(['add', 'shop', 'wiki', '--apply']);
   ok(!exists(w.at(web, 'wiki')));
   match(w.installed(w.shop, 'wiki'), /v1/);
   w.skl(['status', '--check']);
@@ -146,8 +141,8 @@ test('a skill in the parent project is not repeated in its folder', t => {
 test('a combined project points to the originals and keeps local changes', t => {
   const w = world(t);
   write(path.join(w.shop, 'AGENTS.md'), 'x');
-  w.settings.projects.shop.use = [];
-  w.settings.projects.site = { use: [], includes: ['shop'] };
+  w.settings.projects.shop.skills = [];
+  w.settings.projects.site = { skills: [], includes: ['shop'] };
   w.device.projects.site = w.site;
   w.save();
   w.saveDevice();

@@ -1,32 +1,42 @@
-// New versions of someone's skills: shown first, then exactly the shown commit is accepted.
+// News of the text a skill came from: a new version by its author, or a changed common skill for a version of it.
+// Shown first, then exactly what was shown is taken. The person's own edits stay: both texts are merged.
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { DEVICE_DIR, LIB, lock, readJson } from './config.mjs';
 import { fail } from './errors.mjs';
 import { hash, writeJson } from './files.mjs';
-import { known } from './actions.mjs';
-import { inUse } from './journal.mjs';
 import { L } from './lang.mjs';
-import { parse } from './packs.mjs';
+import { address } from './packs.mjs';
 import { open as findings } from './scan.mjs';
-import { fetchSource, head, isManual, remember, skillsIn, sourceDir, withNotices } from './sources.mjs';
+import { fetchSource, head, skillsIn, withNotices } from './sources.mjs';
+import { current, draft, has, keys, merge, openClash, sourceDir, stage, version } from './store.mjs';
 import { msg } from './texts.mjs';
 
 const FILE = path.join(DEVICE_DIR, 'updates.json');
+const fresh = (id, u) => (u.common ? lock.origins[id]?.base === u.from && has(u.common) && current(u.common) === u.to : lock.sources[id] === u.from);
 export const shown = () => {
   const all = readJson(FILE, {})[LIB] ?? {};
-  return Object.fromEntries(
-    Object.entries(all).filter(([s, u]) => lock.sources[s] === u.from && (u.back || lock.skipped?.[s] !== u.to)),
-  );
+  return Object.fromEntries(Object.entries(all).filter(([id, u]) => fresh(id, u) && (u.back || lock.skipped?.[id] !== u.to)));
 };
 const save = list => writeJson(FILE, { ...readJson(FILE, {}), [LIB]: list });
 
-const skillsOf = source => known().filter(ref => ref.includes('@')).map(parse).filter(s => s.source === source);
+// Skills that came from one repository.
+const skillsOf = source =>
+  keys()
+    .filter(key => lock.origins[key]?.from.includes('/'))
+    .map(key => ({ key, ...lock.origins[key], ...address(lock.origins[key].from) }))
+    .filter(s => s.source === source);
+// Versions of a common skill that has changed since they were made.
+const behind = () =>
+  keys()
+    .map(key => ({ key, from: lock.origins[key]?.from, base: lock.origins[key]?.base }))
+    .filter(v => v.from && !v.from.includes('/') && v.base && has(v.from) && current(v.from) !== v.base);
 
 // Compares every source with its latest version and remembers what was shown.
 export function look(only, back) {
-  if (only && !lock.sources[only]) fail(msg.noSource(only, Object.keys(lock.sources).join(', ')));
+  const versions = behind().filter(v => !only || v.key === only);
+  if (only && !lock.sources[only] && !has(only)) fail(msg.noSource(only, Object.keys(lock.sources).join(', ')));
   if (back && !lock.before[only]) fail(only ? msg.noPrevious(only) : msg.nameSource());
   const list = shown();
   const failed = [];
@@ -35,80 +45,104 @@ export function look(only, back) {
     delete list[source];
     try {
       const to = back ? lock.before[source] : head(source);
-      if (to !== from) list[source] = { from, to, back: Boolean(back), at: new Date().toISOString(), ...compare(source, from, to) };
+      if (to !== from || skillsOf(source).some(s => s.commit !== to)) list[source] = { from, to, back: Boolean(back), at: new Date().toISOString(), ...compare(source, from, to) };
     } catch (e) {
       failed.push({ source, why: String(e.stderr || e.message).trim().split('\n').at(-1) });
     }
   }
+  for (const key of Object.keys(list)) if (list[key].common && (!only || key === only)) delete list[key];
+  for (const { key, from, base } of versions) {
+    const before = version(from, base);
+    if (!before) continue;
+    list[key] = { common: from, from: base, to: current(from), at: new Date().toISOString(), added: [], skills: [{ ref: key, name: key, patch: patch(before, sourceDir(from)), findings: [], ...join(key, before, sourceDir(from)) }] };
+  }
   save(list);
-  return { list: shown(), failed };
+  const seen = shown();
+  return { list: Object.fromEntries(Object.entries(seen).filter(([id]) => !only || id === only)), failed };
+}
+
+// Whether the person has edited the skill and whether both changes fit together.
+function join(key, before, after) {
+  if (hash(before) === current(key)) return { edited: false, clash: [] };
+  return { edited: true, clash: merge(key, before, sourceDir(key), after).clash };
 }
 
 function compare(source, from, to) {
   const skills = [];
-  for (const { ref, name } of skillsOf(source)) {
-    const before = withNotices(source, from, name);
+  for (const { key, name, commit } of skillsOf(source)) {
+    const before = withNotices(source, commit, name);
     let after;
     try {
       after = withNotices(source, to, name);
     } catch {
-      skills.push({ ref, name, gone: true });
+      skills.push({ ref: key, name: key, gone: true });
       continue;
     }
     if (hash(before) === hash(after)) continue;
-    skills.push({ ref, name, patch: patch(before, after), findings: findings(ref, after) });
+    skills.push({ ref: key, name: key, patch: patch(before, after), findings: findings(key, after), ...join(key, before, after) });
   }
   const had = new Set(skillsIn(fetchSource(source, from)));
   return { skills, added: skillsIn(fetchSource(source, to)).filter(n => !had.has(n)) };
 }
 
 // Changed lines only: [{ file, lines: ['-old', '+new', ' same', '@'] }]
-function patch(before, after) {
+export function patch(before, after) {
   const cwd = path.dirname(before);
+  // Git names files with the whole way to them; the two folders may have different names.
+  const ways = [after, before].map(dir => `${dir.replaceAll('\\', '/').replace(/^\//, '')}/`);
+  const inFolder = name => {
+    const way = ways.find(w => name.includes(w));
+    return way ? name.slice(name.indexOf(way) + way.length) : name.split(`/${path.basename(before)}/`).pop();
+  };
   const out = spawnSync('git', ['diff', '--no-index', '--no-color', '--no-ext-diff', '-U1', before, after], { cwd, encoding: 'utf8', maxBuffer: 1 << 26 }).stdout;
   return out
     .split(/^diff --git .*$/m)
     .slice(1)
     .map(part => {
       const names = [...part.matchAll(/^(?:---|\+\+\+) (?:"?[ab]\/?)?(.*?)"?\t?$/gm)].map(m => m[1]).filter(n => n !== '/dev/null' && n !== 'dev/null').map(n => (process.platform === 'win32' ? n.replace(/\\+/g, '/') : n));
-      const file = names.length ? names.at(-1).split(`/${path.basename(before)}/`).pop() : L('binary file', 'двоичный файл');
+      const file = names.length ? inFolder(names.at(-1)) : L('binary file', 'двоичный файл');
       const body = part.slice(Math.max(0, part.search(/^@@/m)));
       const lines = /^@@/m.test(part) ? body.split('\n').filter(l => l && !l.startsWith('\\')).map(l => (l.startsWith('@@') ? '@' : l)) : [];
       return { file, lines: lines.slice(1, 200) };
     });
 }
 
-// Prepares all versions first and writes after: an error does not leave a half.
+// Takes what was shown. A skill where the same lines were changed on both sides keeps its text,
+// and the merged one waits in a folder until a person finishes it.
 export function accept(only) {
   const list = shown();
-  const sources = Object.keys(list).filter(s => !only || s === only);
-  if (!sources.length) fail(L('Look at the changes first: skl update', 'Сначала посмотри изменения: skl update'));
-  const used = inUse();
-  const prints = [];
-  for (const source of sources)
-    for (const skill of skillsOf(source)) {
-      try {
-        prints.push([skill, hash(withNotices(source, list[source].to, skill.name))]);
-      } catch (e) {
-        if (used.has(skill.ref)) fail(msg.removedByAuthor(e.message, skill.name));
+  const ids = Object.keys(list).filter(id => !only || id === only);
+  if (!ids.length) fail(L('Look at the changes first: skl update', 'Сначала посмотри изменения: skl update'));
+  const clash = [];
+  const bring = (key, before, after, origin) => {
+    const merged = hash(before) === current(key) ? { dir: after, clash: [] } : merge(key, before, sourceDir(key), after, [L('library', 'библиотека'), L('new', 'новое')]);
+    if (merged.clash.length) return clash.push({ key, files: merged.clash, dir: openClash(key, merged, { origin }) });
+    if (hash(merged.dir) !== current(key)) stage(key, draft(key, merged.dir));
+    lock.origins[key] = origin;
+  };
+  for (const id of ids) {
+    const { to, common, from } = list[id];
+    if (common) bring(id, version(common, from), sourceDir(common), { from: common, base: to });
+    else {
+      for (const { key, name, commit, from: at } of skillsOf(id)) {
+        let after;
+        try {
+          after = withNotices(id, to, name);
+        } catch {
+          // The author removed or renamed it: the library keeps its text.
+          continue;
+        }
+        bring(key, withNotices(id, commit, name), after, { from: at, commit: to, base: hash(after) });
       }
+      if (lock.sources[id] !== to) lock.before[id] = lock.sources[id];
+      lock.sources[id] = to;
     }
-  for (const source of sources) {
-    lock.before[source] = lock.sources[source];
-    lock.sources[source] = list[source].to;
-    if (lock.skipped) delete lock.skipped[source];
+    if (lock.skipped) delete lock.skipped[id];
   }
-  for (const [skill, value] of prints) {
-    const versions = lock.skills[skill.ref] ?? [];
-    lock.skills[skill.ref] = [value, ...versions.filter(v => v !== value)];
-    if (lock.manual) delete lock.manual[skill.ref];
-    if (isManual(skill)) remember(skill, hash(sourceDir(skill)));
-  }
-  return sources;
+  return { ids, clash };
 }
 
-export function skip(source) {
-  const update = shown()[source] ?? fail(L('Look at the changes first: skl update', 'Сначала посмотри изменения: skl update'));
-  lock.skipped = { ...lock.skipped, [source]: update.to };
+export function skip(id) {
+  const update = shown()[id] ?? fail(L('Look at the changes first: skl update', 'Сначала посмотри изменения: skl update'));
+  lock.skipped = { ...lock.skipped, [id]: update.to };
 }
-export const forgetShown = () => fs.rmSync(FILE, { force: true });

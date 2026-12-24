@@ -18,10 +18,10 @@ export function pack([action, name, ...rest], on) {
   const list = L(rest.join(', '), rest.join(', '));
   switch (action) {
     case 'new':
-      return run(L('created', 'создан'), () => act.newPack(name, { when: on.when, skills: rest }));
+      return run(L('created', 'создан'), () => act.newPack(name, { when: on.when, skills: rest }, on.accept));
     case 'add':
       if (!rest.length) fail(L('Name the skills', 'Назови скиллы'));
-      return run(`+ ${list}`, () => act.packAdd(name, rest));
+      return run(`+ ${list}`, () => act.packAdd(name, rest, on.accept));
     case 'drop':
       if (!rest.length) fail(L('Name the skills', 'Назови скиллы'));
       return run(`– ${list}`, () => act.packDrop(name, rest));

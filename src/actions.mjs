@@ -1,94 +1,104 @@
-// Decisions in memory: each function edits config or lock, and decide() from journal.mjs checks and writes the result.
-// Functions that also move folders say so.
+// Decisions in memory: each function edits config or lock and stages skills; decide() from journal.mjs checks and writes.
+// What has to happen in other folders after the writing is returned as a function.
 import fs from 'node:fs';
 import path from 'node:path';
-import { config, device, LIB, lock, rootOf, sharesGit, USER } from './config.mjs';
+import { config, device, LIB, linked, lock, rootOf, USER } from './config.mjs';
 import { fail } from './errors.mjs';
-import { files, hash, inside, move, real, skillAt, stat } from './files.mjs';
-import { connect, linkFolders, mainFolder, ownDir } from './folders.mjs';
-import { inUse, ownNames } from './journal.mjs';
+import { files, hash, inside, move, real, skillAt, stat, temporaryDir } from './files.mjs';
+import { dirsOf, linkFolders, mainFolder } from './folders.mjs';
+import { inspect } from './inspect.mjs';
 import { L } from './lang.mjs';
-import * as locals from './locals.mjs';
-import { expand, isMinus, isOwn, isRef, OWN, ownRef, parse, targetId, targets } from './packs.mjs';
-import { accept, open } from './scan.mjs';
-import { declaredName, details, flaws, rename as renameFile, setManual } from './skill-file.mjs';
-import { current, isManual, remember, remoteOf, sourceDir } from './sources.mjs';
+import * as marks from './marks.mjs';
+import { address, EDITS, expand, isAddress, isMinus, isPack, nameIn, packItem, parse, targetId, targets, where } from './packs.mjs';
+import { accept, open, scan } from './scan.mjs';
+import { declaredName, description as says, details, rename as renameFile, setManual } from './skill-file.mjs';
+import { git, remoteOf, withNotices } from './sources.mjs';
+import { clashes, closeClash, current, draft, freeKey, has, keys, marksLeft, merge, openClash, OWN, ownDir, remember, sourceDir, stage, version } from './store.mjs';
 import { msg } from './texts.mjs';
 import * as trash from './trash.mjs';
 
-// --- The library as a list
+export { where };
+export const known = keys;
 
-export const known = () =>
-  [...new Set([...ownNames().map(n => ownRef(n)), ...inUse(), ...(config.shelf ?? [])])].sort();
+// --- What the person named
 
-// A skill by its reference, or by its name when only one has it.
+// A skill by its key, by its name when only one version has it, or by its author's address.
 export function skillRef(item) {
   const all = known();
-  if (all.includes(item)) return item;
-  const same = all.filter(ref => parse(ref).name === item);
+  const plain = item.replace(/^skills\//, '');
+  if (all.includes(plain)) return plain;
+  const same = all.filter(key => (isAddress(plain) ? lock.origins[key]?.from === plain : nameIn(key) === plain));
   if (same.length === 1) return same[0];
   return fail(
     same.length
-      ? L(`Several skills are named ${item}: ${same.join(', ')}`, `Несколько скиллов с именем ${item}: ${same.join(', ')}`)
-      : L(`No skill ${item} in the library`, `Скилла ${item} нет в библиотеке`),
+      ? L(`${plain} has several versions: ${same.join(', ')}`, `У ${plain} несколько версий: ${same.join(', ')}`)
+      : L(`No skill ${plain} in the library`, `Скилла ${plain} нет в библиотеке`),
   );
+}
+
+// An entry for a row: a pack, a skill, or either of them with a minus. Someone's skill comes to the library on the way.
+export function entry(item, agree) {
+  if (isMinus(item)) return item;
+  const name = isPack(item) ? item.slice('pack:'.length) : item;
+  const skill = !isPack(item) && known().some(key => key === name);
+  if (config.packs[name] && !skill) return packItem(name);
+  if (isPack(item)) return fail(msg.noPack(name));
+  if (config.packs[name]) return fail(L(`${name} is both a pack and a skill. Name the pack: pack:${name}`, `${name} – и пак, и скилл. Пак называй так: pack:${name}`));
+  return isAddress(name) ? bring(name, agree) : skillRef(name);
+}
+
+// Someone's skill is read first and taken after: a copy of the author's version comes to the library.
+export function bring(text, agree) {
+  const { source, name } = address(text);
+  const there = known().find(key => lock.origins[key]?.from === text);
+  if (there) return there;
+  const commit = lock.sources[source] ?? fail(msg.readSourceFirst(source, text));
+  const dir = withNotices(source, commit, name);
+  const stops = open(text, dir).filter(f => f.level === 'stop');
+  if (stops.length && !agree)
+    fail(
+      L(`${text} is stopped by the check: skl check ${text}. Read it; to install it anyway add --accept`, `${text} остановлен проверкой: skl check ${text}. Прочитай его; поставить всё равно – с --accept`),
+      'findings',
+    );
+  const key = has(name) ? freeKey(name, source.split('/').at(-2) ?? source) : name;
+  // What the person has already accepted for this address stays accepted for the skill.
+  accept(key, scan(key, dir).filter(f => agree || !open(text, dir).some(o => o.rule === f.rule && o.file === f.file)));
+  stage(key, draft(key, dir));
+  lock.origins[key] = { from: text, commit, base: hash(dir) };
+  return key;
 }
 
 // --- Rows of targets
 
-const row = id => (id === 'global' ? config.global : (config.projects[id].use ?? []));
+const row = id => (id === 'global' ? config.global : (config.projects[id].skills ?? []));
 export function setRow(id, items) {
   if (id === 'global') config.global = items;
-  else config.projects[id].use = items;
+  else config.projects[id].skills = items;
 }
 
 export function addItem(id, item) {
   const list = row(id);
-  if (!isMinus(item) && !isRef(item) && !config.packs[item]) {
-    if (!known().some(ref => parse(ref).name === item)) fail(msg.noPackNameSkill(item));
-    item = skillRef(item);
-  }
-  // A skill and its minus do not live together: the new decision cancels the previous one.
+  // A skill and its minus do not live together: the new decision cancels the previous one. So do two versions of one skill.
+  const plain = !isMinus(item) && !isPack(item);
   const opposite = isMinus(item) ? [item.slice(1)] : [`-${item}`];
-  if (!isMinus(item) && isRef(item)) opposite.push(`-${parse(item).name}`);
-  const rest = list.filter(a => !opposite.includes(a));
-  const there = !isMinus(item) && isRef(item) && expand(rest).skills.has(item);
+  if (plain) opposite.push(`-${nameIn(item)}`);
+  const rest = list.filter(a => !opposite.includes(a) && !(plain && !isMinus(a) && !isPack(a) && a !== item && nameIn(a) === nameIn(item)));
+  const there = plain && expand(rest).skills.has(item);
   setRow(id, rest.includes(item) || there ? rest : [...rest, item]);
 }
 
 export function dropItem(id, item) {
   const list = row(id);
   if (isMinus(item) && list.includes(item)) return setRow(id, list.filter(a => a !== item));
-  const same = a => a === item || (isRef(a) && !isMinus(a) && parse(a).name === item);
-  const left = list.filter(a => !same(a));
-  const name = isRef(item) ? parse(item).name : item;
+  if (isPack(item)) return list.includes(item) ? setRow(id, list.filter(a => a !== item)) : fail(msg.notFromLibrary(id, item));
+  const name = nameIn(item);
+  // The project's own version goes, and the common one from the pack is back.
+  if (item !== name && list.includes(item)) return setRow(id, list.filter(a => a !== item));
+  const left = list.filter(a => isMinus(a) || isPack(a) || nameIn(a) !== name);
   // The skill comes from a pack: the pack stays, the skill is excluded.
   const still = [...expand(left).skills.values()].some(s => s.name === name);
   if (!still && left.length === list.length) fail(msg.notFromLibrary(id, item));
   setRow(id, still ? [...left, `-${name}`] : left);
-}
-
-// Someone's skill is read first and installed after. A decision answers only for what it adds itself.
-export function strangers() {
-  const found = new Map();
-  for (const t of targets())
-    for (const s of [...t.want.values(), ...[...t.rivals.values()].flat()]) if (s.source) found.set(`${t.id} ${s.ref}`, s);
-  return found;
-}
-export function checkNew(before, agree) {
-  const fresh = [...strangers()].filter(([key]) => !before.has(key)).map(([, s]) => s);
-  const unread = fresh.find(s => !lock.sources[s.source]);
-  if (unread) fail(msg.readSourceFirst(unread.source, unread.ref));
-  for (const s of new Map(fresh.map(s => [s.ref, s])).values()) {
-    const stop = open(s.ref, sourceDir(s)).filter(f => f.level === 'stop');
-    if (!stop.length) continue;
-    if (agree) accept(s.ref, stop);
-    else
-      fail(
-        L(`${s.ref} is stopped by the check: skl check ${s.ref}. Read it; to install it anyway add --accept`, `${s.ref} остановлен проверкой: skl check ${s.ref}. Прочитай его; поставить всё равно – с --accept`),
-        'findings',
-      );
-  }
 }
 
 // --- Projects
@@ -111,16 +121,13 @@ export function newProject(folder, wanted, flat) {
   if (!fs.existsSync(path.join(top, '.git')))
     fail(L(`${root} is not in a Git repository. Skills travel with the project's Git: run git init there first`, `${root} – не репозиторий Git. Скиллы хранятся вместе с проектом: сначала выполни там git init`));
   const name = freeName(wanted ?? path.basename(root));
-  if (top === root) config.projects[name] = { ...(remoteOf(root) && { remote: githubName(remoteOf(root)) }), use: [] };
+  if (top === root) config.projects[name] = { ...(remoteOf(root) && { remote: githubName(remoteOf(root)) }), skills: [] };
   else {
     const parent = targetId(top) ?? newProject(top);
-    config.projects[name] = { in: parent, folder: path.relative(top, root).split(path.sep).join('/'), use: [] };
-    locals.keep(name, locals.foundIn(name));
+    config.projects[name] = { in: parent, folder: path.relative(top, root).split(path.sep).join('/'), skills: [] };
     return name;
   }
   device.projects = { ...device.projects, [name]: root };
-  // What already lives in the project is taken under control with it.
-  locals.keep(name, locals.foundIn(name));
   return name;
 }
 function newFlat(root, wanted) {
@@ -129,9 +136,8 @@ function newFlat(root, wanted) {
   if (!from) fail(L(`${root} is outside the library and the home folder`, `${root} – вне библиотеки и домашней папки`));
   const name = freeName(wanted ?? path.basename(root));
   const flat = from[1] + path.relative(from[0], root).split(path.sep).join('/');
-  if (inside(root, path.join(LIB, OWN))) fail(L('skills/ holds the originals. Choose another folder', 'В skills/ лежат оригиналы. Выбери другую папку'));
-  config.projects[name] = { flat, use: [] };
-  locals.keep(name, locals.foundIn(name));
+  if (inside(root, path.join(LIB, OWN))) fail(L('skills/ holds the library itself. Choose another folder', 'В skills/ лежит сама библиотека. Выбери другую папку'));
+  config.projects[name] = { flat, skills: [] };
   return name;
 }
 function freeName(base) {
@@ -146,29 +152,54 @@ export function forgetProject(id) {
   if (!config.projects[id]) fail(msg.noTarget(id, Object.keys(config.projects).join(', ')));
   const inner = Object.entries(config.projects).find(([, p]) => p.in === id || p.includes?.includes(id));
   if (inner) fail(L(`${inner[0]} depends on ${id}`, `От ${id} зависит ${inner[0]}`));
+  const root = rootOf(id);
   delete config.projects[id];
-  delete lock.placed[id];
-  for (const key of Object.keys(lock.copied ?? {})) if (key.startsWith(`${id}:`)) delete lock.copied[key];
   if (device.projects) delete device.projects[id];
+  return () => root && fs.rmSync(marks.fileOf(root), { force: true });
+}
+
+// How a project lives with the library. Every option has a value that suits most people, so none has to be set.
+export const OPTIONS = {
+  // links – agents' folders lead to .agents/skills; copies – every folder holds files, for Git without links
+  files: ['links', 'copies'],
+  // what to do with an edit made in the project: ask, take it for everybody, or leave it alone
+  edits: EDITS,
+  // no – the library does not keep the skills the project has of its own
+  store: ['yes', 'no'],
+};
+export function setOption(id, option, value) {
+  if (!OPTIONS[option]) fail(L(`No option ${option}: ${Object.keys(OPTIONS).join(', ')}`, `Нет настройки ${option}: ${Object.keys(OPTIONS).join(', ')}`));
+  if (!OPTIONS[option].includes(value)) fail(L(`${option}: ${OPTIONS[option].join(', ')}`, `${option}: ${OPTIONS[option].join(', ')}`));
+  if (id === 'global') {
+    if (option !== 'files') fail(L('For the global folder only files can be set', 'Для глобальной папки настраивается только files'));
+    if (value === 'copies') device.copies = true;
+    else delete device.copies;
+    return;
+  }
+  const project = config.projects[id];
+  const [first] = OPTIONS[option];
+  const written = { files: { copies: ['copies', true] }, edits: { take: ['edits', 'take'], leave: ['edits', 'leave'] }, store: { no: ['store', false] } }[option][value];
+  delete project[{ files: 'copies', edits: 'edits', store: 'store' }[option]];
+  if (value !== first && written) project[written[0]] = written[1];
 }
 
 // --- Packs
 
 const pack = name => config.packs[name] ?? fail(msg.noPack(name));
-export function newPack(name, { when, skills = [] }) {
+export function newPack(name, { when, skills = [] }, agree) {
   if (config.packs[name]) fail(L(`Pack ${name} exists`, `Пак ${name} уже есть`));
   if (!when?.trim())
     fail(L('Say when the pack is needed: --when "…"', 'Скажи, когда нужен пак: --when "…"'));
-  config.packs[name] = { when: when.trim(), skills: skills.map(skillOrRef) };
+  config.packs[name] = { when: when.trim(), skills: skills.map(i => memberOf(i, agree)) };
 }
-const skillOrRef = item => (isRef(item) ? parse(item).ref : skillRef(item));
-export function packAdd(name, items) {
+const memberOf = (item, agree) => (isAddress(item) ? bring(item, agree) : skillRef(item));
+export function packAdd(name, items, agree) {
   const { skills } = pack(name);
-  config.packs[name].skills = [...new Set([...skills, ...items.map(skillOrRef)])];
+  config.packs[name].skills = [...new Set([...skills, ...items.map(i => memberOf(i, agree))])];
 }
 export function packDrop(name, items) {
   const { skills } = pack(name);
-  const left = skills.filter(ref => !items.includes(ref) && !items.includes(parse(ref).name));
+  const left = skills.filter(key => !items.includes(key) && !items.includes(nameIn(key)));
   if (left.length === skills.length) fail(L(`${items.join(', ')}: not in the pack`, `${items.join(', ')}: нет в паке`));
   config.packs[name].skills = left;
 }
@@ -176,15 +207,15 @@ export function packRename(from, to) {
   pack(from);
   if (config.packs[to]) fail(L(`Pack ${to} exists`, `Пак ${to} уже есть`));
   config.packs = Object.fromEntries(Object.entries(config.packs).map(([k, v]) => [k === from ? to : k, v]));
-  for (const id of ids()) setRow(id, row(id).map(i => (i === from ? to : i)));
+  for (const id of ids()) setRow(id, row(id).map(i => (i === packItem(from) ? packItem(to) : i)));
 }
 const ids = () => ['global', ...Object.keys(config.projects)];
-export const packPlaces = name => ids().filter(id => row(id).includes(name));
+export const packPlaces = name => ids().filter(id => row(id).includes(packItem(name)));
 // unpack: the pack's skills stay in the projects one by one.
 export function packDelete(name, unpack) {
   const { skills } = pack(name);
   for (const id of packPlaces(name))
-    setRow(id, [...new Set(row(id).flatMap(i => (i !== name ? [i] : unpack ? skills : [])))]);
+    setRow(id, [...new Set(row(id).flatMap(i => (i !== packItem(name) ? [i] : unpack ? skills : [])))]);
   delete config.packs[name];
   for (const id of ids()) dropIdle(id);
 }
@@ -194,21 +225,19 @@ function dropIdle(id) {
   if (idle.length) setRow(id, row(id).filter(i => !isMinus(i) || !idle.includes(i.slice(1))));
 }
 
+export function packEdit(name, { when }) {
+  const p = pack(name);
+  if (when?.trim()) p.when = when.trim();
+}
+
 // --- How the skill is called
 
-export function setMode(ref, byName) {
-  if (isOwn(ref)) return setManual(ownDir(parse(ref).name), byName);
-  const list = (config.manual ?? []).filter(r => r !== ref);
-  if (byName) list.push(ref);
-  if (list.length) config.manual = list.sort();
-  else delete config.manual;
-  const skill = parse(ref);
-  if (lock.sources[skill.source]) remember(skill, hash(sourceDir(skill)));
+export function setMode(key, byName) {
+  const next = draft(key, sourceDir(key));
+  setManual(next, byName);
+  stage(key, next);
 }
-export const byNameOnly = ref => {
-  const skill = parse(ref);
-  return skill.own ? details(ownDir(skill.name)).manual.claude : isManual(skill);
-};
+export const byNameOnly = key => details(sourceDir(key)).manual.claude;
 
 // Which agents get the skill: "shared" for those that read .agents/skills, names of the agents with their own folders.
 export function setOnly(ref, list) {
@@ -217,38 +246,43 @@ export function setOnly(ref, list) {
   config.only = next;
 }
 
-// --- Your own skills: these functions also move folders
+// --- New skills
 
 export const goodName = name => /^[a-z0-9]+(-[a-z0-9]+)*$/.test(name) && name.length <= 64;
-const checkFree = name => {
-  if (!goodName(name)) fail(`${name}: ${msg.badName()}`);
-  if (stat(ownDir(name))) fail(L(`skills/${name} exists`, `skills/${name} уже есть`));
+const checkFree = key => {
+  if (!goodName(nameIn(key))) fail(`${key}: ${msg.badName()}`);
+  if (has(key)) fail(L(`skills/${key} exists`, `skills/${key} уже есть`));
 };
 
-// In the library, or in the one project that needs it: there the skill stays the project's own.
 export function newSkill(name, description, project) {
-  if (project) takeName(project, name);
-  else checkFree(name);
+  checkFree(name);
   if (!description?.trim())
     fail(L('Say when the agent should take it: --when "…"', 'Скажи, когда агенту его брать: --when "…"'));
+  const dir = path.join(temporaryDir('skl-'), name);
+  fs.mkdirSync(dir);
   const text = JSON.stringify(description.trim().replace(/\s+/g, ' '));
-  const at = project ? path.join(mainFolder(rootOf(project)), name) : ownDir(name);
-  fs.mkdirSync(at, { recursive: true });
-  fs.writeFileSync(path.join(at, 'SKILL.md'), `---\nname: ${name}\ndescription: ${text}\n---\n\n# ${name}\n\n`);
-  if (project) {
-    locals.keep(project, [name]);
-    connect(targets(project)[0], name);
-  }
-  return at;
+  fs.writeFileSync(path.join(dir, 'SKILL.md'), `---\nname: ${name}\ndescription: ${text}\n---\n\n# ${name}\n\n`);
+  stage(name, dir);
+  if (project) addItem(project, name);
+  return ownDir(name);
 }
-export function takeName(id, name) {
-  if (!goodName(name)) fail(`${name}: ${msg.badName()}`);
-  const target = targets(id)[0];
-  if (!target.root || !stat(target.root)) fail(msg.projectAbsent());
-  const taken = [mainFolder(target.root), ...linkFolders(target).map(f => f.dir)].map(dir => path.join(dir, name)).find(stat);
-  if (taken) fail(L(`${taken} exists`, `${taken} уже есть`));
-  if ([...target.want.values()].some(s => s.name === name) || target.above.has(name))
-    fail(L(`${name} already comes to this project from the library. Choose another name`, `${name} уже приходит в этот проект из библиотеки. Выбери другое имя`));
+
+// Agents take the global skill, so a version of the project's own would lie there unused.
+function notAbove(id, name) {
+  const upper = targets(id)[0].above.get(name);
+  if (upper) fail(msg.notGlobal(upper.ref));
+}
+
+// A version of a skill for one project: it starts from the common text and remembers it, so news of the common one can come later.
+export function variant(key, id) {
+  if (id === 'global') fail(L('A version of its own is for a project: a global skill is one for everybody', 'Своя версия бывает у проекта: глобальный скилл один для всех'));
+  notAbove(id, nameIn(key));
+  const mine = freeKey(nameIn(key), id);
+  stage(mine, draft(mine, sourceDir(key)));
+  lock.origins[mine] = { from: key, base: current(key) };
+  if (config.only?.[key]) setOnly(mine, config.only[key]);
+  addItem(id, mine);
+  return mine;
 }
 
 // A skill anywhere on the computer and the name it will have in the library.
@@ -261,16 +295,19 @@ export function outside(folder) {
 
 const SKILL_PARTS = new Set(['SKILL.md', 'scripts', 'references', 'assets', 'agents', 'LICENSE', 'LICENSE.txt', 'LICENSE.md']);
 export const leftBehind = (from, name) => (path.basename(from) === name ? [] : fs.readdirSync(from).filter(n => !SKILL_PARTS.has(n) && !n.startsWith('.')));
-// A skill folder from outside becomes your own skill.
+// A copy of a folder from outside comes to the library.
 export function takeFolder(from, name) {
   checkFree(name);
   // A SKILL.md may lie among a person's other files: then only the parts of a skill go with it.
   const base = real(from);
   const loose = path.basename(from) !== name;
+  const dir = path.join(temporaryDir('skl-'), name);
+  fs.mkdirSync(dir);
   for (const part of fs.readdirSync(base))
     if (part !== '.git' && (!loose || SKILL_PARTS.has(part)))
-      fs.cpSync(path.join(base, part), path.join(ownDir(name), part), { recursive: true, verbatimSymlinks: true });
-  return ownDir(name);
+      fs.cpSync(path.join(base, part), path.join(dir, part), { recursive: true, verbatimSymlinks: true });
+  stage(name, dir);
+  return name;
 }
 
 // Where the skill lies in the project and which of its lines lead outside the skill folder.
@@ -304,167 +341,203 @@ export function knownSource(root, name) {
   return null;
 }
 
-export function adopt(id, name) {
-  const from = local(id, name);
-  if (real(from).startsWith(LIB + path.sep)) fail(L(`${name} is already in the library`, `${name} уже в библиотеке`));
-  const at = takeFolder(from, name);
-  const ref = ownRef(name);
-  remember(parse(ref), hash(at));
-  setRow(id, [...row(id).filter(i => i !== `-${name}`), ref]);
-  lock.placed[id] = [...new Set([...(lock.placed[id] ?? []), name])].sort();
-  locals.forget({ id, name });
-  return at;
+// --- What a place has comes to the library
+
+const written = (target, name, key, dir) => {
+  const value = hash(dir);
+  remember(key, value);
+  return () => {
+    remember(key, value, dir);
+    if (!linked(target)) marks.set(target.root, name, { key, version: value });
+  };
+};
+
+// The text of a row that inspect() offers to take: a new skill or an accepted edit.
+export function take(target, { name, take: { key, dir, mine } }) {
+  stage(key, draft(key, dir));
+  if (!targets(target.id)[0].want.has(key)) addItem(target.id, key);
+  return written(target, name, key, mine);
 }
+
+// The person names the skill, so its project's Git is not asked. A namesake with another text becomes a version of its own.
+export function adopt(id, name) {
+  const [target] = targets(id);
+  const from = local(id, name);
+  if (inside(real(from), LIB) && !target.flat) fail(L(`${name} is already in the library`, `${name} уже в библиотеке`));
+  const key = has(name) && current(name) !== hash(from) ? (id === 'global' ? fail(L(`The library has another ${name}: skl settle global ${name}`, `В библиотеке другой ${name}: skl settle global ${name}`)) : freeKey(name, id)) : name;
+  stage(key, draft(key, from));
+  addItem(id, key);
+  return { key, after: written(target, name, key, from) };
+}
+
+// --- A place and the library differ: the person chooses
+//   library – the library's text stays, all – the place's edit goes to everybody, mine – the same without a merge,
+//   here – the place gets a version of its own, or a key when two versions compete
+
+export function settle(id, name, keep) {
+  const [target] = targets(id);
+  const rivals = target.rivals.get(name);
+  if (rivals) return settleRivals(id, name, rivals, keep);
+  if (!target.root || !stat(target.root)) fail(msg.projectAbsent());
+  const found = inspect(target).find(r => r.name === name) ?? fail(L(`${id} has no skill ${name}`, `В ${id} нет скилла ${name}`));
+  const mark = linked(target) ? null : (marks.read(target.root).get(name) ?? null);
+  // Another choice ends a merge that waited to be finished by hand.
+  const settled = run => () => {
+    run();
+    for (const c of clashes()) if (c.place?.target === id && c.place.name === name) closeClash(c.key);
+  };
+  if (keep === 'library') {
+    // The replaced copy waits in the trash, so nothing is lost.
+    const places = dirsOf(target).map(dir => path.join(dir, name)).filter(stat);
+    return settled(() => {
+      for (const p of places) {
+        if (stat(p).isSymbolicLink()) fs.unlinkSync(p);
+        else trash.put({ name, copy: true, target: id }, p);
+      }
+      if (mark) marks.set(target.root, name, null);
+    });
+  }
+  const dir = found.mine ?? local(id, name);
+  if (keep === 'here') {
+    if (id === 'global') fail(L('A version of its own is for a project: a global skill is one for everybody', 'Своя версия бывает у проекта: глобальный скилл один для всех'));
+    notAbove(id, name);
+    const key = has(name) || known().some(k => nameIn(k) === name) ? freeKey(name, id) : name;
+    stage(key, draft(key, dir));
+    if (mark && has(mark.key)) lock.origins[key] = { from: mark.key, base: mark.version };
+    addItem(id, key);
+    return settled(written(target, name, key, dir));
+  }
+  if (!['all', 'mine'].includes(keep)) fail(L('Choose: library, all, here or mine', 'Выбери: library, all, here или mine'));
+  const key = found.skill?.ref ?? (has(name) ? name : adopt(id, name).key);
+  let text = dir;
+  if (keep === 'all' && mark?.key === key && has(key) && current(key) !== mark.version) {
+    const base = version(key, mark.version) ?? fail(L(`The version ${id} started from is not kept. Compare the two and choose: --keep mine or --keep library`, `Версия, от которой правил ${id}, не сохранилась. Сравни обе и выбери: --keep mine или --keep library`));
+    const merged = merge(key, base, sourceDir(key), dir, [L('library', 'библиотека'), id]);
+    if (merged.clash.length) {
+      const at = openClash(key, merged, { place: { target: id, name, version: hash(dir) } });
+      fail(msg.clash(key, merged.clash.join(', '), at), 'clash');
+    }
+    text = merged.dir;
+  }
+  stage(key, draft(key, text));
+  addItem(id, key);
+  return settled(written(target, name, key, dir));
+}
+
+function settleRivals(id, name, rivals, keep) {
+  const names = rivals.map(s => s.ref).join(', ');
+  const chosen = rivals.find(s => s.ref === keep) ?? fail(L(`Choose one: ${names}`, `Выбери одну: ${names}`));
+  const above = rivals.find(s => s.level);
+  if (above && chosen !== above) fail(msg.notGlobal(above.ref));
+  const rest = row(id).filter(i => isMinus(i) || isPack(i) || nameIn(i) !== name);
+  if (!above) return void setRow(id, [...rest, chosen.ref]);
+  const still = [...expand(rest).skills.values()].some(s => s.name === name && s.ref !== above.ref);
+  setRow(id, still ? [...rest, `-${name}`] : rest);
+}
+
+// The merged text a person has finished goes to the library.
+export function resolve({ key, dir, place, origin }) {
+  const left = marksLeft(dir);
+  if (left.length) fail(L(`Marks <<<<<<< are still in: ${left.join(', ')}`, `Метки <<<<<<< ещё остались в: ${left.join(', ')}`));
+  stage(key, draft(key, dir));
+  if (origin) lock.origins[key] = origin;
+  if (place) remember(key, place.version);
+  return () => {
+    const root = place && rootOf(place.target);
+    if (root) marks.set(root, place.name, { key, version: place.version });
+    closeClash(key);
+  };
+}
+
+// --- Rename, delete and restore
 
 // Returns the places in other skills that still name the old one.
 export function rename(from, to) {
-  if (!skillAt(ownDir(from))) fail(msg.noOwn(from));
-  checkFree(to);
-  move(ownDir(from), ownDir(to));
-  renameFile(ownDir(to), to);
-  const [a, b] = [ownRef(from), ownRef(to)];
-  const swap = i => ({ [a]: b, [`-${a}`]: `-${b}`, [`-${from}`]: `-${to}` })[i] ?? i;
-  replaceRefs(swap);
+  const { name, label } = parse(from);
+  const next = label ? `${to}@${label}` : to;
+  checkFree(next);
+  const dir = draft(next, sourceDir(from));
+  renameFile(dir, to);
+  stage(next, dir);
+  stage(from, null);
+  const swap = i => (i === from ? next : i === `-${from}` ? `-${next}` : i === `-${name}` && !label ? `-${to}` : i);
+  const keysOf = list => Object.fromEntries(Object.entries(list).map(([k, v]) => [swap(k), v]));
+  for (const p of Object.values(config.packs)) p.skills = p.skills.map(swap);
+  if (config.needs) config.needs = Object.fromEntries(Object.entries(config.needs).map(([k, v]) => [swap(k), v.map(swap)]));
+  if (config.only) config.only = keysOf(config.only);
+  lock.origins = Object.fromEntries(Object.entries(lock.origins).map(([k, o]) => [swap(k), { ...o, from: swap(o.from) }]));
   for (const id of ids()) setRow(id, row(id).map(swap));
-  lock.skills[b] = [hash(ownDir(to))];
-  const word = new RegExp(`(^|[^\\w-])${from}([^\\w-]|$)`);
-  return ownNames().flatMap(n =>
-    files(ownDir(n)).flatMap(f => {
-      const body = fs.readFileSync(path.join(ownDir(n), f));
-      return body.includes(0) ? [] : body.toString('utf8').split('\n').flatMap((l, i) => (word.test(l) ? [`skills/${n}/${f}:${i + 1}`] : []));
+  const word = new RegExp(`(^|[^\\w-])${name}([^\\w-]|$)`);
+  return known().flatMap(key =>
+    files(sourceDir(key)).flatMap(f => {
+      const at = path.join(sourceDir(key), f);
+      if (stat(at).isSymbolicLink()) return [];
+      const body = fs.readFileSync(at);
+      return body.includes(0) ? [] : body.toString('utf8').split('\n').flatMap((l, i) => (word.test(l) ? [`${OWN}/${key}/${f}:${i + 1}`] : []));
     }),
   );
 }
-function replaceRefs(swap) {
-  for (const p of Object.values(config.packs)) p.skills = p.skills.map(swap);
-  if (config.needs)
-    config.needs = Object.fromEntries(Object.entries(config.needs).map(([k, v]) => [swap(k), v.map(swap)]));
-  if (config.manual) config.manual = config.manual.map(swap);
-  if (config.only) config.only = Object.fromEntries(Object.entries(config.only).map(([k, v]) => [swap(k), v]));
-}
 
-// --- Delete and restore
+export const neededBy = key =>
+  Object.entries(config.needs ?? {}).filter(([, list]) => list.includes(key)).map(([k]) => k);
 
-export function where(ref) {
-  return targets().filter(t => t.want.has(ref)).map(t => t.id);
-}
-export const neededBy = ref =>
-  Object.entries(config.needs ?? {}).filter(([, list]) => list.includes(ref)).map(([k]) => k);
-
-export function removeSkill(ref) {
-  const skill = parse(ref);
+export function removeSkill(key) {
+  const origin = lock.origins[key];
   const about = {
-    name: skill.name,
-    ref,
-    commit: skill.own ? undefined : lock.sources[skill.source],
-    rows: Object.fromEntries(ids().filter(id => row(id).includes(ref)).map(id => [id, true])),
-    packs: Object.keys(config.packs).filter(k => config.packs[k].skills.includes(ref)),
-    needs: config.needs?.[ref],
-    neededBy: neededBy(ref),
-    manual: config.manual?.includes(ref),
-    only: config.only?.[ref],
+    name: nameIn(key),
+    ref: key,
+    origin,
+    rows: Object.fromEntries(ids().filter(id => row(id).includes(key)).map(id => [id, true])),
+    packs: Object.keys(config.packs).filter(k => config.packs[k].skills.includes(key)),
+    needs: config.needs?.[key],
+    neededBy: neededBy(key),
+    only: config.only?.[key],
   };
-  // Copies in projects are recognised by the last installed version, so remember the current one before it goes.
-  if (skill.own) lock.skills[ref] = [...new Set([...(lock.skills[ref] ?? []), hash(ownDir(skill.name))])];
-  for (const id of ids()) setRow(id, row(id).filter(i => i !== ref));
-  for (const p of Object.values(config.packs)) p.skills = p.skills.filter(r => r !== ref);
+  const kept = draft(key, sourceDir(key));
+  for (const id of ids()) setRow(id, row(id).filter(i => i !== key));
+  for (const p of Object.values(config.packs)) p.skills = p.skills.filter(r => r !== key);
   if (config.needs) {
-    delete config.needs[ref];
+    delete config.needs[key];
     for (const [k, list] of Object.entries(config.needs)) {
-      config.needs[k] = list.filter(r => r !== ref);
+      config.needs[k] = list.filter(r => r !== key);
       if (!config.needs[k].length) delete config.needs[k];
     }
   }
-  if (config.manual) config.manual = config.manual.filter(r => r !== ref);
-  if (!config.manual?.length) delete config.manual;
-  setOnly(ref, null);
+  setOnly(key, null);
+  delete lock.origins[key];
+  // Versions of the deleted skill follow the one it came from itself.
+  for (const [k, o] of Object.entries(lock.origins)) if (o.from === key) origin ? (lock.origins[k] = { ...origin }) : delete lock.origins[k];
   for (const id of ids()) dropIdle(id);
-  return trash.put(about, skill.own ? ownDir(skill.name) : undefined);
+  stage(key, null);
+  return () => trash.put(about, kept);
 }
 
-export function restoreSkill(key) {
-  const entry = trash.find(key);
-  if (entry.local) return locals.restore(entry);
-  if (entry.copy) return restoreCopy(entry);
-  const { ref, name } = entry;
-  if (entry.folder) {
-    if (stat(ownDir(name))) fail(L(`skills/${name} exists`, `skills/${name} уже есть`));
-    move(trash.folderOf(entry), ownDir(name));
-  } else {
-    const { source } = parse(ref);
-    lock.sources[source] ??= entry.commit;
-    config.shelf = [...new Set([...(config.shelf ?? []), ref])];
-  }
-  for (const id of Object.keys(entry.rows)) if (id === 'global' || config.projects[id]) setRow(id, [...new Set([...row(id), ref])]);
-  for (const k of entry.packs) if (config.packs[k]) config.packs[k].skills = [...new Set([...config.packs[k].skills, ref])];
-  if (entry.needs) config.needs = { ...config.needs, [ref]: entry.needs };
-  for (const k of entry.neededBy) if (known().includes(k)) config.needs = { ...config.needs, [k]: [...new Set([...(config.needs?.[k] ?? []), ref])] };
-  if (entry.manual) config.manual = [...new Set([...(config.manual ?? []), ref])].sort();
-  if (entry.only) setOnly(ref, entry.only);
-  trash.drop(entry.id);
-  return entry;
+export function restoreSkill(which) {
+  const found = trash.find(which);
+  if (found.copy || found.local) return restoreCopy(found);
+  const key = found.ref.replace(/^skills\//, '');
+  if (!found.folder || isAddress(key)) fail(L(`${found.name} was deleted by an earlier version without its files. Take it from the author again: skl get ${key}`, `${found.name} удалила прежняя версия программы, без файлов. Возьми его у автора заново: skl get ${key}`));
+  if (has(key)) fail(L(`skills/${key} exists`, `skills/${key} уже есть`));
+  stage(key, draft(key, trash.folderOf(found)));
+  if (found.origin) lock.origins[key] = found.origin;
+  for (const id of Object.keys(found.rows)) if (id === 'global' || config.projects[id]) addItem(id, key);
+  for (const k of found.packs) if (config.packs[k]) config.packs[k].skills = [...new Set([...config.packs[k].skills, key])];
+  if (found.needs) config.needs = { ...config.needs, [key]: found.needs };
+  for (const k of found.neededBy) if (known().includes(k)) config.needs = { ...config.needs, [k]: [...new Set([...(config.needs?.[k] ?? []), key])] };
+  if (found.only) setOnly(key, found.only);
+  return { ...found, after: () => trash.drop(found.id) };
 }
 // A copy that was replaced in a project goes to a folder next to the skills, for a person to compare.
-function restoreCopy(entry) {
-  const to = path.join(mainFolder(rootOf(entry.target) ?? USER), '..', `${entry.name}.restored`);
+function restoreCopy(found) {
+  const to = path.join(mainFolder(rootOf(found.target) ?? USER), '..', `${found.name}.restored`);
   if (stat(to)) fail(L(`${to} exists`, `${to} уже есть`));
-  move(trash.folderOf(entry), to);
-  trash.drop(entry.id);
-  return { ...entry, to };
-}
-
-// --- A copy that differs from the library: the person chooses which one stays
-
-export function settle(id, name, keep) {
-  const target = targets(id)[0];
-  const rivals = target.rivals.get(name);
-  if (rivals) {
-    const names = rivals.map(s => s.ref).join(', ');
-    const chosen = rivals.find(s => s.ref === keep) ?? fail(L(`Choose one: ${names}`, `Выбери один: ${names}`));
-    if (!chosen.level && rivals.some(s => s.level))
-      fail(L('The skill from the level above is seen here too: remove it there or rename yours', 'Скилл уровнем выше виден и здесь: убери его там или переименуй свой'));
-    const other = rivals.find(s => s !== chosen);
-    const list = row(id).filter(i => i !== other.ref);
-    setRow(id, expand(list).skills.has(other.ref) || expand(list).rivals.has(name) ? [...list, `-${other.ref}`] : list);
-    return;
-  }
-  const skill = target.want.get([...target.want.keys()].find(ref => parse(ref).name === name));
-  const places = [mainFolder(target.root), ...linkFolders(target).map(f => f.dir)].map(dir => path.join(dir, name));
-  if (keep === 'library') {
-    // The replaced copy waits in the trash, so nothing is lost.
-    for (const p of places) {
-      const s = stat(p);
-      if (!s) continue;
-      if (s.isSymbolicLink()) fs.unlinkSync(p);
-      else trash.put({ name, copy: true, target: id }, p);
-    }
-    return;
-  }
-  const mine = places.find(p => skillAt(p) && !(skill && hash(real(p)) === current(skill)));
-  if (skill?.own && mine && !sharesGit(target.root)) {
-    const bad = flaws(real(mine), name);
-    if (bad) fail(`${name}: ${bad}`);
-    const from = real(mine);
-    trash.put({ name, copy: true, target: id }, ownDir(name));
-    fs.cpSync(from, ownDir(name), { recursive: true });
-    remember(skill, hash(ownDir(name)));
-    return;
-  }
-  // Someone's skill edited in place becomes the project's own; the shared one is excluded here.
-  if (id !== 'global') locals.keep(id, [name]);
-  if (skill) setRow(id, [...row(id).filter(i => i !== skill.ref), ...(expand(row(id).filter(i => i !== skill.ref)).skills.has(skill.ref) ? [`-${name}`] : [])]);
-  lock.placed[id] = (lock.placed[id] ?? []).filter(n => n !== name);
-}
-export function packEdit(name, { when }) {
-  const p = pack(name);
-  if (when?.trim()) p.when = when.trim();
-}
-
-// Your own skill leaves the library for the one project that needs it.
-export function settleIn(ref, id) {
-  const { name } = parse(ref);
-  locals.settleIn(name, id);
-  removeSkill(ref);
-  locals.keep(id, [name]);
-  connect(targets(id)[0], name);
+  if (!found.folder) fail(L('Its files are gone', 'Файлов нет'));
+  return {
+    ...found,
+    to,
+    after() {
+      move(trash.folderOf(found), to);
+      trash.drop(found.id);
+    },
+  };
 }

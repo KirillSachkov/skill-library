@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { pathToFileURL, fileURLToPath } from 'node:url';
+import { hash } from '../src/files.mjs';
 
 export const PACKAGE = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 export const SKL = path.join(PACKAGE, 'bin', 'skl.mjs');
@@ -20,7 +21,8 @@ export const read = file => fs.readFileSync(file, 'utf8');
 export const exists = file => fs.existsSync(file);
 export const isLink = file => fs.lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink() ?? false;
 export function skill(folder, body = 'v1', head = '') {
-  write(path.join(folder, 'SKILL.md'), `---\nname: ${path.basename(folder)}\ndescription: Skill ${path.basename(folder)}\n${head}---\n${body}\n`);
+  const name = path.basename(folder).split('@')[0];
+  write(path.join(folder, 'SKILL.md'), `---\nname: ${name}\ndescription: Skill ${name}\n${head}---\n${body}\n`);
 }
 export function repository(dir, remote) {
   fs.mkdirSync(dir, { recursive: true });
@@ -59,21 +61,30 @@ export function world(t, { library = 'inside' } = {}) {
   repository(w.author);
   for (const name of ['build', 'test', 'plan']) skill(path.join(w.author, 'skills', 'dev', name), `${name} v1`);
   write(path.join(w.author, 'LICENSE'), 'MIT\n');
-  commit(w.author);
+  const first = commit(w.author);
 
+  // The library already has two skills of the author; plan is known to nobody yet.
+  const taken = {};
+  for (const name of ['build', 'test']) {
+    const at = path.join(w.lib, 'skills', name);
+    fs.cpSync(path.join(w.author, 'skills', 'dev', name), at, { recursive: true });
+    fs.copyFileSync(path.join(w.author, 'LICENSE'), path.join(at, 'LICENSE'));
+    taken[name] = { from: `${w.src}@${name}`, commit: first, base: hash(at) };
+  }
   w.settings = {
-    version: 3,
-    packs: { dev: { when: 'code is written', skills: [`${w.src}@build`] } },
-    needs: { [`${w.src}@build`]: [`${w.src}@test`] },
+    version: 4,
+    packs: { dev: { when: 'code is written', skills: ['build'] } },
+    needs: { build: ['test'] },
     global: [],
-    projects: { hub: { remote: 'me/hub', use: ['skills/wiki'] }, shop: { remote: 'me/shop', use: ['dev'] } },
+    projects: { hub: { remote: 'me/hub', skills: ['wiki'] }, shop: { remote: 'me/shop', skills: ['pack:dev'] } },
   };
+  write(path.join(w.lib, 'skills.lock.json'), JSON.stringify({ version: 4, sources: { [w.src]: first }, before: {}, origins: taken, versions: {} }));
   w.device = { library: w.lib, agents: ['codex', 'claude-code'], projects: { hub: w.hub, shop: w.shop } };
   w.save = () => write(path.join(w.lib, 'skills.json'), JSON.stringify(w.settings));
   w.saveDevice = () => write(path.join(w.config, 'device.json'), JSON.stringify(w.device));
   w.json = () => JSON.parse(read(path.join(w.lib, 'skills.json')));
   w.lock = () => JSON.parse(read(path.join(w.lib, 'skills.lock.json')));
-  w.use = id => (id === 'global' ? w.json().global : w.json().projects[id]?.use);
+  w.use = id => (id === 'global' ? w.json().global : w.json().projects[id]?.skills);
   w.save();
   w.saveDevice();
 
@@ -97,10 +108,28 @@ export function world(t, { library = 'inside' } = {}) {
     return text;
   };
   w.data = (args, code = 0) => JSON.parse(w.skl([...args, '--json'], code));
-  w.ready = () => {
-    w.skl(['get', `${w.src}@build`]);
-    w.skl(['sync', '--apply']);
+  w.ready = () => w.skl(['sync', '--apply']);
+  // The same library as version 3 wrote it: it kept the person's skills only, those of authors were named by an address.
+  w.third = change => {
+    const old = {
+      version: 3,
+      packs: { dev: { when: 'code is written', skills: [`${w.src}@build`] } },
+      needs: { [`${w.src}@build`]: [`${w.src}@test`] },
+      global: [],
+      projects: { hub: { remote: 'me/hub', use: ['skills/wiki'] }, shop: { remote: 'me/shop', use: ['dev'] } },
+    };
+    for (const name of ['build', 'test']) fs.rmSync(path.join(w.lib, 'skills', name), { recursive: true, force: true });
+    change?.(old);
+    write(path.join(w.lib, 'skills.json'), JSON.stringify(old));
+    write(path.join(w.lib, 'skills.lock.json'), JSON.stringify({ version: 3, sources: { [w.src]: first }, before: {}, skills: {}, placed: {} }));
+    return old;
   };
+  // What a project's own Git would hold: the edit is made and committed on main.
+  w.edit = (dir, name, body) => {
+    skill(w.at(dir, name), body);
+    commit(dir);
+  };
+  w.library = key => read(path.join(w.lib, 'skills', key, 'SKILL.md'));
   w.publish = (name, body) => {
     skill(path.join(w.author, 'skills', 'dev', name), body);
     return commit(w.author);

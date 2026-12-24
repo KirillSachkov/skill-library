@@ -1,17 +1,20 @@
 // The plan as data: what sync will change, what needs a decision. The command and the panel use the same functions.
 import fs from 'node:fs';
 import path from 'node:path';
-import { config, lock, saveLock, short } from './config.mjs';
+import { config, short } from './config.mjs';
 import { digest, hash, link, real, skillAt, stat } from './files.mjs';
-import { copy, linkFolders, mainFolder, remove } from './folders.mjs';
+import { copy, remove } from './folders.mjs';
 import { inspect } from './inspect.mjs';
+import * as marks from './marks.mjs';
 import { targets } from './packs.mjs';
 import { flaws } from './skill-file.mjs';
-import { current, git, plainUrl, remember, remoteOf, sourceDir } from './sources.mjs';
+import { plainUrl, remoteOf } from './sources.mjs';
+import { current, has, ownDir, sourceDir } from './store.mjs';
 import { fail } from './errors.mjs';
 import { L } from './lang.mjs';
 import { msg } from './texts.mjs';
 
+export { gitNote, gitState } from './project-git.mjs';
 export const label = target => (target.id === 'global' ? msg.global() : target.id);
 
 // concerns(target, name) narrows the work to a part of the skills. at works in another checkout of the project.
@@ -45,58 +48,50 @@ function checkout(target, at) {
 export function print({ target }, row) {
   const place = p => (stat(p) ? (real(p) && skillAt(p) ? hash(real(p)) : 'other') : '-');
   const now = [row.at, ...(row.links ?? []).map(l => l.at)].filter(Boolean).map(place);
-  const next = row.todo === 'install' && row.skill ? safely(() => current(row.skill)) : row.todo;
+  const next = row.todo === 'install' && row.skill && has(row.skill.ref) ? current(row.skill.ref) : row.take ? hash(row.take.dir) : row.todo;
   return digest([target.id, row.name, row.code, row.todo, next, ...now].join('\0'));
 }
-const safely = f => {
-  try {
-    return f();
-  } catch {
-    return '?';
-  }
-};
 
 // Everything that will be installed must be at hand before the first write.
 export function prepare(todo) {
   return todo
     .filter(r => r.todo === 'install' && !r.write)
-    .map(r => ({ name: r.name, what: flaws(sourceDir(r.skill), r.name), advice: msg.fixFlaws() }))
+    .map(r => ({ name: r.name, what: flaws(sourceDir(r.skill.ref), r.name), advice: msg.fixFlaws() }))
     .filter(r => r.what);
 }
 
-// What already stands and matches is taken under control too.
-export function adopt({ target, rows }) {
-  const placed = lock.placed[target.id] ?? [];
-  const matched = rows.filter(r => r.skill && ['ok', 'flawed'].includes(r.code) && !placed.includes(r.name));
-  if (!matched.length) return;
-  for (const r of matched) remember(r.skill, current(r.skill));
-  lock.placed[target.id] = [...placed, ...matched.map(r => r.name)].sort();
-  saveLock();
+// What stands and matches gets its mark too, so that a later edit of it is noticed.
+export function unmarked({ target, rows }) {
+  const known = target.root ? marks.read(target.root) : new Map();
+  return rows.filter(r => {
+    if (!r.skill || r.isLink || !['ok', 'flawed'].includes(r.code)) return false;
+    const m = known.get(r.name);
+    return m?.key !== r.skill.ref || m.version !== current(r.skill.ref);
+  });
+}
+export function markAll(place) {
+  const list = unmarked(place);
+  if (!list.length) return;
+  const all = marks.read(place.target.root);
+  for (const r of list) all.set(r.name, { key: r.skill.ref, version: current(r.skill.ref) });
+  marks.write(place.target.root, all);
 }
 
-// The record is saved after every skill: an interrupted sync can simply be repeated.
+// The mark is written after every skill: an interrupted sync can simply be repeated.
 export function carryOut(target, row) {
   if (row.write) return row.write();
-  const placed = new Set(lock.placed[target.id] ?? []);
-  if (row.todo === 'install') {
-    install(row);
-    placed.add(row.name);
-  } else {
-    for (const p of [...row.links.map(l => l.at), row.at]) remove(p, row.name);
-    // Another computer still has the global copy: the name stays so that it is removed there too.
-    // Copies in projects travel through the project's own Git.
-    if (target.id !== 'global') placed.delete(row.name);
-  }
-  lock.placed[target.id] = [...placed].sort();
-  saveLock();
+  if (row.todo === 'install') install(row);
+  else for (const p of [...row.links.map(l => l.at), row.at]) remove(p, row.name);
+  if (row.isLink) return;
+  const stands = row.todo === 'install';
+  if (stands || marks.read(target.root).has(row.name)) marks.set(target.root, row.name, stands ? { key: row.skill.ref, version: current(row.skill.ref) } : null);
 }
 
 function install({ name, skill, at, links, isLink, copies, shared }) {
-  const from = sourceDir(skill);
-  const value = hash(from);
-  remember(skill, value);
+  const from = isLink ? ownDir(skill.ref) : sourceDir(skill.ref);
+  const value = current(skill.ref);
   const connect = (to, place) => {
-    if (real(place) === real(to)) return;
+    if (stat(place)?.isSymbolicLink() && real(place) === real(to)) return;
     remove(place, name);
     link(to, place);
   };
@@ -106,8 +101,9 @@ function install({ name, skill, at, links, isLink, copies, shared }) {
   for (const l of links) {
     if (l.off) remove(l.at, name);
     if (!l.use) continue;
-    if (!copies) connect(at, l.at);
-    else {
+    if (!copies) {
+      if (real(l.at) !== real(at)) connect(at, l.at);
+    } else {
       if (stat(l.dir)?.isSymbolicLink()) fs.unlinkSync(l.dir);
       if (stat(l.at)?.isSymbolicLink() || !stat(l.at) || hash(l.at) !== value) copy(from, l.at, name);
     }
@@ -124,33 +120,6 @@ function installApart({ name, at, links, isLink, from, value }, connect) {
     if (isLink) connect(from, l.at);
     else if (stat(l.at)?.isSymbolicLink() || !stat(l.at) || hash(l.at) !== value) copy(from, l.at, name);
   }
-}
-
-// What is not committed in the skill folders and which branch the project is on: sync writes to someone's repository.
-export function gitState(target) {
-  if (target.id === 'global' || !target.root) return null;
-  const top = target.parent ? undefined : path.join(target.root, '.git');
-  if (top && !fs.existsSync(top)) return null;
-  try {
-    const folders = [mainFolder(target.root), ...linkFolders(target).map(f => f.dir)].filter(p => stat(p));
-    const [first, ...dirty] = git(['status', '--porcelain', '--branch', '--', ...(folders.length ? folders : ['.agents/skills'])], target.root)
-      .split('\n')
-      .filter(Boolean);
-    const branch = first.replace(/^## (No commits yet on )?/, '').split('...')[0];
-    return { branch: branch.startsWith('HEAD ') ? null : branch, dirty: dirty.map(l => l.slice(3)) };
-  } catch {
-    return null;
-  }
-}
-
-export function gitNote(target) {
-  const state = gitState(target);
-  if (!state) return null;
-  const notes = [];
-  if (state.dirty.length) notes.push(msg.uncommitted());
-  if (!state.branch) notes.push(msg.noBranch());
-  else if (!['main', 'master'].includes(state.branch)) notes.push(msg.branch(state.branch));
-  return notes.join(', ') || null;
 }
 
 export const pathOf = target => (target.root ? short(target.root) : null);
