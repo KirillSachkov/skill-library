@@ -323,6 +323,8 @@ test('two computers: an edit made on one reaches the other through the library a
   const on = who => (w.env = () => ({ ...env(), SKL_HOME: who.user, SKL_CONFIG_DIR: who.config, SKL_CACHE_DIR: path.join(who.config, 'cache') }));
   on(second);
   w.skl(['connect', `file://${hub}`, '--agents', 'codex,claude-code', '--projects', path.join(w.root, 'two'), '--apply']);
+  // Git for Windows brings the link of an agent as a full path of the first computer.
+  w.skl(['sync', '--apply']);
   w.skl(['status', 'shop', '--check']);
 
   // Each computer changes its own lines. The second one is first to save.

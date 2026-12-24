@@ -240,7 +240,7 @@ export function leaveGone() {
 export const storage = () => [
   ...(cfg.device.library ? [{ id: 'library', at: cfg.device.library, what: L('all skills and what stands where', 'все скиллы и что где стоит') }] : []),
   { id: 'global', at: path.join(cfg.USER, '.agents', 'skills'), what: L('global skills; other agents have links to them', 'глобальные скиллы; у остальных агентов ссылки на них') },
-  { id: 'project', at: null, path: L('<project>/.agents/skills', '<проект>/.agents/skills'), what: L('skills of one project, in its own Git', 'скиллы одного проекта, в его Git') },
+  { id: 'project', at: null, path: L('<project>/.agents/skills', '<проект>/.agents/skills'), what: L('the copies a project uses, in its own Git', 'копии скиллов проекта, в его Git') },
   { id: 'settings', at: cfg.DEVICE_DIR, what: L('settings of this computer, journal, trash', 'настройки этого компьютера, журнал, корзина') },
   { id: 'cache', at: cfg.CACHE_DIR, what: L('downloaded repositories, earlier texts and the counted loads, may be deleted', 'скачанные репозитории, прежние тексты и посчитанные загрузки, можно удалить') },
   { id: 'program', at: PACKAGE, what: L('the program', 'программа') },

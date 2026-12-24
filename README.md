@@ -120,7 +120,7 @@ your library (a folder in Git)
 | --- | --- | --- |
 | `~/skill-library` | all skills in `skills/`, the list of what stands where, versions. Keep it in a private repository | you, your agent and `skl` |
 | `~/.agents/skills`, `~/.claude/skills` and the like | skills for all projects | `skl` |
-| `<project>/.agents/skills`, `.claude/skills` | skills of one project, saved in its Git | `skl`, and you or your agent when you edit there |
+| `<project>/.agents/skills`, `.claude/skills` | the copies this project uses, saved in its Git | `skl`, and you or your agent when you edit there |
 | `~/.config/skill-library` | settings of this computer: agents, project folders; the journal and the trash | `skl` |
 | `~/.cache/skill-library` | downloaded repositories, earlier texts and the counted loads, may be deleted | `skl` |
 
