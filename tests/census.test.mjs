@@ -234,7 +234,7 @@ test('a text nobody was asked about stays, and so does the copy of an agent that
   match(w.library('build'), /edit/);
   match(text(inCodex(w.shop, 'build')), /another/);
   equal(row(w, 'shop', 'build').code, 'doubled');
-  match(w.skl(['settle', 'shop', 'build', '--keep', 'library', '--apply']), /\.codex\/skills\/build/);
+  match(w.skl(['settle', 'shop', 'build', '--keep', 'library', '--apply']), /\.codex[\\/]skills[\\/]build/);
 
   skill(w.at(w.user, 'y'), 'one');
   skill(inCodex(w.user, 'y'), 'two');
