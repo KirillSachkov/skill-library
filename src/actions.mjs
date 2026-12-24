@@ -125,9 +125,11 @@ export function newProject(folder, wanted, flat) {
   else {
     const parent = targetId(top) ?? newProject(top);
     config.projects[name] = { in: parent, folder: path.relative(top, root).split(path.sep).join('/'), skills: [] };
-    return name;
   }
-  device.projects = { ...device.projects, [name]: root };
+  if (top === root) device.projects = { ...device.projects, [name]: root };
+  // The project already had skills of this library: they go on its list, versions of its own included.
+  const main = mainFolder(root);
+  for (const [skill, m] of marks.trusted(root)) if (has(m.key) && skillAt(path.join(main, skill))) addItem(name, m.key);
   return name;
 }
 function newFlat(root, wanted) {
@@ -380,7 +382,7 @@ export function settle(id, name, keep) {
   if (rivals) return settleRivals(id, name, rivals, keep);
   if (!target.root || !stat(target.root)) fail(msg.projectAbsent());
   const found = inspect(target).find(r => r.name === name) ?? fail(L(`${id} has no skill ${name}`, `В ${id} нет скилла ${name}`));
-  const mark = linked(target) ? null : (marks.read(target.root).get(name) ?? null);
+  const mark = linked(target) ? null : (marks.trusted(target.root).get(name) ?? null);
   // Another choice ends a merge that waited to be finished by hand.
   const settled = run => () => {
     run();

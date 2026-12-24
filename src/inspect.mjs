@@ -48,7 +48,7 @@ function survey(target) {
     wanted,
     isGlobal: target.id === 'global',
     isLink: linked(target),
-    marks: linked(target) ? new Map() : marks.read(target.root),
+    marks: linked(target) ? new Map() : marks.trusted(target.root),
     insideLibrary: !target.flat && dirs.some(d => real(d) && inside(real(d), LIB)),
     names: [...new Set([...sources.keys(), ...wanted.keys(), ...target.rivals.keys(), ...dirs.flatMap(names)])],
   };

@@ -121,12 +121,31 @@ test('another library for a while, then the former one', t => {
   match(w.skl(['init', w.lib, '--apply']), /new, empty library[\s\S]*Agents: Codex, Claude Code/);
   deepEqual(w.json().projects, {});
   w.skl(['adopt', 'global', 'wiki', '--apply']);
+  // The marks the former library left in a project mean nothing here: its skills are simply new.
+  commit(w.shop);
+  const skills = fs.readdirSync(path.join(w.shop, '.agents/skills')).filter(n => n !== 'wiki').sort();
+  match(w.skl(['add', w.shop, '--apply']), /new, the library does not have it yet/);
+  w.skl(['sync', '--apply']);
+  deepEqual(w.use('shop').filter(n => n !== 'wiki').sort(), skills);
   w.skl(['status', '--check']);
   match(w.skl(['leave', '--apply']), /exists only here/);
   fs.renameSync(w.lib, `${w.lib}-new`);
   fs.renameSync(`${w.lib}-old`, w.lib);
   w.skl(['connect', w.lib, '--apply']);
   w.everythingIsBack();
+});
+
+test('a project taken off the list by hand and added again keeps its skills and its own version', t => {
+  const w = inUse(t);
+  w.skl(['variant', 'build', 'shop', '--apply']);
+  w.skl(['sync', '--apply']);
+  const settings = w.json();
+  delete settings.projects.shop;
+  write(path.join(w.lib, 'skills.json'), JSON.stringify(settings));
+  match(w.skl(['add', w.shop, '--apply']), /shop/);
+  // test comes with build, which needs it.
+  deepEqual(w.use('shop'), ['build@shop']);
+  w.skl(['status', 'shop', '--check']);
 });
 
 test('a skill edited while the library was away is not overwritten', t => {

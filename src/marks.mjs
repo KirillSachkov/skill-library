@@ -5,6 +5,7 @@ import path from 'node:path';
 import { writeWhole } from './files.mjs';
 import { mainFolder } from './folders.mjs';
 import { isFlat } from './config.mjs';
+import { current, has, knows } from './store.mjs';
 
 export const fileOf = root => path.join(isFlat(root) ? root : path.dirname(mainFolder(root)), 'skills.lock.json');
 
@@ -21,6 +22,10 @@ export function read(root) {
   for (const name of doubt) marks.delete(name);
   return marks;
 }
+
+// The marks this library can answer for. A project may bring marks of another library, or of one that is gone:
+// they say nothing about the texts here.
+export const trusted = root => new Map([...read(root)].filter(([name, m]) => knows(name, m.version) || (has(m.key) && current(m.key) === m.version)));
 
 export function write(root, marks) {
   const file = fileOf(root);
