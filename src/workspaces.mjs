@@ -92,7 +92,7 @@ export function workspaceRow(row, place) {
   const next = source && render(name, source);
   const changed = current !== next || Boolean(source?.manual) !== Boolean(stat(client)) ||
     aliases.some(l => !stat(l.at));
-  row.state = changed ? L('Pointer needs an update', 'Обновить указатель') : L('Linked skill', 'Через проект');
+  row.state = !changed ? L('Linked skill', 'Через проект') : current ? L('Pointer needs an update', 'Обновить указатель') : L('Create a pointer', 'Создать указатель');
   if (changed) {
     row.todo = next ? 'install' : 'remove';
     row.write = () => {

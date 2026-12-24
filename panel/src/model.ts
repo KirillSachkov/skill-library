@@ -6,7 +6,7 @@ export const nameOf = (ref: string) => ref.split(/[@/]/).pop()!;
 export const isLibrary = (s: Skill) => s.source !== 'project';
 export const isOwnRef = (ref?: string | null) => /^skills\/[^/@]+$/.test(ref ?? '');
 export const isForeign = (s: Skill) => s.source !== 'project' && s.source !== 'own';
-export const sourceName = (source: string) => (source === 'own' ? L('My skills', 'Свои') : source === 'project' ? L('Live in projects', 'Живут в проектах') : source.replace(/^\w+:\/\/(github\.com\/)?/, ''));
+export const sourceName = (source: string) => (source === 'own' ? L('My skills', 'Свои') : source === 'project' ? L('Only in projects', 'Только в проектах') : source.replace(/^\w+:\/\/(github\.com\/)?/, ''));
 
 export const projectsOf = (s: State) => s.targets.filter(t => t.id !== 'global');
 export const globalOf = (s: State) => s.targets[0];
