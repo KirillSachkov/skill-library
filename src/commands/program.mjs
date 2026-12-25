@@ -7,6 +7,7 @@ import * as cfg from '../config.mjs';
 import * as dev from '../device.mjs';
 import { skillAt } from '../files.mjs';
 import { mainFolder, ownFolder } from '../folders.mjs';
+import { herdr } from '../herdr/place.mjs';
 import { exclusive } from '../journal.mjs';
 import { L } from '../lang.mjs';
 import * as repo from '../library-git.mjs';
@@ -61,6 +62,9 @@ function look() {
   if (waiting) add('bad', 'skills', L(`Skills that differ from the library: ${waiting}`, `Расходятся с библиотекой: ${waiting}`), 'skl sync');
   const open = clashes();
   if (open.length) add('warn', 'merge', L(`Texts to finish by hand: ${open.map(c => c.key).join(', ')}`, `Тексты, которые надо закончить вручную: ${open.map(c => c.key).join(', ')}`), 'skl resolve');
+  const tab = herdr();
+  if (tab === 'on') add('ok', 'herdr', L('The Skills tab stands in Herdr', 'Вкладка «Скиллы» стоит в Herdr'));
+  if (tab === 'old') add('warn', 'herdr', L('The Skills tab in Herdr is of another version', 'Вкладка «Скиллы» в Herdr от другой версии'), 'skl herdr --apply');
   if (!stopped && !waiting) add('ok', 'skills', L('Every skill stands where it should', 'Все скиллы на своих местах'));
   return checks;
 }

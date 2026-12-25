@@ -6,6 +6,7 @@ import * as skills from './commands/skills.mjs';
 import * as targets from './commands/targets.mjs';
 import { update } from './commands/updates.mjs';
 import { usage } from './commands/usage.mjs';
+import { herdr } from './commands/herdr.mjs';
 import * as cfg from './config.mjs';
 import { packageVersion, refreshOwnSkill } from './device.mjs';
 import { fail } from './errors.mjs';
@@ -27,6 +28,7 @@ const COMMANDS = {
   upgrade: { run: program.upgrade, free: true, options: ON, use: '', about: () => L('update the program', 'обновить программу') },
   uninstall: { run: program.uninstall, free: true, options: ON, use: '', about: () => L('leave and remove the program, skills stay', 'отключить и удалить программу, скиллы останутся') },
   ui: { run: ui, options: { port: 'number', 'no-open': true }, use: '', about: () => L('open the panel in the browser', 'открыть панель в браузере') },
+  herdr: { run: herdr, options: ON, use: '[off]', about: () => L('a Skills tab in the window of Herdr, with herdr-kit', 'вкладка «Скиллы» в окне Herdr, где стоит herdr-kit') },
   status: { run: targets.status, options: { check: true }, use: '[target]', about: () => L('what is installed and what differs', 'что стоит и что расходится') },
   usage: { run: usage, options: {}, use: '[target]', about: () => L('how often each skill is loaded and which are not used', 'как часто загружают каждый скилл и какие не используются') },
   sync: { run: targets.runSync, options: { ...ON, only: 'a,b', at: 'folder' }, use: '[target]', about: () => L('bring folders to what is written', 'привести папки к записанному') },
@@ -60,7 +62,7 @@ const COMMANDS = {
 const COMMON = { json: true, library: 'folder', help: true };
 
 function help() {
-  const groups = [['init', 'connect', 'use', 'locate', 'doctor', 'upgrade', 'leave', 'uninstall'], ['ui', 'status', 'usage', 'sync', 'add', 'drop', 'variant', 'settle', 'resolve', 'set', 'forget', 'agents'], ['scan', 'keep', 'find', 'get', 'new', 'adopt', 'rename', 'mode', 'only', 'remove', 'restore', 'check', 'update', 'pack'], ['pull', 'save', 'log', 'undo']];
+  const groups = [['init', 'connect', 'use', 'locate', 'doctor', 'upgrade', 'leave', 'uninstall'], ['ui', 'herdr', 'status', 'usage', 'sync', 'add', 'drop', 'variant', 'settle', 'resolve', 'set', 'forget', 'agents'], ['scan', 'keep', 'find', 'get', 'new', 'adopt', 'rename', 'mode', 'only', 'remove', 'restore', 'check', 'update', 'pack'], ['pull', 'save', 'log', 'undo']];
   const width = 58;
   const lines = groups.map(g => g.map(n => `  ${`skl ${n} ${COMMANDS[n].use}`.trim().padEnd(width)} ${COMMANDS[n].about()}`).join('\n'));
   return `${L('Skill Library – one folder with skills for every agent, project and computer.', 'Skill Library – одна папка со скиллами для всех агентов, проектов и компьютеров.')}

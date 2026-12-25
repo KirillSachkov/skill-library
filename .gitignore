@@ -2,3 +2,5 @@ node_modules/
 .DS_Store
 *.tgz
 *.log
+herdr/**/*.d.ts
+herdr/**/jsconfig.json

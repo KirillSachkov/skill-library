@@ -23,7 +23,8 @@ For the agent that installs, updates or removes it. A command that writes shows 
 3. **Ask whether the user already has a library** in a repository, from another computer. If so, go to “Another computer, or back again”.
 4. **Create the library.** `skl init` shows the folder, the agents it found and the skills that already stand globally; it leaves those alone. The folder is `~/skill-library`; name another one only when the user asks: `skl init <folder>`. `--agents claude-code,codex` chooses agents.
 5. **Check.** `skl doctor` ends without `✗`.
-6. **Set up.** Read `skills/skill-library/setup.md` in the library folder and follow it with the user in this chat. When they want to do it later, give them the phrase for a new chat: “set up my skill library”.
+6. **Offer the tab.** When the user has herdr-kit, `skl herdr` shows a plan: a “Skills” tab in the window of Herdr. Offer it and repeat with `--apply` after a yes.
+7. **Set up.** Read `skills/skill-library/setup.md` in the library folder and follow it with the user in this chat. When they want to do it later, give them the phrase for a new chat: “set up my skill library”.
 
 ## Another computer, or back again
 

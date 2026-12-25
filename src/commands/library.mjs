@@ -7,6 +7,7 @@ import { title } from '../clients.mjs';
 import * as cfg from '../config.mjs';
 import * as dev from '../device.mjs';
 import { fail } from '../errors.mjs';
+import * as herdr from '../herdr/place.mjs';
 import * as journal from '../journal.mjs';
 import { L } from '../lang.mjs';
 import * as repo from '../library-git.mjs';
@@ -77,8 +78,10 @@ export function connect([named], on) {
     const cloned = to === where ? '' : L(` It will be cloned into ${to}.`, ` Она ляжет в ${to}.`);
     return { data: { from: where, to }, say: () => console.log(`${L(`${where} becomes the library of this computer.${cloned} Only the global set will be installed`, `${where} станет библиотекой этого компьютера.${cloned} Поставится только глобальный набор`)}\n${again()}`) };
   }
+  const tab = cfg.device.left?.herdr;
   dev.connect(where, { to: on.to, agents: list(on.agents) });
   validate();
+  if (tab && herdr.herdr() !== 'none') herdr.put();
   const projects = dev.findProjects(list(on.projects) ?? []);
   cfg.saveDevice({ projects: { ...cfg.device.projects, ...projects.found } });
   const answer = sync('global', { apply: true });
@@ -114,6 +117,7 @@ export function use([folder], on) {
   const converted = journal.exclusive(() => {
     const was = dev.move(at, list(on.agents));
     dev.refreshOwnSkill();
+    herdr.refresh();
     return was;
   });
   validate();
@@ -145,7 +149,7 @@ export function goodbye() {
   if (library && !gone) cfg.open();
   const links = !library ? [] : gone ? dev.deadLinks() : dev.links();
   const copies = gone ? [] : links.filter(l => !l.manager).map(l => l.at);
-  const data = { library: library ?? cfg.device.left?.library ?? null, gone, copies, removed: gone ? links : links.filter(l => l.manager).map(l => l.at), folder: library && !gone ? safety() : null, mentions: mentions() };
+  const data = { library: library ?? cfg.device.left?.library ?? null, gone, copies, removed: gone ? links : links.filter(l => l.manager).map(l => l.at), folder: library && !gone ? safety() : null, mentions: mentions(), herdr: ['on', 'old'].includes(herdr.herdr()) };
   return {
     data,
     plan() {
@@ -153,6 +157,7 @@ export function goodbye() {
       else if (library) table([
         [L('stays', 'останется'), L(`every skill of the agents and projects; links become copies: ${copies.length}`, `все скиллы у агентов и в проектах; ссылки станут копиями: ${copies.length}`)],
         [L('deleted', 'удалится'), L(`the skill ${dev.MANAGER}: it serves only this program`, `скилл ${dev.MANAGER}: он нужен только этой программе`)],
+        ...(data.herdr ? [[L('deleted', 'удалится'), L('the Skills tab in Herdr', 'вкладка «Скиллы» в Herdr')]] : []),
       ]);
     },
     keeps() {
@@ -170,6 +175,10 @@ export function finish({ data }) {
   if (!cfg.device.library) return;
   if (data.gone) dev.leaveGone();
   else dev.leave();
+  // Without the library the tab has nothing to show. It comes back with it.
+  if (!data.herdr) return;
+  herdr.take();
+  cfg.saveDevice({ left: { ...cfg.device.left, herdr: true } });
 }
 
 export function leave(_, on) {

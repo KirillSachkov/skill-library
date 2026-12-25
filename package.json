@@ -1,6 +1,6 @@
 {
   "name": "@kirillsachkov/skill-library",
-  "version": "4.1.0",
+  "version": "4.2.0",
   "description": "One folder with skills for every AI agent, project and computer. A command and a local panel.",
   "keywords": [
     "agent-skills",
@@ -27,6 +27,9 @@
     "src",
     "skill",
     "web",
+    "herdr",
+    "!herdr/**/*.d.ts",
+    "!herdr/**/jsconfig.json",
     "README.ru.md",
     "INSTALL.md",
     "INSTALL.ru.md",

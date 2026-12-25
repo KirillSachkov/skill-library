@@ -62,7 +62,7 @@ Agents take a global skill over a project's one with the same name. For a versio
 | Turn the library off for a while, and back | `skl leave`, `skl connect`; the agents keep their skills as files |
 | Remove the program | `skl uninstall`; then take the rule about the library out of the files it lists. The library folder is the user's: delete it only when they ask for exactly that |
 | Undo | `skl undo`, then `skl sync` |
-| Show everything to the user | `skl ui` |
+| Show everything to the user | `skl ui`; as a tab in the window of Herdr `skl herdr`, away with `skl herdr off` |
 
 A place is `global`, a project name or the path to a project folder. `skl help` lists the rest.
 

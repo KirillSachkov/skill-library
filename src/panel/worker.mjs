@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import * as act from '../actions.mjs';
 import { sync, titleOf } from '../apply.mjs';
 import { ALL, title } from '../clients.mjs';
@@ -274,12 +275,26 @@ const ACTIONS = {
   },
 };
 
-try {
-  const { action, ...data } = JSON.parse(fs.readFileSync(0, 'utf8'));
+export function run(action, data) {
   if (!Object.hasOwn(ACTIONS, action)) fail(`? ${action}`);
   cfg.open();
   validate();
-  process.stdout.write(JSON.stringify((await ACTIONS[action](data)) ?? {}));
-} catch (e) {
-  process.stdout.write(JSON.stringify({ error: String(e.stderr || e.message).trim(), reason: e.reason, lang: cfg.languageHere() }));
+  return ACTIONS[action](data);
 }
+// Whoever asks gets the refusal as an answer, in the person's words.
+export async function answer(work) {
+  let result;
+  try {
+    result = (await work()) ?? {};
+  } catch (e) {
+    result = { error: String(e.stderr || e.message).trim(), reason: e.reason, lang: cfg.languageHere() };
+  }
+  process.stdout.write(JSON.stringify(result));
+}
+
+// The tab in Herdr takes the actions from here and has a way in of its own: src/herdr/ask.mjs.
+if (real(process.argv[1] ?? '') === fileURLToPath(import.meta.url))
+  await answer(() => {
+    const { action, ...data } = JSON.parse(fs.readFileSync(0, 'utf8'));
+    return run(action, data);
+  });
