@@ -26,7 +26,8 @@ export const captions = () => {
   return data.topics ? Object.assign({}, ...Object.values(data.topics)) : data;
 };
 
-export function state() {
+// lean: for the tab in Herdr, without the parts that cost much and that it does not show.
+export function state({ lean = false } = {}) {
   const places = plan();
   const words = captions();
   const logs = used.remembered();
@@ -47,7 +48,7 @@ export function state() {
       return { ...about, id, dir, usage: mine ? used.sum([mine]) : null, fp: row.todo ? print(p, row) : null, key: row.take?.key ?? null, rivals: t.rivals.get(row.name)?.map(s => ({ ref: s.ref, above: s.packs.has(GLOBAL) })) };
     });
     seen[t.id] = rows;
-    const git = gitState(t);
+    const git = lean ? null : gitState(t);
     return {
       id: t.id,
       title: label(t),
@@ -112,26 +113,31 @@ export function state() {
   // Only now: the global rows are counted in every project.
   for (const t of targets) for (const r of t.rows) delete r.dir;
 
-  const found = findAgents();
-  const log = entries().filter(e => e.library === LIB).slice(-100).reverse();
-  return {
+  const common = {
     version: packageVersion(),
-    storage: storage(),
     lang: lang(),
-    window: device.window ?? null,
     days: used.DAYS,
-    logs: logs && used.sources(logs).map(a => ({ ...a, title: title(a.id) })),
     library: { path: short(LIB), git: gitOfLibrary() },
     agents: AGENTS.map(aboutAgent),
-    readers: readers().map(g => ({ id: g.id, title: g.agents.map(title).join(', ') })),
-    others: ALL.filter(id => found.includes(id) && !AGENTS.includes(id)).map(aboutAgent),
-    allAgents: ALL.filter(id => !AGENTS.includes(id)).map(id => ({ id, title: title(id) })),
     targets,
     skills: [...skills.values()].sort((a, b) => (a.name < b.name ? -1 : 1)),
     packs: Object.entries(config.packs).map(([id, p]) => ({ id, when: p.when ?? '', skills: p.skills })),
-    sources: Object.entries(lock.sources).map(([id, commit]) => ({ id, commit: commit.slice(0, 7), before: lock.before[id]?.slice(0, 7) ?? null })),
     updates: Object.entries(shown()).map(([id, u]) => ({ id, ...u, common: u.common ?? null })),
     clashes: clashes().map(aboutClash),
+  };
+  if (lean) return common;
+
+  const found = findAgents();
+  const log = entries().filter(e => e.library === LIB).slice(-100).reverse();
+  return {
+    ...common,
+    storage: storage(),
+    window: device.window ?? null,
+    logs: logs && used.sources(logs).map(a => ({ ...a, title: title(a.id) })),
+    readers: readers().map(g => ({ id: g.id, title: g.agents.map(title).join(', ') })),
+    others: ALL.filter(id => found.includes(id) && !AGENTS.includes(id)).map(aboutAgent),
+    allAgents: ALL.filter(id => !AGENTS.includes(id)).map(id => ({ id, title: title(id) })),
+    sources: Object.entries(lock.sources).map(([id, commit]) => ({ id, commit: commit.slice(0, 7), before: lock.before[id]?.slice(0, 7) ?? null })),
     strangers,
     closed: Object.entries(config.closed ?? {}).map(([name, why]) => ({ name, why })),
     trash: trash.list().map(e => ({ id: e.id, name: e.name, at: e.at, copy: Boolean(e.copy || e.local), target: e.target ?? null })),

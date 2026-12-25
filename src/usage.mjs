@@ -11,7 +11,7 @@ export { DAYS, remembered, scan };
 
 const key = p => (process.platform === 'win32' ? p.toLowerCase() : p);
 // A folder as an agent names it, the same place without links in the way, and the original it leads to.
-const names = dir => {
+const namesOf = dir => {
   const parent = real(path.dirname(dir));
   return new Set([dir, parent && path.join(parent, path.basename(dir)), real(dir)].filter(Boolean).map(key));
 };
@@ -19,6 +19,8 @@ const names = dir => {
 // logs: the answer of scan() or remembered(). Returns loads of a row of the plan and a sum of several rows.
 export function counter(logs) {
   const byFolder = new Map();
+  const called = new Map();
+  const names = dir => called.get(dir) ?? called.set(dir, namesOf(dir)).get(dir);
   // Loaded from a folder that is gone: it may be this skill before it moved, or the one of a deleted checkout.
   const lost = new Set();
   for (const load of logs.loads.filter(l => AGENTS.includes(l.agent))) {

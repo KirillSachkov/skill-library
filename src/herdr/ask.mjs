@@ -2,14 +2,17 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import * as act from '../actions.mjs';
 import { ALL, folderOf } from '../clients.mjs';
+import * as skills from '../commands/skills.mjs';
 import * as cfg from '../config.mjs';
-import { PACKAGE } from '../device.mjs';
-import { files, names, skillAt, stat } from '../files.mjs';
+import { packageVersion, PACKAGE } from '../device.mjs';
+import { files, names, skillAt, stat, writeWhole } from '../files.mjs';
 import { mainFolder } from '../folders.mjs';
 import { lang } from '../lang.mjs';
 import { plan, print } from '../plan.mjs';
+import { RULES } from '../scan.mjs';
 import { description, read } from '../skill-file.mjs';
 import { answer, run } from '../panel/worker.mjs';
 
@@ -31,7 +34,7 @@ export function checkout(folder) {
 // Changes whenever something does that the answer depends on: the list and the texts of the library, the skills in the folders,
 // a commit in a project (an edit is taken once it is committed). Reading it costs no plan, so the tab may ask often.
 export function stamp(places) {
-  const sum = createHash('sha1');
+  const sum = createHash('sha1').update(packageVersion());
   const see = p => sum.update(`${p} ${stat(p)?.mtimeMs}\n`);
   const inside = dir => {
     see(dir);
@@ -41,7 +44,9 @@ export function stamp(places) {
   see(path.join(cfg.DEVICE_DIR, 'device.json'));
   see(path.join(cfg.DEVICE_DIR, 'updates.json'));
   if (library) {
-    ['skills.json', 'skills.lock.json', 'captions.json'].forEach(f => see(path.join(library, f)));
+    ['skills.json', 'skills.lock.json', 'captions.json', '.git/index', '.git/logs/HEAD'].forEach(f => see(path.join(library, f)));
+    const far = path.join(library, '.git', 'logs', 'refs', 'remotes', 'origin');
+    if (stat(far)) fs.readdirSync(far).forEach(name => see(path.join(far, name)));
     inside(path.join(library, 'skills'));
   }
   foldersOf(cfg.USER, 'global').forEach(inside);
@@ -64,11 +69,43 @@ export function lying(root, level) {
   return [...seen.values()].sort((a, b) => (a.name < b.name ? -1 : 1));
 }
 
-// The tab reads all of it anew after each change, so what only the big panel shows stays out.
+// The answer of the last time for each folder: while nothing has changed the tab gets it without a plan, also after a restart of Herdr.
+const KEEP = 20;
+const shelf = () => path.join(cfg.CACHE_DIR, 'herdr');
+const slot = folder => path.join(shelf(), `${createHash('sha1').update(folder ?? '').digest('hex').slice(0, 16)}.json`);
+function kept(folder, now) {
+  try {
+    const text = fs.readFileSync(slot(folder), 'utf8');
+    return text.startsWith(`{"stamp":"${now}"`) ? JSON.parse(text) : null;
+  } catch {
+    return null;
+  }
+}
+function keep(folder, answer) {
+  try {
+    writeWhole(slot(folder), JSON.stringify(answer));
+    const old = fs.readdirSync(shelf()).map(f => path.join(shelf(), f)).sort((a, b) => stat(b).mtimeMs - stat(a).mtimeMs).slice(KEEP);
+    old.forEach(f => fs.rmSync(f, { force: true }));
+  } catch {
+    // Without the cache the tab is only slower.
+  }
+}
+
 function lean(state) {
-  for (const key of ['storage', 'logs', 'readers', 'others', 'allAgents', 'agents', 'sources', 'strangers', 'closed', 'trash', 'log', 'rules']) delete state[key];
   for (const t of state.targets) for (const r of t.rows) for (const key of ['seen', 'spared', 'packs', 'usage']) delete r[key];
   return state;
+}
+
+// What will happen in the folders because of one switch, in every place: a pack that comes to all projects takes their own copies away,
+// and gives them back when it leaves. Work that waited before goes on waiting.
+const rowsOf = places => places.flatMap(p => p.rows.filter(r => r.todo || r.code === 'twin-early').map(r => ({ p, r, key: `${p.target.id}\0${r.name}\0${r.todo ?? r.code}` })));
+function following(target, turn) {
+  // Only what stands globally reaches the other places.
+  const only = target === 'global' ? undefined : target;
+  const before = new Set(rowsOf(plan(only)).map(x => x.key));
+  const after = () => rowsOf(plan(only)).filter(x => !before.has(x.key));
+  turn();
+  return after();
 }
 
 const ASKS = {
@@ -77,7 +114,11 @@ const ASKS = {
     const at = folder ? checkout(folder) : null;
     const now = stamp(at ? [at.top, at.project] : []);
     if (now === have) return { same: true };
-    return { stamp: now, lang: cfg.languageHere() ?? lang(), at, here: at && at.top !== cfg.USER ? lying(at.top, 'project') : [], library: lean(run('state', {})) };
+    const last = kept(folder, now);
+    if (last) return last;
+    const answer = { stamp: now, lang: cfg.languageHere() ?? lang(), at, here: at && at.top !== cfg.USER ? lying(at.top, 'project') : [], library: lean(run('state', { lean: true })) };
+    keep(folder, answer);
+    return answer;
   },
   read({ dir }) {
     const body = read(dir).replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, '').trim();
@@ -85,14 +126,36 @@ const ASKS = {
   },
   diff: data => run('diff', data),
   act: ({ action, with: data }) => run(action, data),
-  // A switch: the list is written and the skill takes or leaves its place at once. What else waited there goes on waiting.
+  // A switch: the list is written and the skills take or leave their places at once.
   async turn({ target, item, on }) {
     cfg.open();
-    const before = new Set(plan(target)[0].todo.map(r => r.name));
-    await run('toggle', { target, item, on });
-    const p = plan(target)[0];
-    const rows = p.todo.filter(r => !before.has(r.name)).map(r => ({ target, name: r.name, fp: print(p, r) }));
-    return rows.length ? run('sync', { rows }) : {};
+    // A copy that goes once its global twin stands is taken away by the sync itself.
+    const rows = following(target, () => run('toggle', { target, item, on })).filter(({ r }) => r.todo);
+    return rows.length ? run('sync', { rows: rows.map(({ p, r }) => ({ target: p.target.id, name: r.name, fp: print(p, r) })) }) : {};
+  },
+  // The same switch, only thought through: nothing is written.
+  foresee({ target, item, on }) {
+    cfg.open();
+    const rows = following(target, () => (on ? act.addItem(target, act.entry(item)) : act.dropItem(target, item)));
+    const by = new Map();
+    for (const { p, r } of rows) {
+      const at = by.get(p.target.id) ?? by.set(p.target.id, { id: p.target.id, comes: [], goes: [] }).get(p.target.id);
+      (r.todo === 'install' ? at.comes : at.goes).push(r.name);
+    }
+    return { places: [...by.values()] };
+  },
+  // What a repository holds. It is only downloaded and checked, like `skl get`.
+  source({ address }) {
+    cfg.open();
+    const { data } = skills.get([address], {});
+    fs.rmSync(data.folder, { recursive: true, force: true });
+    return { skills: data.skills.map(({ name, ref, description, flaws, findings, have }) => ({ name, ref, description, flaws: flaws || null, have, findings: findings.map(f => ({ level: f.level, file: f.file, title: RULES[f.rule][1]() })) })) };
+  },
+  // The same way as from a terminal: written down, checked and put in place. agree: the person has seen what the check found.
+  add({ target, refs, agree }) {
+    const done = spawnSync(process.execPath, [path.join(PACKAGE, 'bin', 'skl.mjs'), 'add', target, ...refs, '--apply', '--json', ...(agree ? ['--accept'] : [])], { encoding: 'utf8', windowsHide: true });
+    // 1: something else still waits for a decision.
+    if (![0, 1].includes(done.status)) throw new Error(JSON.parse(done.stdout || '{}').error ?? (done.stderr || done.stdout).trim());
   },
   // The big panel opens the browser itself and ends some time after its page is closed.
   panel() {
@@ -100,7 +163,9 @@ const ASKS = {
   },
 };
 
-await answer(() => {
+await answer(async () => {
   const { ask, ...data } = JSON.parse(process.argv[2]);
-  return ASKS[ask](data);
+  const result = await ASKS[ask](data);
+  // then: the folder on screen. What was done and what it has led to come in one answer.
+  return data.then === undefined ? result : { ...result, now: ASKS.look({ folder: data.then }) };
 });

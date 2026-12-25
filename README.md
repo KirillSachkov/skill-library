@@ -72,9 +72,9 @@ Skills are created, found and installed by the agent: it reads someone's skill b
 
 **Or open it in [Herdr](https://github.com/KirillSachkov/herdr-kit):** `skl herdr --apply` puts a “Skills” tab beside Files and Changes, ⌘⇧S (Ctrl+Shift+S on Linux). It needs herdr-kit 0.7 or newer.
 
-![The Skills tab in Herdr beside a conversation](docs/images/herdr.en.png)
+![The Skills tab in Herdr: Overview, Library and Projects](docs/images/herdr.en.png)
 
-It opens on the project of the thread: what stands there, by packs and one by one, what waits for a sync, and which skill has two texts to choose from. The next sections hold the global skills and the whole library, where a press adds a skill to the project. A skill opens with its text; “Use in the chat” writes its command into the message field. `skl herdr off --apply` takes the tab away.
+**Overview** says what needs you, with one Sync button and a line to every project. **Library** holds the skills and packs: all of them, those of the thread's project or the global ones, by author, by pack or as a list. **+** adds a skill to the project, and the one beside the search takes skills from a repository after a check. **Projects** is a card for each project. A skill opens in a window with its text, the places where it stands and, when a project has changed it, the difference; “Use in the chat” writes its command into the message field. A pack, and anything that goes to all projects, first shows what will come and what will go. `skl herdr off --apply` takes the tab away.
 
 **Or use the command:**
 

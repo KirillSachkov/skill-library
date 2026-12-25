@@ -1,7 +1,7 @@
 // What the tab in Herdr makes of the library's answer.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { answers, call, catalogue, comes, differs, folderIn, found, groups, loose, many, news, packs, placeOf, search, searched, standsIn, stuck, useOf, waiting } from '../herdr/skill-library/shelf.js';
+import { answers, asked, call, comes, consequences, differs, favourites, folded, folderIn, found, gitText, groups, loose, many, news, packs, packStands, pending, placeOf, placesIn, rowsOf, search, share, standing, standsIn, stuck, unused, useOf, waiting } from '../herdr/skill-library/shelf.js';
 
 const expect = got => ({ toEqual: want => assert.deepEqual(got, want), toBe: want => assert.strictEqual(got, want) });
 
@@ -64,17 +64,54 @@ test('where a skill stands, and packs as switches', () => {
   expect(packs(s, all).map(p => [p.id, p.on, p.above])).toEqual([['base', true, false], ['code', false, false]]);
 });
 
-test('the library goes by authors, and the search looks for every word', () => {
-  const s = state([all], { updates: [{ id: 'a/b', skills: [] }, { id: 'c/d', skills: [{ ref: 'tdd' }] }] }), l = catalogue(s);
-  expect(l.map(g => [g.title, g.lines.length])).toEqual([['My own', 3], ['someone/skills', 1]]);
-  expect(searched(l, 'use tdd').map(g => g.title)).toEqual(['someone/skills']);
-  expect(searched(l, '')).toBe(l);
-  expect(search([{ name: 'a', caption: 'about notes' }, { name: 'notes', caption: '' }], 'NOTES').map(x => x.name)).toEqual(['notes', 'a']);
-  expect(news(s).map(u => u.id)).toEqual(['c/d']);
+test('the search looks for every word, and news without changes are none', () => {
+  const lines = [{ name: 'a', caption: 'about notes', more: 'for a team' }, { name: 'notes', caption: '' }];
+  expect([search(lines, 'NOTES'), search(lines, 'team notes'), search(lines, '  ')].map(l => l.map(x => x.name))).toEqual([['notes', 'a'], ['a'], ['a', 'notes']]);
+  expect(news(state([all], { updates: [{ id: 'a/b', skills: [] }, { id: 'c/d', skills: [{ ref: 'tdd' }] }] })).map(u => u.id)).toEqual(['c/d']);
 });
 
 test("its use, and how it's called", () => {
   const s = state([all]);
   expect([useOf(s, skill('a', { usage: { state: 'used', count: 2 } })), useOf(s, skill('a', { usage: { state: 'unused', count: 0 } })), useOf(s, skill('a'))]).toEqual(['used 2 times in 30 days', 'never used', '']);
   expect([call('tdd', 'claude'), call('tdd', 'codex')]).toEqual(['/tdd ', '$tdd ']);
+});
+
+test('the scope chooses the places, and what waits is told once a skill', () => {
+  const shop = place('shop', { rows: [row('tdd', { todo: 'install', state: 'not there', fp: '1' }), row('review', { code: 'edited', stop: true })] });
+  const cart = place('cart', { rows: [row('tdd', { todo: 'install', state: 'not there', fp: '2' })] });
+  const s = state([all, shop, cart], { clashes: [{ key: 'deploy', place: 'cart' }, { key: 'notes', place: null }] });
+  expect([placesIn(s, 'all', shop), placesIn(s, 'here', shop), placesIn(s, 'global', shop), placesIn(s, 'here', null)].map(l => l.map(p => p.id))).toEqual([['global', 'shop', 'cart'], ['shop'], ['global'], []]);
+  const list = pending(s.targets);
+  expect(list.map(x => [x.name, x.places])).toEqual([['tdd', ['shop', 'cart']]]);
+  expect(rowsOf(list)).toEqual([{ target: 'shop', name: 'tdd', fp: '1' }, { target: 'cart', name: 'tdd', fp: '2' }]);
+  expect([asked(s, s.targets), asked(s, [shop]), asked(s, [all])].map(l => l.map(x => x.key))).toEqual([['shop/review', 'merge/deploy', 'merge/notes'], ['shop/review'], ['merge/notes']]);
+});
+
+test('what stands and what could, folded by where it comes from', () => {
+  const shop = place('shop', { packs: ['code'], want: [want('tdd', 'code'), want('deploy')], rows: [row('tdd'), row('deploy', { todo: 'install' })] });
+  const s = state([all, shop]);
+  const seen = (scope, here) => Object.values(standing(s, scope, here)).map(l => l.map(x => `${x.name}: ${x.by.title}`));
+  expect(seen('all')).toEqual([['notes: My own', 'tdd: someone/skills', 'deploy: My own'], ['review: My own']]);
+  // What waits for a sync stands in the list of its own.
+  expect(seen('here', shop)).toEqual([['tdd: Pack code'], ['notes: My own', 'review: My own']]);
+  expect(standing(s, 'here', shop).out.map(x => x.above)).toEqual([true, false]);
+  expect(standing(s, 'here', null, [{ name: 'lint', description: 'Checks', byName: false, path: '/p' }]).in.map(x => x.by.title)).toEqual(['Only here']);
+  expect(folded(standing(s, 'all').in).map(g => [g.title, g.lines.length])).toEqual([['My own', 2], ['someone/skills', 1]]);
+  expect(packStands(s, 'code').map(p => p.id)).toEqual(['shop']);
+});
+
+test('what a switch leads to, in words', () => {
+  const s = state([all, place('shop'), place('cart')]);
+  const said = places => consequences(s, places).map(x => [x.kind, x.title, x.where, x.what]);
+  expect(said([{ id: 'global', comes: ['a', 'b'], goes: [] }, { id: 'shop', comes: [], goes: ['a', 'b'] }, { id: 'cart', comes: [], goes: ['a', 'b'] }])).toEqual([['comes', 'Comes: 2 skills', 'globally', 'a, b'], ['goes', 'Own copies go, the global ones serve instead: 2 skills', 'shop, cart', 'a, b']]);
+  expect(said([{ id: 'shop', comes: [], goes: ['a', 'b', 'c', 'd', 'e'] }])).toEqual([['goes', 'Goes: 5 skills', 'shop', 'a, b, c and 2 more']]);
+  expect(said([])).toEqual([]);
+});
+
+test('numbers and the Git of the library', () => {
+  const s = state([all], { skills: [skill('a', { usage: { count: 2, state: 'used' } }), skill('b', { usage: { count: 7, state: 'used' } }), skill('c', { usage: { count: 0, state: 'unused' } }), skill('d')] });
+  expect([favourites(s).map(x => x.id), unused(s).map(x => x.id)]).toEqual([['b', 'a'], ['c']]);
+  expect([share({ chars: 30, limit: 60 }), share({ chars: 30, limit: null })]).toEqual([50, null]);
+  const git = more => gitText({ own: true, dirty: [], ahead: 0, behind: 0, ...more });
+  expect([git({}), git({ dirty: ['x'], behind: 2 }), git({ behind: 1 }), git({ own: false, project: 'hub' }), gitText(null)].map(x => [x.text, x.act])).toEqual([['saved', null], ['unsaved: 1 · ↓2', 'save'], ['↓1', 'pull'], ['inside hub', null], ['not in Git', null]]);
 });

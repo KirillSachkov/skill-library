@@ -163,17 +163,6 @@ export function search(lines, text) {
   });
   return [...hit.filter(named), ...hit.filter(x => !named(x))];
 }
-export const searched = (list, text) => (text ? list.map(g => ({ ...g, lines: search(g.lines, text) })).filter(g => g.lines.length) : list);
-// By who wrote them, the person's own first.
-export function catalogue(s) {
-  const by = new Map();
-  for (const x of s.skills) {
-    const author = x.author ?? '';
-    if (!by.has(author)) by.set(author, []);
-    by.get(author).push({ key: x.id, name: x.id, call: x.name, id: x.id, caption: x.caption || x.description, more: x.description, byName: x.byName, path: null, up: null });
-  }
-  return [...by].sort(([a], [b]) => Number(Boolean(a)) - Number(Boolean(b)) || a.localeCompare(b)).map(([author, lines]) => ({ id: `by-${author}`, title: author || L('My own', 'Свои'), lines }));
-}
 // What authors have changed and the person has not taken yet.
 export const news = s => s.updates.filter(u => u.skills.length);
 
@@ -190,3 +179,86 @@ export const askMerge = c =>
     `Finish merging the skill ${c.key}: in ${c.path} (${c.files.join(', ')}) both texts stand between the marks <<<<<<< and >>>>>>>. Keep the sense of both, remove the marks, show me the result, then run: skl resolve ${c.key} --apply`,
     `Закончи слияние скилла ${c.key}: в ${c.path} (${c.files.join(', ')}) оба текста стоят между метками <<<<<<< и >>>>>>>. Сохрани смысл обоих, убери метки, покажи мне результат, потом запусти: skl resolve ${c.key} --apply`,
   );
+
+// --- The whole picture
+
+// scope: "all" – every place, "here" – the project on show, "global".
+export const placesIn = (s, scope, here) => (scope === 'all' ? s.targets : scope === 'global' ? [globalOf(s)] : here ? [here] : []).filter(Boolean);
+// What only a person can answer: a skill that differs, or two texts to finish.
+export const asked = (s, places) => [
+  ...places.flatMap(at => stuck(at).map(row => ({ key: `${at.id}/${row.name}`, at, row }))),
+  ...s.clashes.filter(c => places.some(p => p.id === (c.place ?? GLOBAL))).map(c => ({ key: `merge/${c.key}`, clash: c })),
+];
+// What a sync will do, a skill a line however many places it goes to.
+export function pending(places) {
+  const by = new Map();
+  for (const at of places)
+    for (const r of waiting(at)) {
+      const key = `${r.name}/${r.todo}`;
+      const x = by.get(key) ?? by.set(key, { key, id: r.id, name: r.ref ?? r.name, call: r.name, path: r.path, state: r.state, places: [], rows: [] }).get(key);
+      x.places.push(titleOf(at));
+      x.rows.push({ target: at.id, name: r.name, fp: r.fp });
+    }
+  return [...by.values()];
+}
+export const rowsOf = list => list.flatMap(x => x.rows);
+const line = (x, by) => ({ key: x.id, name: x.id, call: x.name, id: x.id, caption: x.caption || x.description, more: x.description, byName: x.byName, path: null, up: null, by });
+// The skills that stand in the scope and those that could: { in, out }, each line with the group it folds into.
+export function standing(s, scope, here, lying = []) {
+  const author = x => ({ id: `by-${x.author ?? ''}`, title: x.author || L('My own', 'Свои') });
+  if (scope === 'all') {
+    const used = new Set(s.targets.flatMap(t => t.want.map(w => w.ref)));
+    const [stands, rest] = [[], []];
+    for (const x of s.skills) (used.has(x.id) ? stands : rest).push(line(x, author(x)));
+    return { in: stands, out: rest };
+  }
+  const place = scope === 'global' ? globalOf(s) : here;
+  if (!place) return { in: found(lying, 'here', L('Only here', 'Только здесь')).flatMap(g => g.lines.map(x => ({ ...x, by: { id: g.id, title: g.title } }))), out: [] };
+  const lines = groups(s, place, lying).filter(g => g.id !== 'leave').flatMap(g => g.lines.map(x => ({ ...x, by: { id: g.id, title: g.id.startsWith('pack-') ? L(`Pack ${g.title}`, `Пак ${g.title}`) : g.title } })));
+  const have = new Set([...lines.map(x => x.id), ...stuck(place).map(r => r.id)]);
+  const wait = new Set(waiting(place).map(r => r.name));
+  return { in: lines.filter(x => !wait.has(x.call)), out: s.skills.filter(x => !have.has(x.id) && standsIn(s, place, x.id) !== 'here').map(x => ({ ...line(x, author(x)), above: standsIn(s, place, x.id) === 'global' })) };
+}
+export const unused = s => s.skills.filter(x => x.usage?.state === 'unused');
+export const favourites = (s, n = 5) => s.skills.filter(x => x.usage?.count).sort((a, b) => b.usage.count - a.usage.count).slice(0, n);
+// Lines under the names they share, in the order the names came.
+export function folded(lines) {
+  const by = new Map();
+  for (const x of lines) (by.get(x.by.id) ?? by.set(x.by.id, { ...x.by, lines: [] }).get(x.by.id)).lines.push(x);
+  return [...by.values()].sort((a, b) => Number(b.id === 'by-') - Number(a.id === 'by-'));
+}
+// Where a pack stands.
+export const packStands = (s, id) => s.targets.filter(t => t.packs.includes(id));
+// How much of an agent's list of skills the descriptions take, in percent.
+export const share = u => (u.limit ? Math.round((u.chars / u.limit) * 100) : null);
+
+// --- What a switch leads to, in words
+
+const names = list => (list.length > 3 ? `${list.slice(0, 3).join(', ')} ${L(`and ${list.length - 3} more`, `и ещё ${list.length - 3}`)}` : list.join(', '));
+// "to shop", "from every project".
+export const into = at => (at.id === GLOBAL ? L('every project', 'все проекты') : at.title);
+export const outOf = at => (at.id === GLOBAL ? L('every project', 'всех проектов') : at.title);
+export function consequences(s, places) {
+  const wide = places.some(p => p.id === GLOBAL && p.comes.length);
+  const title = id => (id === GLOBAL ? L('globally', 'глобально') : s.targets.find(t => t.id === id)?.title ?? id);
+  const skills = n => L(count(n, ['skill', 'skills'], ['', '', '']), count(n, ['', ''], ['скилл', 'скилла', 'скиллов']));
+  const out = [];
+  for (const kind of ['comes', 'goes']) {
+    // Places where the same happens share a line.
+    const by = new Map();
+    for (const p of places) if (p[kind].length) (by.get(p[kind].join()) ?? by.set(p[kind].join(), { list: p[kind], at: [] }).get(p[kind].join())).at.push(title(p.id));
+    for (const { list, at } of by.values())
+      out.push({ kind, title: kind === 'comes' ? L(`Comes: ${skills(list.length)}`, `Встанет: ${skills(list.length)}`) : wide ? L(`Own copies go, the global ones serve instead: ${skills(list.length)}`, `Уйдут свои копии, вместо них глобальные: ${skills(list.length)}`) : L(`Goes: ${skills(list.length)}`, `Уйдёт: ${skills(list.length)}`), where: names(at), what: names(list) });
+  }
+  return out;
+}
+
+// --- The library's own Git
+
+export function gitText(git) {
+  if (!git) return { text: L('not in Git', 'не в Git'), act: null };
+  if (!git.own) return { text: L(`inside ${git.project}`, `внутри ${git.project}`), act: null };
+  const parts = [git.dirty.length && L(`unsaved: ${git.dirty.length}`, `не сохранено: ${git.dirty.length}`), git.ahead && `↑${git.ahead}`, git.behind && `↓${git.behind}`].filter(Boolean);
+  // With unsaved changes nothing can be fetched, so saving goes first.
+  return { text: parts.join(' · ') || L('saved', 'сохранена'), act: git.dirty.length || git.ahead ? 'save' : git.behind ? 'pull' : null, waits: parts.length > 0 };
+}

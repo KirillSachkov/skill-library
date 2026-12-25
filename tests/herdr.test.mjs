@@ -67,6 +67,52 @@ test('a switch puts its skill in place and leaves the rest waiting', t => {
   deepEqual(w.use('shop'), ['pack:dev']);
 });
 
+test('a pack for all projects tells first what it changes, and gives the copies back when it leaves', t => {
+  const w = world(t);
+  w.ready();
+  const ask = asker(w);
+  const own = () => [exists(w.at(w.shop, 'build')), exists(w.at(w.shop, 'test')), exists(w.at(w.user, 'build'))];
+  const before = [w.json(), own()];
+  const both = ['build', 'test'];
+  // Only thought through.
+  deepEqual(ask('foresee', { target: 'global', item: 'pack:dev', on: true }).places, [{ id: 'global', comes: both, goes: [] }, { id: 'shop', comes: [], goes: both }]);
+  deepEqual([w.json(), own()], before);
+  ask('turn', { target: 'global', item: 'pack:dev', on: true });
+  deepEqual(own(), [false, false, true]);
+  deepEqual(ask('foresee', { target: 'global', item: 'pack:dev', on: false }).places, [{ id: 'global', comes: [], goes: both }, { id: 'shop', comes: both, goes: [] }]);
+  ask('turn', { target: 'global', item: 'pack:dev', on: false });
+  deepEqual([w.json(), own()], before);
+});
+
+test('what was done comes with what is there now, and an unchanged library is not worked out twice', t => {
+  const w = world(t);
+  w.ready();
+  const ask = asker(w);
+  const { now } = ask('turn', { target: 'shop', item: 'wiki', on: true, then: w.shop });
+  ok(now.library.targets.find(p => p.id === 'shop').want.some(x => x.ref === 'wiki'));
+  const kept = fs.readdirSync(path.join(w.root, 'cache', 'herdr')).map(f => path.join(w.root, 'cache', 'herdr', f));
+  equal(kept.length, 1);
+  // The kept answer is given as it is while the folders are the same, and never after a change.
+  write(kept[0], read(kept[0]).replace('"days":30', '"days":31'));
+  equal(ask('look', { folder: w.shop }).library.days, 31);
+  skill(w.at(w.shop, 'late'));
+  equal(ask('look', { folder: w.shop }).library.days, 30);
+  write(kept[0], 'broken');
+  equal(ask('look', { folder: w.shop }).library.days, 30);
+});
+
+test('skills of a repository are looked at first, then taken', t => {
+  const w = world(t);
+  const ask = asker(w);
+  const { skills } = ask('source', { address: w.src });
+  deepEqual(skills.map(x => [x.name, x.have]), [['build', true], ['plan', false], ['test', true]]);
+  const { ref } = skills[1];
+  const { now } = ask('add', { target: 'shop', refs: [ref], then: w.shop });
+  ok(exists(w.at(w.shop, 'plan')) && now.library.skills.some(x => x.id === 'plan'));
+  ok(ask('add', { target: 'shop', refs: [`${w.src}@nothing`] }).error);
+  ok(ask('source', { address: `${w.src}-gone` }).error);
+});
+
 test('the text of a skill, a comparison and any action of the panel', t => {
   const w = world(t);
   w.ready();
