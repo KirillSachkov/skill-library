@@ -47,7 +47,9 @@ test('a thread in a worktree belongs to the project it was made from', t => {
   git(w.site, 'worktree', 'add', '-q', tree);
   skill(w.claude(tree, 'pages'), 'v1', 'disable-model-invocation: true\n');
   const seen = asker(w)('look', { folder: tree });
-  deepEqual([seen.at, seen.here.map(x => [x.name, x.byName])], [{ top: tree, project: w.site }, [['pages', true]]]);
+  // Git writes the whole path of the project, on Windows the temporary folder has a short one, too.
+  const whole = fs.realpathSync.native;
+  deepEqual([seen.at.top, whole(seen.at.project), seen.here.map(x => [x.name, x.byName])], [tree, whole(w.site), [['pages', true]]]);
   const plain = path.join(w.root, 'plain');
   fs.mkdirSync(plain);
   deepEqual(asker(w)('look', { folder: plain }).at, { top: plain, project: plain });
