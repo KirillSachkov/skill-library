@@ -160,3 +160,18 @@ test('the tab leaves with the library and comes back with it', t => {
   w.skl(['connect', w.lib, '--apply']);
   deepEqual([tabs(w).at(-1), exists(mod(w, 'main.js'))], ['skill-library', true]);
 });
+
+test('the tab remembers a Node.js that stays when the terminal closes', t => {
+  const w = world(t);
+  kit(w);
+  const node = process.platform === 'win32' ? 'node.exe' : path.join('bin', 'node');
+  const chosen = path.join(w.root, 'fnm', 'aliases', 'default');
+  const terminal = path.join(w.root, 'fnm_multishells', '1_2');
+  write(path.join(chosen, node), '');
+  fs.mkdirSync(path.dirname(terminal));
+  fs.symlinkSync(chosen, terminal, 'junction');
+  w.path = [path.dirname(path.join(terminal, node)), w.path].join(path.delimiter);
+  w.skl(['herdr', '--apply']);
+  const place = JSON.parse(read(mod(w, 'place.js')).replace(/^[^{]*/, '').replace(/;\s*$/, ''));
+  equal(place.node.toLowerCase(), path.join(chosen, node).toLowerCase());
+});

@@ -30,8 +30,13 @@ const TAB = {
 };
 const find = (node, id) => (node?.id === id ? node : (node?.children ?? []).map(c => find(c, id)).find(Boolean));
 
+// fnm gives each terminal a folder of its own, a link to the chosen Node.js that goes away with the terminal.
+const lasting = file => {
+  const own = file.match(/^.*[\\/]fnm_multishells[\\/][^\\/]+/)?.[0];
+  return own ? path.join(path.resolve(path.dirname(own), fs.readlinkSync(own)), file.slice(own.length)) : file;
+};
 // Where the mod finds the program. The path from PATH outlives an update of Node.js, the one of this process may not.
-const where = () => `// Written by skl.\nexport default ${JSON.stringify({ node: onPath('node') ?? process.execPath, ask: path.join(PACKAGE, 'src', 'herdr', 'ask.mjs'), lang: cfg.languageHere() ?? lang() }, null, 2)};\n`;
+const where = () => `// Written by skl.\nexport default ${JSON.stringify({ node: lasting(onPath('node') ?? process.execPath), ask: path.join(PACKAGE, 'src', 'herdr', 'ask.mjs'), lang: cfg.languageHere() ?? lang() }, null, 2)};\n`;
 // Herdr puts its own types beside a mod, for whoever edits it.
 const modFiles = dir => files(dir).filter(f => !f.endsWith('.d.ts') && f !== 'jsconfig.json');
 const shipped = () => new Map(modFiles(FROM).map(f => [f, f === 'place.js' ? Buffer.from(where()) : fs.readFileSync(path.join(FROM, f))]));
