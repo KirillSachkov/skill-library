@@ -13,7 +13,7 @@ import { address, EDITS, expand, isAddress, isMinus, isPack, nameIn, packItem, p
 import { accept, open, scan } from './scan.mjs';
 import { declaredName, description as says, details, rename as renameFile, setManual } from './skill-file.mjs';
 import { git, remoteOf, withNotices } from './sources.mjs';
-import { clashes, closeClash, current, draft, freeKey, has, keys, marksLeft, merge, openClash, OWN, ownDir, remember, sourceDir, stage, version } from './store.mjs';
+import { clashes, closeClash, current, draft, freeKey, has, keys, marksLeft, merge, openClash, OWN, ownDir, packDir, PACKS, PUBLIC, remember, sourceDir, stage, stagePack, version } from './store.mjs';
 import { msg } from './texts.mjs';
 import * as trash from './trash.mjs';
 
@@ -210,6 +210,10 @@ export function packRename(from, to) {
   if (config.packs[to]) fail(L(`Pack ${to} exists`, `Пак ${to} уже есть`));
   config.packs = Object.fromEntries(Object.entries(config.packs).map(([k, v]) => [k === from ? to : k, v]));
   for (const id of ids()) setRow(id, row(id).map(i => (i === packItem(from) ? packItem(to) : i)));
+  if (!packDir(from)) return;
+  if (packDir(to)) fail(L(`${PACKS}/${to} is taken by files of another pack`, `В ${PACKS}/${to} лежат файлы другого пака`));
+  stagePack(to, draft(to, packDir(from)));
+  stagePack(from, null);
 }
 const ids = () => ['global', ...Object.keys(config.projects)];
 export const packPlaces = name => ids().filter(id => row(id).includes(packItem(name)));
@@ -219,6 +223,7 @@ export function packDelete(name, unpack) {
   for (const id of packPlaces(name))
     setRow(id, [...new Set(row(id).flatMap(i => (i !== packItem(name) ? [i] : unpack ? skills : [])))]);
   delete config.packs[name];
+  if (packDir(name)) stagePack(name, null);
   for (const id of ids()) dropIdle(id);
 }
 // Minuses that only made sense with the pack go with it.
@@ -284,6 +289,15 @@ export function variant(key, id) {
   lock.origins[mine] = { from: key, base: current(key) };
   if (config.only?.[key]) setOnly(mine, config.only[key]);
   addItem(id, mine);
+  return mine;
+}
+
+// A version for everybody: public packs give it out in place of the skill, and here nothing changes.
+export function publicVersion(key) {
+  const mine = `${nameIn(key)}@${PUBLIC}`;
+  if (has(mine)) fail(L(`${OWN}/${mine} exists, edit it there`, `${OWN}/${mine} уже есть, правь его там`));
+  stage(mine, draft(mine, sourceDir(key)));
+  lock.origins[mine] = { from: key, base: current(key) };
   return mine;
 }
 

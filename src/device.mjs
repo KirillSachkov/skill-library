@@ -254,7 +254,7 @@ export const storage = () => [
 
 // Everything the program keeps on this computer apart from the library: settings, journal, trash, downloaded skills.
 const RECORDS = ['device.json', 'journal.jsonl', 'updates.json', 'trash', 'merge', 'busy'];
-const CACHED = ['sources', 'versions', 'usage.json', 'opened.json'];
+const CACHED = ['sources', 'versions', 'published', 'usage.json', 'opened.json'];
 export function forgetComputer() {
   for (const [dir, list] of [[cfg.DEVICE_DIR, RECORDS], [cfg.CACHE_DIR, CACHED]]) {
     for (const name of list) fs.rmSync(path.join(dir, name), { recursive: true, force: true });

@@ -49,6 +49,8 @@ export function world(t, { library = 'inside' } = {}) {
     author: path.join(root, 'author'),
     config: path.join(root, 'config'),
     lang: 'en',
+    // More variables for the command, for one test.
+    vars: {},
     path: process.env.PATH,
   };
   // "inside": the library is a folder of the hub project, "own": it has its own repository.
@@ -99,6 +101,7 @@ export function world(t, { library = 'inside' } = {}) {
     GIT_AUTHOR_EMAIL: 't@example.com',
     GIT_COMMITTER_NAME: 't',
     GIT_COMMITTER_EMAIL: 't@example.com',
+    ...w.vars,
   });
   // Runs the command and checks its exit code: skl(['status'], 1)
   w.skl = (args, code = 0) => {
@@ -140,6 +143,29 @@ export function world(t, { library = 'inside' } = {}) {
   w.installed = (dir, name) => {
     assert.equal(fs.realpathSync(w.at(dir, name)), fs.realpathSync(w.claude(dir, name)));
     return read(path.join(w.at(dir, name), 'SKILL.md'));
+  };
+  // An empty repository somewhere else, in place of GitHub. files() – what lies there: path → text.
+  w.remote = (name = 'public', branch = 'main') => {
+    const dir = path.join(root, 'remote', `${name}.git`);
+    fs.mkdirSync(dir, { recursive: true });
+    git(dir, 'init', '-q', '--bare', '-b', branch);
+    const list = () => git(dir, 'ls-tree', '-r', '--name-only', 'HEAD').split('\n');
+    return {
+      dir,
+      to: pathToFileURL(dir).href,
+      list,
+      read: file => git(dir, 'show', `HEAD:${file}`),
+      log: () => git(dir, 'log', '--format=%s').split('\n').filter(Boolean),
+      git: (...args) => git(dir, ...args),
+      // Somebody else changes the repository.
+      change(edit) {
+        const at = fs.mkdtempSync(path.join(root, 'clone-'));
+        git(at, 'clone', '-q', pathToFileURL(dir).href, '.');
+        edit(at);
+        commit(at);
+        git(at, 'push', '-q', 'origin', 'HEAD');
+      },
+    };
   };
   // Another author with a skill named build.
   w.rival = () => {

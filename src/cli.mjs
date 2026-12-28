@@ -35,7 +35,7 @@ const COMMANDS = {
   add: { run: targets.add, options: { ...ON, name: 'name', flat: true, accept: true }, use: '<target> [pack|skill]...', about: () => L('install; a new project is named by its folder', 'поставить; новый проект назови его папкой') },
   drop: { run: targets.drop, options: { ...ON, to: 'a,b', from: 'folder' }, use: '<target> <pack|skill>...', about: () => L('take away; --to moves to projects', 'убрать; --to переносит в проекты') },
   settle: { run: targets.settle, options: { ...ON, keep: 'all|here|library', from: 'folder' }, use: '<target> <skill>', about: () => L('a project changed a skill: for all, for it alone, or take the library text', 'проект изменил скилл: для всех, только здесь или вернуть текст библиотеки') },
-  variant: { run: targets.variant, options: ON, use: '<skill> <project>', about: () => L('a version of the skill for one project', 'своя версия скилла для одного проекта') },
+  variant: { run: targets.variant, options: ON, use: '<skill> <project|public>', about: () => L('a version of the skill for one project or for public packs', 'своя версия скилла для одного проекта или для публичных паков') },
   resolve: { run: targets.resolve, options: ON, use: '[skill]', about: () => L('take a text merged by hand', 'принять текст, слитый вручную') },
   set: { run: targets.set, options: ON, use: '<project|global> <option> <value>', about: () => L('files links|copies, edits ask|take|leave, store yes|no', 'files links|copies, edits ask|take|leave, store yes|no') },
   forget: { run: targets.forget, options: { ...ON, remove: true }, use: '<project>', about: () => L('stop managing a project', 'снять проект с управления') },
@@ -53,7 +53,7 @@ const COMMANDS = {
   restore: { run: skills.restore, options: ON, use: '[skill]', about: () => L('the trash and the way back from it', 'корзина и возврат из неё') },
   check: { run: skills.check, options: { accept: true }, use: '[skill]...', about: () => L('look for dangerous places', 'искать опасные места') },
   update: { run: update, options: { ...ON, back: true, skip: true }, use: '[source|skill]', about: () => L('news from authors and from common skills', 'новое у авторов и в общих скиллах') },
-  pack: { run: pack, options: { ...ON, when: 'text', accept: true, remove: true, unpack: true }, use: 'new|add|drop|edit|rename|delete <pack> [skill]...', about: () => L('sets of skills', 'наборы скиллов') },
+  pack: { run: pack, options: { ...ON, when: 'text', accept: true, remove: true, unpack: true, to: 'owner/repo', private: true, license: 'MIT|file', off: true }, use: 'new|add|drop|edit|rename|delete|publish <pack> [skill]...', about: () => L('sets of skills; publish gives a pack a repository for everybody', 'наборы скиллов; publish – публичный репозиторий пака') },
   pull: { run: library.pull, options: {}, use: '', about: () => L('fetch the library, if it has its own repository', 'забрать библиотеку, если у неё свой репозиторий') },
   save: { run: library.save, options: { ...ON, message: 'text' }, use: '', about: () => L('commit and push the library', 'сохранить библиотеку в Git') },
   log: { run: library.log, options: {}, use: '[count]', about: () => L('what was done', 'что делалось') },
@@ -63,7 +63,7 @@ const COMMON = { json: true, library: 'folder', help: true };
 
 function help() {
   const groups = [['init', 'connect', 'use', 'locate', 'doctor', 'upgrade', 'leave', 'uninstall'], ['ui', 'herdr', 'status', 'usage', 'sync', 'add', 'drop', 'variant', 'settle', 'resolve', 'set', 'forget', 'agents'], ['scan', 'keep', 'find', 'get', 'new', 'adopt', 'rename', 'mode', 'only', 'remove', 'restore', 'check', 'update', 'pack'], ['pull', 'save', 'log', 'undo']];
-  const width = 58;
+  const width = 66;
   const lines = groups.map(g => g.map(n => `  ${`skl ${n} ${COMMANDS[n].use}`.trim().padEnd(width)} ${COMMANDS[n].about()}`).join('\n'));
   return `${L('Skill Library – one folder with skills for every agent, project and computer.', 'Skill Library – одна папка со скиллами для всех агентов, проектов и компьютеров.')}
 
