@@ -2,11 +2,11 @@
 // Each draws its own frame. What changes something goes to the tab as a job (store.js), so it outlives the window.
 import { div } from 'gpui-kit';
 import { h_flex, v_flex, Input, InputState, TextView } from 'gpui-base';
-import { checking, closeOverlay, exec, home, settings, shared, theme, window } from 'herdr';
-import { bones, button, dot, FONT, hue, icon, iconButton, knob, lane, pill, quiet, row, spinner, tab } from './parts.js';
-import { answers, askMerge, call, comes, consequences, differs, folderIn, GLOBAL, globalOf, into, news, outOf, placeOf, skillOf, standsIn, stuck, titleOf, useOf } from './shelf.js';
-import { act, ask, busy, openFile, store, switchOn, tell, watch, wished, work } from './store.js';
-import { takeNews, turn } from './panel.js';
+import { checking, closeOverlay, home, settings, shared, theme, window } from 'herdr';
+import { bones, button, dot, FONT, hue, icon, iconButton, knob, lane, pill, quiet, row, seal, spinner, tab } from './parts.js';
+import { answers, askMerge, call, comes, consequences, differs, folderIn, GLOBAL, globalOf, into, lagText, news, newsText, outOf, placeOf, planPage, publicOf, skillOf, standsIn, stuck, titleOf, useOf } from './shelf.js';
+import { act, ask, busy, openFile, openLink, openPanel, store, switchOn, tell, watch, wished, work } from './store.js';
+import { sendButton, takeNews, turn } from './panel.js';
 import { count, L } from './words.js';
 
 // How long an answer that takes a text away waits for its second press, and lines of a comparison shown at most.
@@ -184,7 +184,7 @@ export class Card {
     const ready = agent && (x ? standsIn(s, mine, x.id) : p.path && at === mine);
     const link = url => {
       const to = url.split('#')[0];
-      if (/^[a-z][a-z+.-]*:/i.test(url)) exec(window()?.platform === 'macos' ? 'open' : 'xdg-open', [url]).catch(() => {});
+      if (/^[a-z][a-z+.-]*:/i.test(url)) openLink(url);
       else if (to) this.leave(to.startsWith('/') ? to : `${dir}/${to.replace(/^\.\//, '')}`);
     };
     const body = {
@@ -275,13 +275,16 @@ export class Card {
   pack(t, s) {
     const x = s.packs.find(q => q.id === this.p.id);
     if (!x) return { title: this.p.id, body: [this.page(quiet(t, L('There is no such pack any more', 'Такого пака больше нет')))] };
-    const tabs = [['skills', L(`Skills ${x.skills.length}`, `Скиллы ${x.skills.length}`)], ['places', L('Where it stands', 'Где стоит')]];
+    const tabs = [['skills', L(`Skills ${x.skills.length}`, `Скиллы ${x.skills.length}`)], ['places', L('Where it stands', 'Где стоит')], ['open', L('Repository', 'Репозиторий')]];
     this.pane = this.pane ?? 'skills';
+    const open = publicOf(x);
+    const fresh = x.from && news(s).find(u => u.id === x.from);
+    const page = x.publish?.page ?? x.page;
     const c = hue(t);
     const top = globalOf(s);
     return {
-      mark: icon('layers', 18, t.muted), title: x.id, sub: [L('Pack', 'Пак'), x.when].filter(Boolean).join(' · '), tabs,
-      body: this.pane === 'places' ? [this.page(quiet(t, L('A pack goes to a project whole. Before anything changes you see what will come and go', 'Пак ставится в проект целиком. Сначала увидишь, что появится и что уйдёт')), this.places(t, s, x.id, `pack:${x.id}`, at => {
+      mark: icon('layers', 18, t.muted), title: x.id, sub: [L('Pack', 'Пак'), x.when].filter(Boolean).join(' · '), tags: open ? [seal(t, open)] : [], tabs,
+      body: this.pane === 'open' ? [this.page(this.repository(t, x, page))] : this.pane === 'places' ? [this.page(quiet(t, L('A pack goes to a project whole. Before anything changes you see what will come and go', 'Пак ставится в проект целиком. Сначала увидишь, что появится и что уйдёт')), this.places(t, s, x.id, `pack:${x.id}`, at => {
         const on = at.packs.includes(x.id);
         const above = !on && at.id !== GLOBAL && !at.flat && top.packs.includes(x.id);
         return { on, fixed: above, about: above ? L('stands globally', 'стоит глобально') : null };
@@ -290,8 +293,27 @@ export class Card {
           const k = skillOf(s, id);
           return row(t, `skl-in-${id}`, { mark: dot(k ? c.in : t.ansi1), name: id, sub: k ? k.caption || k.description : L('not in the library', 'нет в библиотеке'), press: k ? () => this.into({ role: 'skill', id, name: k.name }) : null });
         })],
-      note: this.proposal(t, s),
+      note: this.proposal(t, s) ?? this.stopped(t, x),
+      lead: /^https?:/.test(page ?? '') ? [button(t, 'skl-w-page', L('Open the repository', 'Открыть репозиторий'), () => openLink(page), { glyph: 'globe' })] : [],
+      buttons: x.publish?.behind ? [...(x.publish.sent ? [button(t, 'skl-w-plan', L('What will go', 'Что уйдёт'), () => openPanel(planPage(x.id)))] : []), sendButton(t, 'skl-w-send', x, 'main')]
+        : fresh ? [button(t, 'skl-w-news', L('What is new', 'Что нового'), () => this.into({ role: 'news', id: fresh.id }), { kind: 'main' })]
+          : !x.publish && !x.from ? [button(t, 'skl-w-publish', L('Publish', 'Опубликовать'), () => openPanel(planPage(x.id)))] : [],
     };
+  }
+  // Why the pack did not go, over the tab that says it, too.
+  stopped(t, x) {
+    const { note } = store;
+    if (note?.page !== planPage(x.id)) return null;
+    return h_flex().flex_none().px(16).py(12).gap(10).items_center().border_t(1).border_color(t.border).bg(t.hover)
+      .child(icon('alert', 15, t.ansi1)).child(div().flex_1().min_w(0).text_size(12.5).line_height('18px').child(note.text)).child(button(t, 'skl-w-look', L('Look', 'Посмотреть'), () => openPanel(note.page)));
+  }
+  // Where the pack lives besides this library. A first publication and whatever stops a sending are settled in the panel, beside the plan.
+  repository(t, { publish: far, from }, page) {
+    if (!far && !from) return quiet(t, L('The pack stands only in your library. Publish it, and others install it whole from a repository of its own. The browser shows the plan first', 'Пак есть только в твоей библиотеке. Опубликуй, и другие поставят его целиком из его репозитория. Сначала браузер покажет план'));
+    const address = /^https?:/.test(page) ? div().id('skl-page').flex_1().min_w(0).text_size(12.5).line_height('18px').text_color(t.ansi4).cursor_pointer().hover(x => x.opacity(0.75)).on_click(() => openLink(page)).child(page.replace(/^https?:\/\//, '')) : page;
+    return this.facts(t, far
+      ? [[L('Address', 'Адрес'), address], [L('State', 'Состояние'), !far.sent ? L('Nothing is sent yet', 'Ещё ничего не отправлено') : far.behind ? L('Behind the library', 'Отстаёт от библиотеки') : L('Holds the same as the library', 'То же, что в библиотеке')], [L('Not sent yet', 'Не отправлено'), far.behind ? lagText(far) : null]]
+      : [[L('Address', 'Адрес'), address], [L('Author', 'Автор'), L('The author keeps this pack. Its updates change nothing until you accept them', 'Пак ведёт автор. Его обновления ничего не меняют, пока не примешь')]]);
   }
 
   // --- News of an author
@@ -302,17 +324,35 @@ export class Card {
     const key = `news/${u.id}`;
     const clash = u.skills.filter(x => x.clash?.length);
     return {
-      mark: dot(hue(t).news, 9), title: u.id, sub: L(`Changed: ${skillsText(u.skills.length)}`, `Изменилось: ${skillsText(u.skills.length)}`),
+      mark: dot(hue(t).news, 9), title: u.id, sub: newsText(u),
       body: [this.page(clash.length ? quiet(t, L(`The same lines were changed by you: ${clash.map(x => x.ref).join(', ')}`, `Те же строки изменены и у тебя: ${clash.map(x => x.ref).join(', ')}`)) : null,
-        ...u.skills.map(x => v_flex().w_full().gap(7).child(div().font_semibold().child(x.ref)).child(x.gone ? quiet(t, L('The author has removed it', 'Автор его удалил')) : x.patch?.length ? this.patches(t, x.patch) : quiet(t, L('No changes in the text', 'Текст не изменился')))))],
+        ...(u.pack ? this.composition(t, u.pack) : []),
+        ...u.skills.filter(x => !u.pack?.gone.some(g => g.name === x.name)).map(x => v_flex().w_full().gap(7).child(div().font_semibold().child(x.ref)).child(x.gone ? quiet(t, L('The author has removed it', 'Автор его удалил')) : x.patch?.length ? this.patches(t, x.patch) : quiet(t, L('No changes in the text', 'Текст не изменился')))))],
       buttons: [button(t, 'skl-w-skip', L('Skip this version', 'Пропустить версию'), () => {
         act(key, 'skip', { source: u.id }, { doing: L('Skipping', 'Пропускаю'), said: L('Skipped until the next version', 'Пропущено до следующей версии') });
         this.close();
       }), button(t, 'skl-w-take', L('Update', 'Обновить'), () => {
-        takeNews(u);
+        takeNews(u, (u.pack?.added ?? []).map(x => x.ref).filter(ref => this.picked.has(ref)));
         this.close();
       }, { kind: 'main', busy: busy(key) })],
     };
+  }
+
+  // The author has put the pack together anew: nothing joins it or leaves it without the person's word.
+  composition(t, p) {
+    const line = (mark, name, about, more = {}) => row(t, `skl-comp-${name}`, { opens: false, mark, name, sub: about, ...more }).mx(0);
+    return [
+      p.flaw ? quiet(t, p.flaw) : null,
+      p.when ? quiet(t, L(`New purpose: ${p.when}`, `Новое назначение: ${p.when}`)) : null,
+      p.added.length ? v_flex().w_full().gap(4).child(quiet(t, L('New in the pack. Pick the ones to take', 'Новые в паке. Отметь, какие взять'))).children(p.added.map(x => line(this.box(t, this.picked.has(x.ref)), x.name, [x.neededBy.length && L(`needed by ${x.neededBy.join(', ')}`, `без него не работают: ${x.neededBy.join(', ')}`), x.description].filter(Boolean).join(' · '), {
+        press: () => {
+          if (!this.picked.delete(x.ref)) this.picked.add(x.ref);
+        },
+        side: this.remarks(t, x),
+      }))) : null,
+      p.gone.length ? v_flex().w_full().gap(4).child(quiet(t, L('The author has taken these out. In your pack they stay until you take them out', 'Автор убрал их из пака. В твоём они останутся, пока не уберёшь сам'))).children(p.gone.map(x => line(dot(t.dim), x.name, null))) : null,
+      ...p.needs.map(x => quiet(t, x.on ? L(`${x.name} now needs ${x.need}`, `${x.name} теперь не работает без ${x.need}`) : L(`${x.name} no longer needs ${x.need}`, `${x.name} больше не требует ${x.need}`))),
+    ];
   }
 
   // --- Two texts in one file between marks: a person or an agent finishes it, then the library takes it
@@ -352,19 +392,26 @@ export class Card {
       cx.notify();
     });
   }
+  // A box to tick. have: it is ticked for good, off: it cannot be.
+  box(t, on, have, off) {
+    return h_flex().size(18).flex_none().items_center().justify_center().rounded(5).border(1.5).border_color(on ? t.accent : t.input).when(on, el => el.bg(t.accent)).when(Boolean(have || off), el => el.opacity(0.4)).children(on || have ? [icon('check', 12, on ? t.accent_foreground : t.muted)] : []);
+  }
+  // What the check has found in a skill that is not taken yet.
+  remarks(t, { name, findings: list }) {
+    if (!list.length) return null;
+    return h_flex().id(`skl-why-${name}`).gap(5).items_center().text_size(12).text_color(list.some(f => f.level === 'stop') ? t.ansi1 : hue(t).wait).tooltip(list.map(f => `${f.file}${f.line ? `:${f.line}` : ''}: ${f.title}`).join('\n')).child(icon('alert', 13)).child(L(`found: ${list.length}`, `находок: ${list.length}`));
+  }
   add(t, s) {
-    const c = hue(t);
     const at = this.to === GLOBAL || !store.mine ? globalOf(s) : store.mine;
     const picked = (this.found ?? []).filter(x => this.picked.has(x.ref));
     const stops = picked.filter(x => x.findings.some(f => f.level === 'stop'));
     const line = x => {
       const on = this.picked.has(x.ref);
-      const bad = x.findings.filter(f => f.level === 'stop').length;
       return row(t, `skl-get-${x.ref}`, { opens: false, name: x.name, sub: x.flaws || x.description, press: x.have || x.flaws ? null : () => {
         if (!this.picked.delete(x.ref)) this.picked.add(x.ref);
       },
-      mark: h_flex().size(18).flex_none().items_center().justify_center().rounded(5).border(1.5).border_color(on ? t.accent : t.input).when(on, el => el.bg(t.accent)).when(Boolean(x.have || x.flaws), el => el.opacity(0.4)).children(on || x.have ? [icon('check', 12, on ? t.accent_foreground : t.muted)] : []),
-      side: x.have ? pill(t, L('in the library', 'уже есть')) : x.flaws ? pill(t, L('does not fit', 'не подходит')) : x.findings.length ? h_flex().id(`skl-why-${x.ref}`).gap(5).items_center().text_size(12).text_color(bad ? t.ansi1 : c.wait).tooltip(x.findings.map(f => `${f.file}: ${f.title}`).join('\n')).child(icon('alert', 13)).child(L(`found: ${x.findings.length}`, `находок: ${x.findings.length}`)) : null });
+      mark: this.box(t, on, x.have, x.flaws),
+      side: x.have ? pill(t, L('in the library', 'уже есть')) : x.flaws ? pill(t, L('does not fit', 'не подходит')) : this.remarks(t, x) });
     };
     const to = [...(store.mine ? [[store.mine.id, titleOf(store.mine)]] : []), [GLOBAL, L('Every project', 'Во все проекты')]];
     return {

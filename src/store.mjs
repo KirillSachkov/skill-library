@@ -17,6 +17,8 @@ const staged = new Map();
 const prints = new Map();
 // The same for packs/<pack>: the person's texts and pictures that a public pack has in its repository.
 const stagedPacks = new Map();
+// Files the Git of the library ignores, as skills/wiki/.env. Null until somebody asks.
+let ignored = null;
 
 export const has = key => (staged.has(key) ? staged.get(key) !== null : skillAt(ownDir(key)));
 export function keys() {
@@ -47,6 +49,7 @@ export function unstage() {
   staged.clear();
   prints.clear();
   stagedPacks.clear();
+  ignored = null;
 }
 export function writeStaged() {
   for (const [key, dir] of staged) {
@@ -88,6 +91,22 @@ export function packDir(pack) {
 }
 export const stagePack = (pack, dir) => stagedPacks.set(pack, dir);
 export const packVersion = (pack, value) => textOf(value, [`${PACKS}/${pack}`], () => true);
+
+// --- What leaves this computer
+// A .env or a cache beside a skill stands here only: Git of the library does not take it, so neither does a public pack,
+// and another computer does not have it. When Git ignores the whole library, it says nothing about its files.
+
+function ignoredFiles() {
+  if (ignored) return ignored;
+  const run = spawnSync('git', ['ls-files', '-o', '-i', '-z', '--exclude-standard', '--', 'skills.json', OWN, PACKS], { cwd: LIB, encoding: 'utf8', maxBuffer: 1 << 26 });
+  const list = run.status ? [] : run.stdout.split('\0').filter(Boolean);
+  return (ignored = new Set(list.includes('skills.json') ? [] : list));
+}
+// The files of a folder that may leave. place: where it stands in the library, skills/wiki.
+export const outgoing = (dir, place) => files(dir).filter(f => !ignoredFiles().has(`${place}/${f}`));
+export const staying = (dir, place) => files(dir).map(f => `${place}/${f}`).filter(f => ignoredFiles().has(f));
+// The fingerprint of what leaves.
+export const outgoingPrint = (dir, place) => hash(dir, outgoing(dir, place));
 
 // --- Versions
 // lock.versions keeps the fingerprints of every text the library had under a key, the newest first.

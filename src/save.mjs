@@ -24,6 +24,8 @@ function attempt(pack, go) {
 }
 // A pack that was stopped earlier is behind, so it is tried again also when the library has nothing new.
 const behind = go => published().filter(pack => lag(pack).behind).map(pack => attempt(pack, go));
+// One pack that is behind, without the library around it. Like a save, it neither creates a repository nor takes a consent.
+export const sendPack = pack => exclusive(() => attempt(pack, true));
 export const goes = ({ result }) => !['stopped', 'failed'].includes(result);
 
 export const look = () => ({ ...repo.toSave(), packs: behind(false) });

@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { config, lock } from './config.mjs';
-import { digest, files, hash, stat, temporaryDir } from './files.mjs';
+import { digest, files, stat, temporaryDir } from './files.mjs';
 import { L } from './lang.mjs';
 import { hidden, personal, RULES as PERSONAL, search } from './leaks.mjs';
 import { isNotice, judge, licensesIn } from './licenses.mjs';
@@ -12,7 +12,7 @@ import { address } from './packs.mjs';
 import { isAccepted, RULES as DANGERS, scan } from './scan.mjs';
 import { description, flaws } from './skill-file.mjs';
 import { authorFolders } from './sources.mjs';
-import { authorship, current, has, nameOf, OWN, packDir, PACKS, PUBLIC, sourceDir } from './store.mjs';
+import { authorship, has, nameOf, outgoing, outgoingPrint, OWN, packDir, PACKS, PUBLIC, sourceDir, staying } from './store.mjs';
 
 // The skills of a pack as others will get them: name@public goes out in place of the skill, under its plain name.
 export function members(pack) {
@@ -29,8 +29,8 @@ const needsIn = list => Object.fromEntries(list.map(m => [m.name, needsOf(m)]).f
 export function prints(pack) {
   const list = members(pack).filter(m => has(m.key));
   return {
-    skills: Object.fromEntries(list.map(m => [m.name, current(m.key)])),
-    files: packDir(pack) ? hash(packDir(pack)) : null,
+    skills: Object.fromEntries(list.map(m => [m.name, outgoingPrint(sourceDir(m.key), `${OWN}/${m.key}`)])),
+    files: packDir(pack) ? outgoingPrint(packDir(pack), `${PACKS}/${pack}`) : null,
     about: digest(JSON.stringify([pack, config.packs[pack].when ?? '', list.map(m => [m.name, authorship(m.key)?.from ?? null]), needsIn(list)])),
   };
 }
@@ -73,7 +73,7 @@ export function build(pack, { to, author }) {
   }
 
   const mine = packDir(pack);
-  for (const file of mine ? files(mine) : []) {
+  for (const file of mine ? outgoing(mine, `${PACKS}/${pack}`) : []) {
     if (file === DESCRIPTION || file.startsWith(`${OWN}/`)) {
       stop('taken', L(`${PACKS}/${pack}/${file}: the program writes this file itself`, `${PACKS}/${pack}/${file}: этот файл программа собирает сама`), L('move it to another place', 'перенеси его в другое место'));
       continue;
@@ -97,6 +97,8 @@ export function build(pack, { to, author }) {
     fs.writeFileSync(at, fill(text, lang, { to, license, skills }));
   }
 
+  const left = [...(mine ? staying(mine, `${PACKS}/${pack}`) : []), ...skills.flatMap(s => staying(sourceDir(s.key), `${OWN}/${s.key}`))];
+  if (left.length) notes.push(L(`Git of the library ignores these files, so they stay on this computer: ${left.slice(0, 8).join(', ')}${left.length > 8 ? ` and ${left.length - 8} more` : ''}`, `Эти файлы Git библиотеки не берёт, поэтому они останутся на этом компьютере: ${left.slice(0, 8).join(', ')}${left.length > 8 ? ` и ещё ${left.length - 8}` : ''}`));
   const who = personal({ to, author, names: [pack, ...names], sources: skills.map(s => s.source).filter(Boolean) });
   lookAll({ dir, places, texts, mine, pack, skills, find }, who);
   const { projects, user } = who.skipped;
@@ -109,7 +111,7 @@ export function build(pack, { to, author }) {
 function place({ name, key }, { pack, dir, places, stop, find, notes }) {
   const from = sourceDir(key);
   const at = `${OWN}/${name}`;
-  for (const file of files(from)) {
+  for (const file of outgoing(from, `${OWN}/${key}`)) {
     copy(path.join(from, file), path.join(dir, at, file));
     places.set(`${at}/${file}`, `${OWN}/${key}/${file}`);
   }
@@ -161,9 +163,9 @@ function copy(from, to) {
 }
 
 function lookAll({ dir, places, texts, mine, pack, skills, find }, who) {
-  const folders = [...skills.map(s => [s.key, sourceDir(s.key), `${OWN}/${s.name}/`]), ...(mine ? [[`${PACKS}/${pack}`, mine, '']] : [])];
-  for (const [ref, from, prefix] of folders)
-    for (const f of scan(ref, from, true)) {
+  const folders = [...skills.map(s => [s.key, sourceDir(s.key), `${OWN}/${s.key}`, `${OWN}/${s.name}/`]), ...(mine ? [[`${PACKS}/${pack}`, mine, `${PACKS}/${pack}`, '']] : [])];
+  for (const [ref, from, place, prefix] of folders)
+    for (const f of scan(ref, from, true, outgoing(from, place))) {
       const file = prefix + f.file;
       const line = f.line && fs.readFileSync(path.join(from, f.file), 'utf8').split('\n');
       find(f.rule, file, { line: f.line, text: line ? hidden(line.join('\n'))[f.line - 1].trim().slice(0, 200) : hidden(f.text)[0], ...(line ? { raw: f.text } : { print: f.key }) }, isAccepted(f));

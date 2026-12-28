@@ -2,9 +2,10 @@
 //   take   – a pack comes for the first time: packs.<pack>.from remembers the repository, its skills are ordinary skills of that author
 //   news   – how the author has changed the pack between two versions, follow – the same is accepted
 // The person decides what the pack holds here: only the difference between two versions is offered, and nothing leaves by itself.
-import { config, lock } from './config.mjs';
+import path from 'node:path';
+import { config, DEVICE_DIR, LIB, lock, readJson } from './config.mjs';
 import { fail } from './errors.mjs';
-import { hash } from './files.mjs';
+import { hash, writeJson } from './files.mjs';
 import { same } from './github.mjs';
 import { L } from './lang.mjs';
 import { readDescription } from './pack-files.mjs';
@@ -56,6 +57,14 @@ export function repository(text) {
 }
 // The pack that came from this repository, whatever it is called here.
 export const packFrom = source => Object.keys(config.packs).find(p => config.packs[p].from && same(config.packs[p].from, source));
+
+// What a plan has shown is what --apply brings, however late: the version waits on this computer until the library has it.
+const SEEN = path.join(DEVICE_DIR, 'seen.json');
+export const seen = source => readJson(SEEN, {})[LIB]?.[source];
+export function setSeen(source, commit) {
+  const all = readJson(SEEN, {});
+  if (all[LIB]?.[source] !== commit) writeJson(SEEN, { ...all, [LIB]: { ...all[LIB], [source]: commit } });
+}
 
 export function latest(source) {
   try {
@@ -163,18 +172,20 @@ function compose(source, commit) {
   return { ...pack, skills: pack.skills.map(s => s.name).filter(there) };
 }
 
-// The texts have come already and lock.sources holds the new version. all: the new skills of the author join the pack.
+// The texts have come already and lock.sources holds the new version. all: the new skills of the author join the pack:
+// true – those the check does not stop, a list of addresses – the ones the person has chosen, with what the check has shown about them.
 // { name, flaw, joined: [keys], added: [{ name, ref, stopped, command }], gone: [{ name, key, command }] }
 export function follow(source, from, to, all) {
   const change = news(source, from, to);
   if (!change) return null;
   const { name, flaw, when, added, gone, needs } = change;
   const stopped = s => s.findings.some(f => f.level === 'stop');
-  const fresh = all ? added.filter(s => !stopped(s)) : [];
+  const chosen = Array.isArray(all);
+  const fresh = all ? added.filter(s => (chosen ? all.includes(s.ref) : !stopped(s))) : [];
   const mine = here(source);
   for (const n of needs) (n.on ? tie : untie)(mine.get(n.name), mine.get(n.need));
   if (when !== null) config.packs[name].when = when;
-  const keysOfNew = fresh.map(s => bring(s.ref));
+  const keysOfNew = fresh.map(s => bring(s.ref, chosen));
   config.packs[name].skills = [...config.packs[name].skills, ...keysOfNew];
   joined(name, keysOfNew);
   return {

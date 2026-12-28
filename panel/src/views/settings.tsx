@@ -1,10 +1,10 @@
 import { useState, type ReactNode } from 'react';
 import { ago, L } from '../i18n';
+import { SaveLibrary } from '../publish';
 import { setTheme, theme } from '../theme';
 import { useStore } from '../store';
 import { Btn, Confirm, Page, Section, Segment, Tabs } from '../ui';
 import { Window } from './control';
-import { SaveLibrary } from './overview';
 
 export function Settings() {
   const { path, go } = useStore();

@@ -49,9 +49,9 @@ export const digest = (body, length = 16) =>
     .slice(0, length);
 
 // Fingerprint of the content: equal folders have equal fingerprints on any computer.
-export function hash(dir) {
+export function hash(dir, list = files(dir)) {
   const sum = createHash('sha256');
-  for (const f of files(dir)) {
+  for (const f of list) {
     const at = path.join(dir, f);
     const body = normal(stat(at).isSymbolicLink() ? Buffer.from(fs.readlinkSync(at)) : fs.readFileSync(at));
     sum.update(`${f}\0${body.length}\0`).update(body);

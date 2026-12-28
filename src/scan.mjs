@@ -36,9 +36,9 @@ const PROGRAM = [Buffer.from('7f454c46', 'hex'), Buffer.from('cffaedfe', 'hex'),
 
 // Links that Git wrote as text are passed as leftover: they lead outside the repository.
 // every: all lines of a rule. Before installing the first one in a file is enough, the file is read anyway.
-export function scan(ref, dir, every = false) {
+export function scan(ref, dir, every = false, list = files(real(dir))) {
   const base = real(dir);
-  return files(base).flatMap(file => {
+  return list.flatMap(file => {
     const at = path.join(base, file);
     const found = [];
     const add = (rule, line, text, print) =>

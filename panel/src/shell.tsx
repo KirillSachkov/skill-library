@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { Keys } from './dialogs';
 import { L } from './i18n';
-import { isOver, news, pending, problems, projectsOf } from './model';
+import { behind, isOver, news, pending, problems, projectsOf } from './model';
 import { useStore } from './store';
 import { isDark, setTheme } from './theme';
 import { Icon, IconBtn, type IconName } from './ui';
@@ -31,7 +31,7 @@ export function Shell() {
   const items: [string, IconName, string, number?][] = [
     ['', 'home', L('Overview', 'Обзор')],
     ['skills', 'skill', L('Skills', 'Скиллы'), news(s).length],
-    ['packs', 'pack', L('Packs', 'Паки')],
+    ['packs', 'pack', L('Packs', 'Паки'), behind(s).length],
     ['projects', 'folder', L('Projects', 'Проекты')],
     ['agents', 'bot', L('Agents', 'Агенты')],
     ['sync', 'sync', L('Sync', 'Синхронизация'), pending(s).length + problems(s).length + s.clashes.filter(c => !c.place).length],

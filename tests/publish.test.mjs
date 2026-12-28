@@ -328,6 +328,26 @@ test('what skl check looks for stops the sending too, every line of it, until it
   w.pub('--to', r.to, '--apply');
 });
 
+test('files that Git of the library ignores stay on this computer, and the plan says so', t => {
+  const w = team(t, { library: 'own' });
+  const r = w.remote();
+  write(path.join(w.lib, '.gitignore'), '.env\ncache/\n');
+  write(path.join(w.lib, 'skills/wiki/.env'), 'write to alice@corp.io');
+  write(path.join(w.lib, 'skills/wiki/cache/page.html'), 'x');
+  write(path.join(w.lib, 'packs/team/cache/big.png'), 'x');
+  match(w.pub('--to', r.to), /Git of the library ignores[^\n]*: packs\/team\/cache\/big\.png, skills\/wiki\/\.env, skills\/wiki\/cache\/page\.html/);
+  w.pub('--to', r.to, '--apply');
+  ok(!r.list().some(f => /env|cache/.test(f)));
+  // Whatever happens to them, the public copy is not behind.
+  write(path.join(w.lib, 'skills/wiki/.env'), 'another');
+  fs.rmSync(path.join(w.lib, 'packs/team/cache'), { recursive: true });
+  equal(w.data(['status']).published[0].behind, false);
+  // A project that ignores the library as a whole says nothing about its files.
+  const inside = team(t);
+  write(path.join(inside.hub, '.gitignore'), 'skills/\n');
+  ok(inside.data(['pack', 'publish', 'team', '--to', inside.remote().to]).files.includes('skills/wiki/SKILL.md'));
+});
+
 // --- Skills of other authors
 
 test("someone's skill goes only with a license that allows it, and with its text", t => {

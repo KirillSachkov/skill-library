@@ -253,7 +253,7 @@ export const storage = () => [
 ].map(({ at, path: place = cfg.short(at), ...about }) => ({ ...about, path: place }));
 
 // Everything the program keeps on this computer apart from the library: settings, journal, trash, downloaded skills.
-const RECORDS = ['device.json', 'journal.jsonl', 'updates.json', 'trash', 'merge', 'busy'];
+const RECORDS = ['device.json', 'journal.jsonl', 'updates.json', 'seen.json', 'trash', 'merge', 'busy'];
 const CACHED = ['sources', 'versions', 'published', 'usage.json', 'opened.json'];
 export function forgetComputer() {
   for (const [dir, list] of [[cfg.DEVICE_DIR, RECORDS], [cfg.CACHE_DIR, CACHED]]) {

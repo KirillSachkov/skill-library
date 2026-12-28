@@ -16,9 +16,11 @@ import { readers as groups } from '../folders.mjs';
 import { decide, exclusive, record, undo } from '../journal.mjs';
 import { count, L, setLang } from '../lang.mjs';
 import * as repo from '../library-git.mjs';
+import { ruleText } from '../pack-build.mjs';
 import { isPack, nameIn, PACK, packItem, parse, targetId, validate } from '../packs.mjs';
 import { markAll, plan, print } from '../plan.mjs';
-import { save } from '../save.mjs';
+import * as pub from '../publish.mjs';
+import { look as lookBeforeSave, save, sendPack } from '../save.mjs';
 import { accept as acceptFindings, scan } from '../scan.mjs';
 import { search } from '../search.mjs';
 import { read } from '../skill-file.mjs';
@@ -50,6 +52,10 @@ function write(about, mutate) {
 }
 // The answer about one skill is carried out at once, in every place it concerns.
 const carry = (name, only) => sync(undefined, { apply: true, by, quiet: true, concerns: (t, n) => n === name && (!only || t.id === only) });
+// The plan of a pack as plain data, with what was found in words. git is for the sending only.
+const planOf = ({ git, ...job }) => ({ ...job, readers: pub.visibilityOf(job), findings: job.findings.map(f => ({ ...f, title: ruleText(f.rule) })) });
+const outcome = p => ({ ...p, job: p.job && planOf(p.job) });
+const publishedPack = id => (cfg.config.packs[pack(id)].publish ? id : fail(L(`The pack ${id} is not published`, `Пак ${id} не опубликован`)));
 const openOf = key => clashes().filter(c => c.key === key).map(aboutClash)[0] ?? null;
 
 const ACTIONS = {
@@ -149,6 +155,19 @@ const ACTIONS = {
     write({ what: packName(pack(id)), detail: L('deleted', 'удалён') }, () => act.packDelete(id, unpack));
   },
 
+  // --- A pack for everybody
+  // to: owner/repo for the first time, later the pack knows its address. hidden: the program creates the repository closed.
+  packPlan: ({ id, to, hidden }) => planOf(pub.publication(pack(id), { to, hidden })),
+  // print: the plan the person has seen; when it is another one by now, nothing goes and the new plan comes back.
+  // accept: the keys of the findings the person lets out.
+  packSend({ id, to, hidden, print, accept }) {
+    if (typeof print !== 'string') fail(L('Look at the plan first', 'Сначала посмотри план'));
+    return planOf(pub.publication(pack(id), { by, to, hidden, seen: print, consent: Array.isArray(accept) ? accept : [], apply: true }));
+  },
+  // What the public copy lacks goes by the consent given with the publication. Whatever stops it comes back.
+  packUpdate: ({ id }) => outcome(sendPack(publishedPack(id))),
+  packOff: ({ id }) => void pub.unmark(publishedPack(id), { by }),
+
   // --- Skills
   rename({ from, to }) {
     const { mentions } = write({ what: skill(from), detail: `→ ${to}` }, () => ({ mentions: act.rename(from, to) }));
@@ -200,9 +219,10 @@ const ACTIONS = {
     const { list, failed } = updates.look(source, back);
     return { updates: Object.keys(list), failed };
   },
-  update({ source }) {
-    const { ids, clash } = write({ what: L('Update', 'Обновление'), detail: source }, () => updates.accept(source));
-    return { accepted: ids, clash: clash.map(c => openOf(c.key)).filter(Boolean) };
+  // take: addresses of the new skills the person has chosen in somebody's pack.
+  update({ source, take = [] }) {
+    const { ids, clash, packs } = write({ what: L('Update', 'Обновление'), detail: source }, () => updates.accept(source, take.length ? take : false));
+    return { accepted: ids, clash: clash.map(c => openOf(c.key)).filter(Boolean), pack: packs[0] ?? null };
   },
   skip: ({ source }) => void write({ what: source, detail: L('version skipped', 'версия пропущена') }, () => void updates.skip(source)),
 
@@ -263,7 +283,14 @@ const ACTIONS = {
     cfg.saveDevice({ ...(lang && { lang }), ...(window && { window: [200000, 1000000].includes(window) ? window : undefined }) });
   },
   // Published packs go after the library. What happened to each comes back: one that was stopped is not an error of the saving.
-  save: ({ message }) => save(message),
+  savePlan() {
+    const { packs, ...git } = lookBeforeSave();
+    return { ...git, packs: packs.map(outcome) };
+  },
+  save({ message }) {
+    const { packs, ...git } = save(message);
+    return { ...git, packs: packs.map(outcome) };
+  },
   pull: () => void repo.pull(),
   leave: () => ({ links: leave().length }),
   // Opens only folders the program already knows.

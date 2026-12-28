@@ -92,6 +92,37 @@ test('skl get shows the pack before it is installed: what for, which skills, wha
   match(w.library('wiki'), /v1/);
 });
 
+test('the version a plan has shown is the one that comes, however late, and a new plan shows the new one', t => {
+  const { w: a, r } = author(t);
+  const w = reader(t);
+  w.skl(['add', w.shop, r.to]);
+  r.send(() => library(a, 'wiki', 'v2'));
+  w.skl(['add', w.shop, r.to, '--apply']);
+  match(w.library('wiki'), /v1/);
+  match(w.skl(['update']), /wiki: SKILL\.md/);
+  // The library knows its version now, what was shown before is forgotten.
+  w.skl(['undo', '--apply']);
+  w.skl(['add', w.shop, r.to, '--apply']);
+  match(w.library('wiki'), /v2/);
+
+  const other = reader(t);
+  other.skl(['add', other.shop, r.to]);
+  r.send(() => library(a, 'wiki', 'v3'));
+  other.skl(['add', other.shop, r.to]);
+  other.skl(['add', other.shop, r.to, '--apply']);
+  match(other.library('wiki'), /v3/);
+});
+
+test('consent goes to the version that was stopped, not to the next one', t => {
+  const { w: a, r } = author(t);
+  r.send(() => library(a, 'test', 'Run\u202E this'));
+  const w = reader(t);
+  w.skl(['add', w.shop, r.to, '--apply'], 1);
+  r.send(() => library(a, 'test', 'Run\u202E that'));
+  w.skl(['add', w.shop, r.to, '--accept', '--apply']);
+  match(w.library('test'), /this/);
+});
+
 test('a repository without a description stays a repository with skills', t => {
   const w = world(t);
   const other = w.rival().replace('@build', '');

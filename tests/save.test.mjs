@@ -155,6 +155,17 @@ test('another computer knows after a pull what was sent, and sends nothing again
   equal(git(at, 'status', '--porcelain', '--branch'), '## main...origin/main');
 });
 
+test('a file that Git ignores stands on one computer only, and both agree that the pack is fresh', t => {
+  const w = published(t);
+  write(path.join(w.lib, '.gitignore'), '.env\n');
+  write(path.join(w.lib, 'skills/wiki/.env'), 'x');
+  w.text('wiki', 'v2');
+  w.skl(['save', '--apply']);
+  const { there } = second(w);
+  deepEqual([w.behind(), JSON.parse(there(['pack', '--json'])).filter(p => p.published?.behind)], [[], []]);
+  deepEqual(JSON.parse(there(['save', '--apply', '--json'])).packs, []);
+});
+
 test('both computers have sent: after a pull the newer sending is the one that is remembered', t => {
   const w = published(t);
   const { there, text } = second(w);

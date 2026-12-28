@@ -12,13 +12,14 @@ import { keys, originOf } from './store.mjs';
 
 // { source, commit, skills: [{ name, ref, description, flaws, findings, have, dir }], broken, pack, flaw }
 // pack: { name, when, skills: [names], needs } when the whole repository was asked for and it is a pack, flaw – why its description is of no use.
-export function look(address, only) {
+// chosen: a version somebody has already looked at, in place of the latest one.
+export function look(address, chosen) {
   const { folder, source: typed, name } = readAddress(address);
   const all = new Set(keys().flatMap(key => [key, originOf(key)?.from]));
-  const wanted = only ?? (name && name !== '*' ? [name] : null);
+  const wanted = name && name !== '*' ? [name] : null;
   if (folder) return { folder, skills: inFolder(folder).filter(s => !wanted || wanted.includes(s.name)).map(s => about(s.dir, s.name, s.name, all)) };
-  const source = (!name && !only && repository(address)) || typed;
-  const commit = latest(source);
+  const source = (!name && repository(address)) || typed;
+  const commit = chosen ?? latest(source);
   const repo = fetchSource(source, commit);
   const { pack, flaw } = wanted ? { pack: null } : describedIn(repo);
   const skills = [];

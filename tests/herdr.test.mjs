@@ -1,7 +1,7 @@
 // The Skills tab in Herdr: what it asks the program, and how it comes to the window and leaves it.
 import test from 'node:test';
 import { spawnSync } from 'node:child_process';
-import { assert, commit, exists, fs, git, PACKAGE, path, read, skill, world, write } from './world.mjs';
+import { assert, commit, exists, fs, git, PACKAGE, path, read, skill, team, world, write } from './world.mjs';
 
 const { equal, deepEqual, match, ok, notEqual } = assert;
 const ASK = path.join(PACKAGE, 'src', 'herdr', 'ask.mjs');
@@ -127,6 +127,30 @@ test('the text of a skill, a comparison and any action of the panel', t => {
   match(ask('act', { action: 'nothing', with: {} }).error, /nothing/);
   fs.rmSync(path.join(w.config, 'device.json'));
   ok(ask('look', { folder: w.shop }).error);
+});
+
+test('the tab tells a public pack, notices an edit of its own files and sends what is behind', t => {
+  const w = team(t, { library: 'own' });
+  const r = w.remote();
+  w.skl(['pack', 'publish', 'team', '--to', r.to, '--apply']);
+  const ask = asker(w);
+  const seen = ask('look', { folder: null });
+  const mine = answer => answer.library.packs.find(p => p.id === 'team').publish;
+  deepEqual([mine(seen).page, mine(seen).behind, seen.library.packs.find(p => p.id === 'dev').publish], [r.to, false, null]);
+  const note = path.join(w.lib, 'packs/team/images/deep/scheme.svg');
+  write(note, '<svg/>');
+  const next = ask('look', { folder: null, have: seen.stamp });
+  deepEqual([mine(next).behind, mine(next).files], [true, true]);
+  write(note, '<svg></svg>');
+  const later = ask('look', { folder: null, have: next.stamp });
+  write(path.join(w.lib, 'skills/wiki/more/cases.md'), 'x');
+  const last = ask('look', { folder: null, have: later.stamp });
+  deepEqual(mine(last).changed, ['wiki']);
+  write(path.join(w.lib, 'skills/wiki/more/cases.md'), 'another');
+  notEqual(ask('look', { folder: null }).stamp, last.stamp);
+
+  const sent = ask('act', { action: 'packUpdate', with: { id: 'team' }, then: null });
+  deepEqual([sent.result, mine(sent.now).behind, r.read('images/deep/scheme.svg')], ['sent', false, '<svg></svg>']);
 });
 
 // --- The window

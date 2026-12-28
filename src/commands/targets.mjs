@@ -125,9 +125,13 @@ export function add([only, ...items], on) {
   const before = structuredClone(device);
   const work = () => {
     // A pack the library does not have yet: what will come is read before anything is decided.
-    const packs = arriving(items, on.as);
+    const packs = arriving(items, on);
     const stopped = packs.filter(p => p.skills.some(dangerous));
-    if (stopped.length && !on.accept) return notYet(packs, stopped);
+    const waits = stopped.length > 0 && !on.accept;
+    // Only when the packs are taken there is nothing to remember any more.
+    const remember = done => packs.forEach(p => foreign.setSeen(p.source, done ? undefined : p.commit));
+    if (waits || !on.apply) remember(false);
+    if (waits) return notYet(packs, stopped);
     let id = known;
     const mutate = () => {
       const taken = packs.map(p => foreign.take(p, { as: on.as, agree: on.accept }));
@@ -142,6 +146,7 @@ export function add([only, ...items], on) {
     });
     const answer = change({ on, what: shortNames(names) || placeName(known, only), detail: items.length ? L(`to ${placeName(known, only)}`, `в ${placeName(known, only)}`) : L('new project', 'новый проект'), goal: () => id }, mutate);
     if (!packs.length) return answer;
+    if (on.apply) remember(true);
     const keys = answer.result.taken.map(t => Object.fromEntries(t.skills.map(s => [s.name, s.key])));
     return { ...answer, data: { packs: packs.map((p, i) => aboutPack(p, keys[i])), ...answer.data }, say: () => (packs.forEach((p, i) => sayArriving(p, keys[i])), answer.say()) };
   };
@@ -152,14 +157,15 @@ export function add([only, ...items], on) {
 
 // What the person already has is not asked about again.
 const dangerous = s => !s.have && s.findings.some(f => f.level === 'stop');
-function arriving(items, as) {
+// With --apply the version comes that a plan has shown; without a plan before it, the latest one.
+function arriving(items, { as, apply }) {
   const sources = [...new Set(items.map(foreign.repository).filter(Boolean))];
   const fresh = sources.filter(s => !foreign.packFrom(s));
   const here = sources.map(foreign.packFrom).find(Boolean);
   if (as && fresh.length !== 1)
     fail(here ? L(`This pack is in the library already, as ${here}. Another name: skl pack rename ${here} ${as}`, `Этот пак уже в библиотеке, под именем ${here}. Другое имя: skl pack rename ${here} ${as}`) : L('--as names one pack that comes by the address of its repository', '--as даёт имя одному паку, который приходит по адресу репозитория'));
   return fresh.map(source => {
-    const found = read(source);
+    const found = read(source, apply ? foreign.seen(source) : null);
     if (!found.pack) fail(found.flaw ? `${source}: ${found.flaw}` : L(`${source} is not a pack, at ${found.commit.slice(0, 8)} it has no skill-pack.json. Its skills one by one: skl get ${source}`, `${source} – не пак: в версии ${found.commit.slice(0, 8)} нет skill-pack.json. Скиллы по одному: skl get ${source}`), 'no-pack');
     const inside = s => found.pack.skills.includes(s.name);
     const pack = { ...found, as: foreign.nameFor(found, as), skills: found.skills.filter(inside), broken: found.broken.filter(inside) };
