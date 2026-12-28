@@ -40,6 +40,7 @@
   },
   "scripts": {
     "test": "node tests/run.mjs",
+    "check": "node tests/check.mjs",
     "dev": "vite panel",
     "build": "tsc -p panel && vite build panel"
   },

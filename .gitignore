@@ -4,3 +4,4 @@ node_modules/
 *.log
 herdr/**/*.d.ts
 herdr/**/jsconfig.json
+.evidence/

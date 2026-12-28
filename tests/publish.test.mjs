@@ -1,6 +1,6 @@
 // A pack in a public repository of its own: what goes there, what stops it, and what happens when something breaks midway.
 import test from 'node:test';
-import { assert, commit, exists, fs, git, MIT, path, read, skill, team, world, write } from './world.mjs';
+import { assert, commit, exists, fakeGithub, fs, git, MIT, path, read, skill, team, world, write } from './world.mjs';
 
 const { match, doesNotMatch, equal, deepEqual, ok } = assert;
 
@@ -79,35 +79,9 @@ test("the person's own words in README outlive the next sending, the parts betwe
 // --- GitHub
 
 const posix = { skip: process.platform === 'win32' && 'the fake gh is a script with a shebang, Windows runs only gh.exe' };
-// A small GitHub: Git goes to a folder in place of https://github.com, and "gh" answers the way the real one does.
-function github(w, { login = true } = {}) {
-  const home = path.join(w.root, 'github');
-  const bin = path.join(w.root, 'bin');
-  write(path.join(w.root, 'gitconfig'), `[url "file://${home}/"]\n\tinsteadOf = https://github.com/\n`);
-  Object.assign(w.vars, { GIT_CONFIG_GLOBAL: path.join(w.root, 'gitconfig') });
-  write(path.join(bin, 'gh'), `#!${process.execPath}
-const fs = require('fs'), path = require('path'), { execFileSync } = require('child_process');
-const [area, action, name, ...rest] = process.argv.slice(2);
-const die = (code, text) => (console.error(text), process.exit(code));
-if (!${login}) die(4, 'To get started with GitHub CLI, please run:  gh auth login');
-const dir = path.join(${JSON.stringify(home)}, name + '.git');
-if (area === 'repo' && action === 'view') {
-  if (!fs.existsSync(dir)) die(1, "GraphQL: Could not resolve to a Repository with the name '" + name + "'. (repository)");
-  console.log(JSON.stringify({ visibility: fs.readFileSync(path.join(dir, 'visibility'), 'utf8') }));
-} else if (area === 'repo' && action === 'create') {
-  fs.mkdirSync(dir, { recursive: true });
-  execFileSync('git', ['init', '-q', '--bare', '-b', 'main', dir]);
-  fs.writeFileSync(path.join(dir, 'visibility'), rest.includes('--private') ? 'PRIVATE' : 'PUBLIC');
-} else die(1, 'unknown command');
-`);
-  fs.chmodSync(path.join(bin, 'gh'), 0o755);
-  w.path = `${bin}${path.delimiter}${process.env.PATH}`;
-  return { dir: name => path.join(home, `${name}.git`) };
-}
-
 test('gh creates the repository, public or private, and only with --apply', posix, t => {
   const w = team(t);
-  const hub = github(w);
+  const hub = fakeGithub(w);
   match(w.pub('--to', 'me/team'), /There is no such repository yet\. It will be created: public, everybody can read it/);
   ok(!exists(hub.dir('me/team')));
   match(w.pub('--to', 'https://github.com/me/team', '--apply'), /Sent: 9\. The repository is public/);
@@ -125,7 +99,7 @@ test('gh creates the repository, public or private, and only with --apply', posi
 
 test('only a publication creates a repository: a save does not, and a repeat of a closed one stays closed', posix, t => {
   const w = team(t, { library: 'own' });
-  const hub = github(w);
+  const hub = fakeGithub(w);
   const gh = path.join(w.root, 'bin/gh');
   const works = read(gh);
   write(gh, works.replace("action === 'create') {", "action === 'create') {\n  die(1, 'try again later');"));
@@ -142,7 +116,7 @@ test('only a publication creates a repository: a save does not, and a repeat of 
 
 test('without gh or a login the person hears how to create the repository', posix, t => {
   const w = team(t);
-  github(w, { login: false });
+  fakeGithub(w, { login: false });
   const out = w.skl(['pack', 'publish', 'team', '--to', 'me/team', '--apply'], 2);
   match(out, /There is no repository me\/team[\s\S]*github\.com\/new\?owner=me&name=team[\s\S]*gh auth login/);
   equal(w.mark(), undefined);
