@@ -15,6 +15,8 @@ export const ownDir = key => path.join(LIB, OWN, key);
 // key → a folder with the new content, or null when the skill leaves
 const staged = new Map();
 const prints = new Map();
+// The same for packs/<pack>: the person's texts and pictures that a public pack has in its repository.
+const stagedPacks = new Map();
 
 export const has = key => (staged.has(key) ? staged.get(key) !== null : skillAt(ownDir(key)));
 export function keys() {
@@ -44,6 +46,7 @@ export function stage(key, dir) {
 export function unstage() {
   staged.clear();
   prints.clear();
+  stagedPacks.clear();
 }
 export function writeStaged() {
   for (const [key, dir] of staged) {
@@ -51,16 +54,40 @@ export function writeStaged() {
     if (skillAt(at)) remember(key, hash(at), at);
     if (dir) remember(key, hash(dir), dir);
     if (dir && skillAt(at) && hash(at) === hash(dir)) continue;
-    const next = `${at}.${process.pid}.tmp`;
-    if (dir) {
-      fs.mkdirSync(path.dirname(at), { recursive: true });
-      fs.cpSync(dir, next, { recursive: true, verbatimSymlinks: true, filter: clean });
-    }
-    fs.rmSync(at, { recursive: true, force: true });
-    if (dir) fs.renameSync(next, at);
+    replace(at, dir);
+  }
+  for (const [pack, dir] of stagedPacks) {
+    const at = path.join(LIB, PACKS, pack);
+    for (const text of [stat(at) && at, dir]) if (text) keep(hash(text), text);
+    replace(at, dir);
   }
   unstage();
 }
+function replace(at, dir) {
+  const next = `${at}.${process.pid}.tmp`;
+  if (dir) {
+    fs.mkdirSync(path.dirname(at), { recursive: true });
+    fs.cpSync(dir, next, { recursive: true, verbatimSymlinks: true, filter: clean });
+  }
+  fs.rmSync(at, { recursive: true, force: true });
+  if (dir) fs.renameSync(next, at);
+}
+
+// --- The files of a public pack
+
+export const PACKS = 'packs';
+export function packFolders() {
+  const dir = path.join(LIB, PACKS);
+  const there = fs.existsSync(dir) ? fs.readdirSync(dir, { withFileTypes: true }).filter(e => e.isDirectory() && /^[a-z0-9][a-z0-9-]*$/.test(e.name)).map(e => e.name) : [];
+  return [...new Set([...there, ...stagedPacks.keys()])].filter(packDir).sort();
+}
+export function packDir(pack) {
+  if (stagedPacks.has(pack)) return stagedPacks.get(pack);
+  const at = path.join(LIB, PACKS, pack);
+  return stat(at)?.isDirectory() ? at : null;
+}
+export const stagePack = (pack, dir) => stagedPacks.set(pack, dir);
+export const packVersion = (pack, value) => textOf(value, [`${PACKS}/${pack}`], () => true);
 
 // --- Versions
 // lock.versions keeps the fingerprints of every text the library had under a key, the newest first.
@@ -71,7 +98,10 @@ const kept = value => path.join(CACHE_DIR, 'versions', value);
 export function remember(key, value, dir) {
   const list = lock.versions[key] ?? [];
   if (list[0] !== value) lock.versions[key] = [value, ...list.filter(v => v !== value)].slice(0, KEEP);
-  if (!dir || fs.existsSync(kept(value))) return;
+  if (dir) keep(value, dir);
+}
+function keep(value, dir) {
+  if (fs.existsSync(kept(value))) return;
   fs.mkdirSync(path.dirname(kept(value)), { recursive: true });
   const next = `${kept(value)}.${process.pid}`;
   fs.cpSync(real(dir), next, { recursive: true, verbatimSymlinks: true, filter: clean });
@@ -87,21 +117,21 @@ export const knows = (name, value) =>
   Object.entries(lock.versions).some(([key, list]) => key.split('@')[0] === name && list.includes(value));
 
 // The folder with an earlier text, or null when it is nowhere: the cache first, then the Git of the library.
-export function version(key, value) {
+export const version = (key, value) => textOf(value, [...new Set([key, key.split('@')[0]])].map(name => `${OWN}/${name}`), skillAt);
+function textOf(value, places, fits) {
   if (!value) return null;
   if (fs.existsSync(kept(value))) return kept(value);
-  const names = [...new Set([key, key.split('@')[0]])];
   const git = (args, env) => spawnSync('git', args, { cwd: LIB, encoding: 'utf8', maxBuffer: 1 << 26, env: { ...process.env, ...env } });
   const prefix = git(['rev-parse', '--show-prefix']).stdout?.trim() ?? '';
-  for (const name of names)
-    for (const commit of (git(['log', '-n', '100', '--format=%H', '--', `${OWN}/${name}`]).stdout ?? '').split('\n').filter(Boolean)) {
+  for (const place of places)
+    for (const commit of (git(['log', '-n', '100', '--format=%H', '--', place]).stdout ?? '').split('\n').filter(Boolean)) {
       const out = temporaryDir('skl-');
       const env = { GIT_INDEX_FILE: path.join(out, 'index') };
       const to = path.join(out, 'skill');
-      if (git(['read-tree', `${commit}:${prefix}${OWN}/${name}`], env).status) continue;
+      if (git(['read-tree', `${commit}:${prefix}${place}`], env).status) continue;
       fs.mkdirSync(to);
       git(['-c', 'core.autocrlf=false', 'checkout-index', '-a', '-f', `--prefix=${to}/`], env);
-      if (!skillAt(to) || hash(to) !== value) continue;
+      if (!fits(to) || hash(to) !== value) continue;
       fs.mkdirSync(path.dirname(kept(value)), { recursive: true });
       fs.cpSync(to, kept(value), { recursive: true, verbatimSymlinks: true });
       return kept(value);
@@ -177,18 +207,26 @@ export const closeClash = key => fs.rmSync(path.join(CLASH, key), { recursive: t
 // --- Where a skill came from: owner/repo@name of its author, or another key of the library it is a version of
 
 export const originOf = key => lock.origins[key] ?? null;
-export function authorOf(key) {
+// The author's version a skill descends from, through the common skill it may be a version of: { from, commit } or null.
+export function authorship(key) {
   for (let at = key, left = 9; at && left; left--) {
-    const from = lock.origins[at]?.from;
-    if (!from) return null;
-    if (from.includes('/')) return from.slice(0, from.lastIndexOf('@'));
-    at = from;
+    const origin = lock.origins[at];
+    if (!origin?.from) return null;
+    if (origin.from.includes('/')) return origin;
+    at = origin.from;
   }
   return null;
 }
+export function authorOf(key) {
+  const from = authorship(key)?.from;
+  return from ? from.slice(0, from.lastIndexOf('@')) : null;
+}
+// The version of a skill that a public pack takes instead of the skill itself.
+export const PUBLIC = 'public';
 export const freeKey = (name, label) => {
   const tidy = label.replace(/[^\p{L}\p{N}._-]+/gu, '-').replace(/^-+|-+$/g, '') || 'other';
-  for (let i = 1; ; i++) {
+  // A project or an author may be called "public" too, and their texts must not go out under that name.
+  for (let i = tidy === PUBLIC ? 2 : 1; ; i++) {
     const key = `${name}@${tidy}${i === 1 ? '' : `-${i}`}`;
     if (!has(key)) return key;
   }

@@ -35,7 +35,8 @@ const MEDIA = /\.(png|jpe?g|gif|webp|avif|ico|bmp|pdf|docx?|xlsx?|pptx?|mp[34]|w
 const PROGRAM = [Buffer.from('7f454c46', 'hex'), Buffer.from('cffaedfe', 'hex'), Buffer.from('cafebabe', 'hex'), Buffer.from('MZ'), Buffer.from('#!')];
 
 // Links that Git wrote as text are passed as leftover: they lead outside the repository.
-export function scan(ref, dir) {
+// every: all lines of a rule. Before installing the first one in a file is enough, the file is read anyway.
+export function scan(ref, dir, every = false) {
   const base = real(dir);
   return files(base).flatMap(file => {
     const at = path.join(base, file);
@@ -63,8 +64,8 @@ export function scan(ref, dir) {
     }
     const lines = body.toString('utf8').split('\n');
     for (const [rule, pattern] of Object.entries(LINES)) {
-      const i = lines.findIndex(l => pattern.test(l));
-      if (i >= 0) add(rule, i + 1, lines[i], print);
+      const found = lines.flatMap((l, i) => (pattern.test(l) ? [i] : []));
+      for (const i of every ? found : found.slice(0, 1)) add(rule, i + 1, lines[i], print);
     }
     return found;
   });

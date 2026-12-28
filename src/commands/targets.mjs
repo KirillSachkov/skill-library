@@ -18,7 +18,7 @@ import { advise, table } from '../print.mjs';
 import { report } from '../report.mjs';
 import { found, sayFound } from './found.mjs';
 import { details } from '../skill-file.mjs';
-import { clashes } from '../store.mjs';
+import { clashes, nameOf, PUBLIC } from '../store.mjs';
 import { msg } from '../texts.mjs';
 
 export function status([only], on) {
@@ -187,11 +187,17 @@ export function settle([only, name], on) {
 
 // One project gets its own version of a common skill.
 export function variant([item, only], on) {
+  if (item && only === PUBLIC) return variantForAll(act.skillRef(item), on);
   const id = only && targetId(only);
   if (!item || !id) fail(L('Name a skill and a project: skl variant <skill> <project>', 'Назови скилл и проект: skl variant <скилл> <проект>'));
   const key = act.skillRef(item);
   const answer = change({ on, what: key, detail: L(`a version for ${id}`, `версия для ${id}`), goal: id }, () => act.variant(key, id));
   return { ...answer, data: { key: answer.result, from: key, project: id, ...answer.data }, say: () => (answer.say(), on.apply && console.log(L(`Edit it in the library: skills/${answer.result}, then: skl sync ${id} --apply`, `Правь в библиотеке: skills/${answer.result}, затем: skl sync ${id} --apply`))) };
+}
+
+function variantForAll(key, on) {
+  const answer = change({ on, what: key, detail: L('a version for public packs', 'версия для публичных паков') }, () => act.publicVersion(key));
+  return { ...answer, data: { key: answer.result, from: key, project: null, ...answer.data }, say: () => (answer.say(), console.log(L(`Public packs will give out skills/${answer.result} under the name ${nameOf(key)}. Your projects keep ${key}`, `Публичные паки отдадут skills/${answer.result} под именем ${nameOf(key)}. В твоих проектах останется ${key}`))) };
 }
 
 // A clash of two texts that a person or an agent has finished by hand.

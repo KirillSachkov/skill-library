@@ -3,10 +3,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { config, DEVICE_DIR, LIB, lock, saveConfig, saveLock, VERSION } from './config.mjs';
 import { fail } from './errors.mjs';
-import { writeWhole } from './files.mjs';
+import { hash, writeWhole } from './files.mjs';
 import { L } from './lang.mjs';
 import { validate } from './packs.mjs';
-import { current, keys, stage, version, writeStaged } from './store.mjs';
+import { current, keys, packDir, packFolders, packVersion, stage, stagePack, version, writeStaged } from './store.mjs';
 
 const FILE = path.join(DEVICE_DIR, 'journal.jsonl');
 const KEEP = 500;
@@ -71,7 +71,7 @@ const GROUPS = { config: ['packs', 'projects', 'needs', 'only', 'sources'], lock
 const WHOLE = ['global'];
 const files = () => ({ config, lock });
 
-// Settings by their keys, and the text of every skill by its fingerprint.
+// Settings by their keys, the text of every skill and the files of every public pack by their fingerprints.
 function snapshot() {
   const flat = {};
   for (const key of WHOLE) flat[`config/${key}`] = config[key];
@@ -79,6 +79,7 @@ function snapshot() {
     for (const group of groups)
       for (const [key, value] of Object.entries(files()[file][group] ?? {})) flat[`${file}/${group}/${key}`] = value;
   for (const key of keys()) flat[`skill/${key}`] = current(key);
+  for (const pack of packFolders()) flat[`pack/${pack}`] = hash(packDir(pack));
   return Object.fromEntries(Object.entries(flat).map(([k, v]) => [k, v === undefined ? undefined : JSON.stringify(v)]));
 }
 
@@ -86,6 +87,7 @@ function put(key, text) {
   const value = text === undefined ? undefined : JSON.parse(text);
   const [file, group, ...rest] = key.split('/');
   if (file === 'skill') return stage(group, value === undefined ? null : (version(group, value) ?? fail(L(`The earlier text of ${group} is not kept any more`, `Прежний текст ${group} уже не сохранился`))));
+  if (file === 'pack') return stagePack(group, value === undefined ? null : (packVersion(group, value) ?? fail(L(`The earlier files of the pack ${group} are not kept any more`, `Прежние файлы пака ${group} уже не сохранились`))));
   const owner = rest.length ? (files()[file][group] ??= {}) : files()[file];
   const name = rest.length ? rest.join('/') : group;
   if (value === undefined) delete owner[name];
@@ -100,12 +102,13 @@ const difference = (before, after) =>
 // --- Decide
 
 // change edits config, lock and staged skills in memory; without write nothing touches the disk.
+// write may be a question to the result: what the change has found out can stop the writing.
 export function decide({ by = 'skl', what, detail = '', undo = true, write = true }, change) {
   const before = snapshot();
   const result = change();
   validate();
   const changes = difference(before, snapshot());
-  if (write) {
+  if (typeof write === 'function' ? write(result) : write) {
     writeStaged();
     saveConfig();
     saveLock();
@@ -141,7 +144,7 @@ export function undo(id, by) {
   const later = entry.changes.find(c => now[c.key] !== c.after);
   if (later) {
     const other = all.findLast(e => e.id > entry.id && e.changes?.some(c => c.key === later.key));
-    const name = other ? `${other.id} – ${other.what} ${other.detail}`.trim() : 'skills.json';
+    const name = other ? `${other.id} – ${other.what} ${other.detail}`.trim() : later.key.startsWith('pack/') ? later.key.replace('pack/', 'packs/') : 'skills.json';
     fail(
       L(`This was changed later: ${name}. Undo that first`, `Это уже менялось позже: ${name}. Сначала верни более позднее`),
     );

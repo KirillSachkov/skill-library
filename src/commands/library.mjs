@@ -13,6 +13,7 @@ import { L } from '../lang.mjs';
 import * as repo from '../library-git.mjs';
 import { validate } from '../packs.mjs';
 import { table } from '../print.mjs';
+import { remains } from '../publish.mjs';
 
 const again = () => L('Repeat with --apply', 'Повтори с --apply');
 const list = value => value?.split(',').map(s => s.trim()).filter(Boolean);
@@ -217,6 +218,7 @@ export function undo([id], on) {
   return journal.exclusive(() => {
     journal.undo(entry.id, 'skl');
     const answer = sync(undefined, { follow: true });
-    return { code: answer.code, data: { undone: entry.id, ...answer.data }, say: () => (console.log(`${L('Undone', 'Возвращено')}: ${entry.what} ${entry.detail}`), answer.say()) };
+    const left = remains(entry);
+    return { code: answer.code, data: { undone: entry.id, remains: left, ...answer.data }, say: () => (console.log(`${L('Undone', 'Возвращено')}: ${entry.what} ${entry.detail}`), left.forEach(l => console.log(l)), answer.say()) };
   });
 }

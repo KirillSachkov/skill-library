@@ -11,14 +11,14 @@ import { address, isAddress } from './packs.mjs';
 import { declaredName } from './skill-file.mjs';
 import { msg } from './texts.mjs';
 
-export const git = (args, cwd, timeout = 120000) =>
+export const git = (args, cwd, timeout = 120000, env) =>
   execFileSync('git', args, {
     cwd,
     encoding: 'utf8',
     timeout,
     maxBuffer: 1 << 28,
     stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_SSH_COMMAND: process.env.GIT_SSH_COMMAND ?? 'ssh -oBatchMode=yes' },
+    env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_SSH_COMMAND: process.env.GIT_SSH_COMMAND ?? 'ssh -oBatchMode=yes', ...env },
   }).trimEnd();
 
 export const url = source => (source.includes('://') ? source : `https://github.com/${source}.git`);
@@ -93,6 +93,12 @@ function findSkill(repo, name) {
   const identical = () => new Set(found.map(f => hash(path.join(repo, path.dirname(f))))).size === 1;
   if (open.length !== 1 && !identical()) fail(msg.severalFolders(name, found.join(', ')));
   return path.join(repo, path.dirname(open[0] ?? found[0]));
+}
+
+// The author's own files at this commit, as they lie there: the repository and the skill in it.
+export function authorFolders(source, commit, name) {
+  const repo = fetchSource(source, commit);
+  return { repo, skill: findSkill(repo, name) };
 }
 
 // The whole repository is one skill.
