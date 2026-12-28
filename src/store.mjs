@@ -6,7 +6,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { CACHE_DIR, DEVICE_DIR, LIB, lock } from './config.mjs';
 import { fail } from './errors.mjs';
-import { files, hash, normal, real, skillAt, stat, temporaryDir } from './files.mjs';
+import { copyOne, files, hash, normal, real, skillAt, stat, temporaryDir } from './files.mjs';
 import { L } from './lang.mjs';
 import { msg } from './texts.mjs';
 
@@ -239,7 +239,7 @@ export function merge(key, base, ours, theirs, labels = ['library', 'new']) {
     const take = at => {
       if (at === undefined) return;
       fs.mkdirSync(path.dirname(to), { recursive: true });
-      fs.cpSync(at, to, { verbatimSymlinks: true });
+      copyOne(at, to);
     };
     if (same(y, z) || same(z, x)) take(o.get(file));
     else if (same(y, x)) take(t.get(file));

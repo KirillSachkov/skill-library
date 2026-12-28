@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { claimed } from './authors.mjs';
 import { config, lock } from './config.mjs';
-import { digest, files, stat, temporaryDir } from './files.mjs';
+import { copyOne, digest, files, stat, temporaryDir } from './files.mjs';
 import { L } from './lang.mjs';
 import { slug } from './github.mjs';
 import { hidden, personal, RULES as PERSONAL, search, shownBy } from './leaks.mjs';
@@ -211,7 +211,7 @@ const localText = (key, from, commands, itself) =>
 function judgeLicense(list, skill, refuse, find) {
   const { state, kind, doubt } = judge(list.map(([at]) => at));
   skill.notice = list[0] && path.posix.basename(list[0][1]);
-  skill.license = kind ?? 'custom';
+  skill.license = kind ?? (list.length ? 'custom' : null);
   if (state === 'known') return;
   if (state === 'refused' && refuse) return refuse();
   const [, file] = list.find(([at]) => at === doubt);
@@ -223,7 +223,7 @@ function judgeLicense(list, skill, refuse, find) {
 function copy(from, to) {
   fs.mkdirSync(path.dirname(to), { recursive: true });
   fs.rmSync(to, { force: true });
-  fs.cpSync(from, to, { verbatimSymlinks: true });
+  copyOne(from, to);
   if (stat(to).isSymbolicLink()) return;
   const body = fs.readFileSync(to);
   if (!body.includes(0) && body.includes('\r\n')) fs.writeFileSync(to, Buffer.from(body.toString('latin1').replaceAll('\r\n', '\n'), 'latin1'));

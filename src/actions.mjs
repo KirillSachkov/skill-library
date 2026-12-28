@@ -5,7 +5,7 @@ import path from 'node:path';
 import { noteAuthor } from './authors.mjs';
 import { AGENTS, config, device, LIB, linked, lock, rootOf, short, USER } from './config.mjs';
 import { fail } from './errors.mjs';
-import { bare, brokenLink, files, hash, inside, move, real, skillAt, stat, temporaryDir } from './files.mjs';
+import { bare, brokenLink, copyOne, files, hash, inside, move, real, skillAt, stat, temporaryDir } from './files.mjs';
 import { bring, joined, packFrom, repository } from './foreign.mjs';
 import { asideFolders, copiesIn, dirsOf, folderName, mainFolder } from './folders.mjs';
 import { inspect, PAST } from './inspect.mjs';
@@ -311,7 +311,7 @@ export function takeFolder(from, name) {
   fs.mkdirSync(dir);
   for (const part of fs.readdirSync(base))
     if (part !== '.git' && (!loose || SKILL_PARTS.has(part)))
-      fs.cpSync(path.join(base, part), path.join(dir, part), { recursive: true, verbatimSymlinks: true });
+      copyOne(path.join(base, part), path.join(dir, part));
   stage(name, dir);
   noteAuthor(name, from);
   return name;

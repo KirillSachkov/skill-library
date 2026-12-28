@@ -92,6 +92,12 @@ export function writeWhole(file, text) {
 }
 export const writeJson = (file, data) => writeWhole(file, JSON.stringify(data, null, 2) + '\n');
 
+// One file, link or folder. A link is made anew: Node 22 and later do not copy one that leads nowhere.
+export function copyOne(from, to) {
+  if (stat(from).isSymbolicLink()) fs.symlinkSync(fs.readlinkSync(from), to);
+  else fs.cpSync(from, to, { recursive: true, verbatimSymlinks: true });
+}
+
 // Moves a folder, also between drives.
 export function move(from, to) {
   fs.mkdirSync(path.dirname(to), { recursive: true });

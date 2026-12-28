@@ -57,9 +57,11 @@ export function sourceAt(folder, name = path.basename(folder)) {
 function clonedFrom(folder, name) {
   for (let at = real(folder), left = 40; at && left && path.dirname(at) !== at; at = path.dirname(at), left--) {
     if (!stat(path.join(at, '.git'))) continue;
-    const remote = plainUrl(remoteOf(at) ?? '');
+    // ssh://git@host:2222/a/b is a page of host, the port is only for SSH.
+    const address = (remoteOf(at) ?? '').replace(/^ssh:\/\/([^/:]+):\d+\//, 'ssh://$1/');
+    const remote = plainUrl(address);
     const mine = [LIB, ...targets().map(t => t.root)].some(root => root && real(root) === at) || Object.values(config.projects).some(p => p.remote && plainUrl(url(p.remote)).toLowerCase() === remote.toLowerCase());
-    const source = mine ? null : addressIn({ source: withoutUser((remoteOf(at) ?? '').replace(/^(?:ssh:\/\/)?git@([^:/]+)[:/]/, 'https://$1/')).replace(/\.git$/, '') });
+    const source = mine ? null : addressIn({ source: withoutUser(address.replace(/^(?:ssh:\/\/)?git@([^:/]+)[:/]/, 'https://$1/')).replace(/\.git$/, '') });
     return source && `${source}@${(skillAt(folder) && declaredName(folder)) || name}`;
   }
   return null;

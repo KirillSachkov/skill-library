@@ -197,7 +197,9 @@ test('a skill from a clone of somebody’s repository is asked about, one from t
   clone('lint', 'git@github.com:Bob/Tools.git');
   clone('format', 'https://git.test/me/things.git');
   deepEqual({ ...w.lock().doubts }, { lint: 'Bob/Tools@lint', format: 'https://git.test/me/things@format' });
-  // The pack goes to the owner of the second one.
+  clone('draw', 'ssh://git@git.test:2222/me/draw.git');
+  equal(w.lock().doubts.draw, 'https://git.test/me/draw@draw');
+  // The pack goes to the owner of the last two.
   const r = w.remote();
   const to = 'https://git.test/me/team.git';
   const n = Number(w.env().GIT_CONFIG_COUNT ?? 0);
@@ -629,6 +631,31 @@ test('the library is asked about the files of a skill with a Git of its own, and
   w.skl(['variant', 'wiki', 'shop', '--apply']);
   deepEqual(inVersion('wiki@shop'), ['.env', 'SKILL.md', 'open.md', 'private.md']);
   ok(exists(path.join(w.lib, 'skills/wiki@shop/cache/page.html')));
+});
+
+test('a link that leads nowhere is a finding, and the skill is taken, merged and published with it', t => {
+  const w = team(t);
+  const r = w.remote();
+  const from = path.join(w.root, 'work', 'lint');
+  skill(from, 'lint v1');
+  try {
+    fs.symlinkSync('./gone.md', path.join(from, 'old.md'));
+  } catch {
+    return t.skip('no links on this computer');
+  }
+  w.skl(['adopt', from, '--apply']);
+  w.skl(['pack', 'add', 'team', 'lint', '--apply']);
+  deepEqual(plan(w, r, 1).findings.map(f => [f.rule, f.file]), [['outside', 'skills/lint/old.md']]);
+  w.agree(['pack', 'publish', 'team', '--to', r.to]);
+  equal(r.read('skills/lint/old.md'), './gone.md');
+  // Both texts have changed: the version meets the news of the common one.
+  w.skl(['variant', 'lint', 'shop', '--apply']);
+  write(path.join(w.lib, 'skills/lint@shop/shop.md'), 'x');
+  write(path.join(w.lib, 'skills/lint/more.md'), 'x');
+  w.skl(['update']);
+  w.skl(['update', '--apply']);
+  equal(fs.readlinkSync(path.join(w.lib, 'skills/lint@shop/old.md')), './gone.md');
+  ok(exists(path.join(w.lib, 'skills/lint@shop/more.md')));
 });
 
 test('files whose inside is not looked at are named', t => {
