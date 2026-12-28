@@ -41,8 +41,10 @@ export function commit(dir) {
 const insteadOf = github =>
   Object.entries(github).reduce((env, [name, at], i) => ({ ...env, GIT_CONFIG_COUNT: String(i + 1), [`GIT_CONFIG_KEY_${i}`]: `url.${at}.insteadOf`, [`GIT_CONFIG_VALUE_${i}`]: `https://github.com/${name}.git` }), {});
 
-export function world(t, { library = 'inside' } = {}) {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'skl-test-')));
+// root: a folder that stays, for a stand (tests/stand.mjs).
+export function world(t, { library = 'inside', root } = {}) {
+  if (root) fs.mkdirSync(root, { recursive: true });
+  root = fs.realpathSync(root ?? fs.mkdtempSync(path.join(os.tmpdir(), 'skl-test-')));
   t.after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 5 }));
   const w = {
     root,
@@ -213,5 +215,30 @@ export function team(t, options) {
   w.wiki = text => skill(path.join(w.lib, 'skills/wiki'), text);
   w.mark = () => w.json().packs.team.publish;
   return w;
+}
+// A small GitHub: Git goes to a folder in place of https://github.com, and "gh" answers the way the real one does.
+export function fakeGithub(w, { login = true } = {}) {
+  const home = path.join(w.root, 'github');
+  const bin = path.join(w.root, 'bin');
+  write(path.join(w.root, 'gitconfig'), `[url "file://${home}/"]\n\tinsteadOf = https://github.com/\n`);
+  Object.assign(w.vars, { GIT_CONFIG_GLOBAL: path.join(w.root, 'gitconfig') });
+  write(path.join(bin, 'gh'), `#!${process.execPath}
+const fs = require('fs'), path = require('path'), { execFileSync } = require('child_process');
+const [area, action, name, ...rest] = process.argv.slice(2);
+const die = (code, text) => (console.error(text), process.exit(code));
+if (!${login}) die(4, 'To get started with GitHub CLI, please run:  gh auth login');
+const dir = path.join(${JSON.stringify(home)}, name + '.git');
+if (area === 'repo' && action === 'view') {
+  if (!fs.existsSync(dir)) die(1, "GraphQL: Could not resolve to a Repository with the name '" + name + "'. (repository)");
+  console.log(JSON.stringify({ visibility: fs.readFileSync(path.join(dir, 'visibility'), 'utf8') }));
+} else if (area === 'repo' && action === 'create') {
+  fs.mkdirSync(dir, { recursive: true });
+  execFileSync('git', ['init', '-q', '--bare', '-b', 'main', dir]);
+  fs.writeFileSync(path.join(dir, 'visibility'), rest.includes('--private') ? 'PRIVATE' : 'PUBLIC');
+} else die(1, 'unknown command');
+`);
+  fs.chmodSync(path.join(bin, 'gh'), 0o755);
+  w.path = `${bin}${path.delimiter}${process.env.PATH}`;
+  return { dir: name => path.join(home, `${name}.git`) };
 }
 export { assert, fs, path };

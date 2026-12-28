@@ -1,0 +1,4 @@
+{
+  "checks": ["test (ubuntu-latest, 20)", "test (ubuntu-latest, 24)", "test (windows-latest, 20)", "test (windows-latest, 24)", "panel"],
+  "product": ["bin/*", "src/*", "web/*", "panel/*", "herdr/*", "skill/*", "install.sh", "install.ps1", "INSTALL*.md", "package*.json"]
+}
