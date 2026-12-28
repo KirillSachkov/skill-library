@@ -78,6 +78,8 @@ test('a mistake is named with the line and the step', t => {
   says(copy(f => (f.steps = [])), /flow\.json:\d+: no steps/);
   says(flowText(FLOW).replace('"id":"look",', '"id":"look"'), /flow\.json:11: not JSON/);
   says('{\n"format": 1,\n"steps": [null, 5, {"id": 7, "name": "x", "skills": "wiki", "next": []}]\n}', /flow\.json:3, step 1: an object/);
+  says(`{"format":1,"steps":${'['.repeat(9000)}${']'.repeat(9000)}}`, /flow\.json:1: nested too deep/);
+  says('{\n"format": 1,\n"steps": [{"skills": [{"toString": 1}], "back": {"to": {"toString": 1}}}]\n}', /flow\.json:3, step 1: the pack has no skill \{"toString":1\}/);
   says('[]', /flow\.json:1: an object/);
   says('', /flow\.json:1: not JSON/);
   // Node.js does not tell the place of these itself.
@@ -108,6 +110,7 @@ test('the order follows the skills of the pack: a rename, a removal, a skill tha
   deepEqual(skillsOf(w)[4], ['notes']);
   w.skl(['undo', '--apply']);
   deepEqual(skillsOf(w)[4], ['notes', 'build']);
+  match(w.skl(['remove', 'notes']), /Leaves the packs: team\nThe order of work follows the change: packs\/team\/flow\.json/);
   w.skl(['remove', 'notes', '--apply']);
   deepEqual(skillsOf(w).flat().filter(Boolean), ['build', 'build']);
   equal(seen(w).problems.length, 0);
@@ -120,7 +123,7 @@ test('the order follows the skills of the pack: a rename, a removal, a skill tha
 
 test('a description with a mistake does not stop a change of the pack', t => {
   const w = team(t);
-  for (const broken of ['{', '{ "format": 1, "steps": 5 }', '{ "format": 1, "steps": [null, 7, { "skills": "build" }] }']) {
+  for (const broken of ['{', '{ "format": 1, "steps": 5 }', '{ "format": 1, "steps": [null, 7, { "skills": "build" }] }', '{ "steps.0.skills": 1, "steps": [{ "id": "a" }] }']) {
     w.flow(broken);
     w.skl(['pack', 'drop', 'team', 'build', '--apply']);
     equal(read(path.join(w.lib, 'packs/team/flow.json')), broken);
@@ -196,6 +199,23 @@ test('what a step says is searched as it is drawn, and a description that Git ig
   write(file, read(file).replace('HOME', '\\/Users\\/\\u0061nn'));
   const { findings } = w.data(['pack', 'publish', 'team', '--to', r.to], 1);
   deepEqual([...new Set(findings.map(f => `${f.at}:${f.line}`))], ['packs/team/flow.json:9']);
+  // Any run of spaces is drawn as one, and it is searched so.
+  w.settings.private = ['Acme Corp'];
+  w.save();
+  for (const gap of ['  ', '\u00a0', '\\u00a0', '\\r\\n']) {
+    w.flow(copy(f => (f.steps[1].name.en = 'Call AcmeGAPCorp')));
+    write(file, read(file).replace('GAP', gap));
+    equal(w.data(['pack', 'publish', 'team', '--to', r.to], 1).findings.length, 1, JSON.stringify(gap));
+  }
+  // A link would be searched as a link and drawn as what it leads to.
+  if (process.platform !== 'win32') {
+    fs.renameSync(file, path.join(w.root, 'elsewhere.json'));
+    fs.symlinkSync(path.join(w.root, 'elsewhere.json'), file);
+    match(w.skl(['pack', 'flow', 'team'], 1), /this is a link/);
+    ok(w.data(['pack', 'publish', 'team', '--to', r.to], 1).stops.some(x => x.code === 'flow'));
+    fs.rmSync(file);
+    w.flow(copy(f => (f.steps[1].name.en = 'Look into /Users/ann')));
+  }
   write(path.join(w.lib, '.gitignore'), 'packs/team/flow.json\n');
   w.pub('--to', r.to, '--apply');
   deepEqual(r.list().filter(f => f.startsWith('flow')), []);

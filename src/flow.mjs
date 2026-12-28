@@ -8,6 +8,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { config, LIB } from './config.mjs';
+import { stat } from './files.mjs';
 import { L } from './lang.mjs';
 import { visible } from './safe.mjs';
 import { draft, nameOf, packDir, PACKS, stagePack } from './store.mjs';
@@ -24,11 +25,12 @@ const textIn = pack => {
   return at && fs.existsSync(at) ? fs.readFileSync(at, 'utf8').replace(/^\uFEFF/, '') : null;
 };
 
-// The text as a person reads it in the picture: "\u0430" and "\/" are letters there. Lines stay where they are.
+const isLink = pack => stat(path.join(packDir(pack), FLOW)).isSymbolicLink();
+// The text as a person reads it in the picture: "\u0430" and "\/" are letters there, and any run of spaces is one. Lines stay where they are.
 export const plainFlow = text => text.replace(/\\(?:u([0-9a-fA-F]{4})|([^\n]))/g, (_, code, sign) => {
   const said = code ? String.fromCharCode(parseInt(code, 16)) : 'bfnrt'.includes(sign) ? ' ' : sign;
   return /[\p{Cc}\u2028\u2029]/u.test(said) ? ' ' : said;
-});
+}).replace(/(?:(?!\n)[\p{C}\s])+/gu, ' ');
 
 // { order: whether the pack has a description, steps, routes, problems, loose, links }
 // problems – what is wrong, each with its line, and the skill when the pack does not have it; with any of them there are no steps to draw.
@@ -40,6 +42,8 @@ export function flowOf(pack, text = textIn(pack)) {
   const links = names.map(name => [name, [...new Set(skills.filter(k => nameOf(k) === name).flatMap(k => config.needs?.[k] ?? []).map(nameOf))]]).filter(([, to]) => to.length);
   const linked = new Set(links.flat(2));
   const common = { links, alone: names.filter(n => !linked.has(n)), skills: names };
+  // What the search for private things reads has to be what is drawn.
+  if (text !== null && isLink(pack)) return { order: true, steps: [], routes: [], problems: [{ line: 1, step: null, text: L('this is a link, and a plain file is needed here', 'это ссылка, а нужен обычный файл') }], loose: [], ...common };
   if (text === null) return { order: false, steps: [], routes: [], problems: [], loose: [], ...common };
   const { steps, routes, problems } = read(text, new Set(names));
   const used = new Set(steps.flatMap(s => s?.skills ?? []));
@@ -58,13 +62,15 @@ function read(text, names) {
   const none = { steps: [], routes: [], problems };
   if (text.length > LIMITS.file) return problems.push({ line: 1, step: null, text: L('too big for a description', 'слишком большой для описания') }), none;
   let flow;
+  let at;
   try {
     flow = JSON.parse(text);
+    at = places(text);
   } catch (e) {
+    if (e.deep) return problems.push({ line: lineOf(text, e.wrong), step: null, text: L('nested too deep', 'слишком глубокая вложенность') }), none;
     problems.push({ line: lineOf(text, wrongAt(text)), step: null, text: L(`not JSON: ${visible(e.message)}`, `это не JSON: ${visible(e.message)}`) });
     return none;
   }
-  const at = places(text);
   const lines = where => lineOf(text, (at.get(where) ?? at.get(where.replace(/\.[^.]*$/, '')) ?? { start: 0 }).start);
   const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
   // Everything about one step is said with its number and name.
@@ -72,7 +78,7 @@ function read(text, names) {
   const bad = (where, said, more) => problems.push({ line: lines(where), step, text: said, ...more });
   const known = (value, kind, where) => {
     if (!record(value)) return bad(where, L('an object in braces is expected here', 'здесь нужен объект в фигурных скобках')), false;
-    for (const key of Object.keys(value)) if (!FIELDS[kind].includes(key)) bad(`${where ? `${where}.` : ''}${key}`, L(`unknown field "${visible(key)}". Known: ${FIELDS[kind].join(', ')}`, `незнакомое поле "${visible(key)}". Есть: ${FIELDS[kind].join(', ')}`));
+    for (const key of Object.keys(value)) if (!FIELDS[kind].includes(key)) bad(`${where ? `${where}.` : ''}${inPath(key)}`, L(`unknown field "${visible(key)}". Known: ${FIELDS[kind].join(', ')}`, `незнакомое поле "${visible(key)}". Есть: ${FIELDS[kind].join(', ')}`));
     return true;
   };
   const words = (value, where, limit = LIMITS.text) => {
@@ -121,7 +127,7 @@ function read(text, names) {
       const here = `${where}.${field}`;
       if (!known(value, 'jump', here)) return null;
       const to = ids.indexOf(value.to);
-      if (value.to === undefined || to < 0) bad(`${here}.to`, L(`there is no step with "id" ${visible(value.to)}`, `нет шага с "id" ${visible(value.to)}`));
+      if (value.to === undefined || to < 0) bad(`${here}.to`, L(`there is no step with "id" ${said(value.to)}`, `нет шага с "id" ${said(value.to)}`));
       else if (!fits(to)) bad(`${here}.to`, wrong);
       else {
         // On such a route the arrow would lead past it.
@@ -132,9 +138,9 @@ function read(text, names) {
     };
     if (!WHO.includes(s.who)) bad(`${where}.who`, L(`"who" says who does it: ${WHO.join(', ')}`, `"who" говорит, кто делает: ${WHO.join(', ')}`));
     const skills = [...new Set(s.skills === undefined ? [] : list(s.skills, `${where}.skills`, Infinity))];
-    for (const name of skills) if (!names.has(name)) bad(`${where}.skills`, L(`the pack has no skill ${visible(name)}`, `в паке нет скилла ${visible(name)}`), { skill: String(name) });
+    for (const name of skills) if (!names.has(name)) bad(`${where}.skills`, L(`the pack has no skill ${said(name)}`, `в паке нет скилла ${said(name)}`), { skill: said(name) });
     const on = s.routes === undefined ? null : [...new Set(list(s.routes, `${where}.routes`, Infinity))];
-    for (const id of on ?? []) if (!routeIds.has(id)) bad(`${where}.routes`, L(`there is no route with "id" ${visible(id)}`, `нет маршрута с "id" ${visible(id)}`));
+    for (const id of on ?? []) if (!routeIds.has(id)) bad(`${where}.routes`, L(`there is no route with "id" ${said(id)}`, `нет маршрута с "id" ${said(id)}`));
     if (on && !on.length) bad(`${where}.routes`, L('no route goes through this step. For all routes leave the field out', 'через шаг не идёт ни один маршрут. Для всех маршрутов убери это поле'));
     return {
       id: idOf(s.id, `${where}.id`, taken),
@@ -154,10 +160,14 @@ function read(text, names) {
   return { steps, routes, problems };
 }
 
+const said = value => visible(typeof value === 'string' ? value : JSON.stringify(value) ?? 'undefined');
 const lineOf = (text, at) => text.slice(0, at).split('\n').length;
 
 // Where each value of a JSON text stands: "steps.2.skills" → { start, end }. Stops with { wrong } where the text is not JSON:
 // Node.js itself does not always tell the place.
+const DEEP = 100;
+// A dot in a key is not a step of the path.
+const inPath = key => String(key).replaceAll('.', '\0');
 function places(text) {
   const at = new Map();
   let i = 0;
@@ -170,7 +180,8 @@ function places(text) {
   };
   const space = () => next(/[ \t\n\r]*/y);
   const string = () => JSON.parse(next(/"(?:[^"\\\u0000-\u001f]|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))*"/y));
-  const value = where => {
+  const value = (where, depth = 0) => {
+    if (depth > DEEP) throw { wrong: i, deep: true };
     space();
     const start = i;
     const open = next(/[{[]/y, false);
@@ -180,7 +191,7 @@ function places(text) {
       for (let n = 0; n || !next(close, false); n += 1) {
         const key = open === '{' ? string() : n;
         if (open === '{') space(), next(/:/y), space();
-        value(where ? `${where}.${key}` : String(key));
+        value(where ? `${where}.${inPath(key)}` : inPath(key), depth + 1);
         space();
         if (next(close, false)) break;
         next(/,/y);
@@ -230,15 +241,16 @@ export function welcome(pack, places) {
 // Only the lists of skills are written anew, the rest of the text stays as the person has it.
 function edit(pack, change) {
   const text = textIn(pack);
-  if (text === null) return;
+  if (text === null || isLink(pack)) return;
   let steps;
+  let at;
   try {
     ({ steps } = JSON.parse(text));
+    at = places(text);
   } catch {
     return;
   }
   if (!Array.isArray(steps)) return;
-  const at = places(text);
   let next = text;
   for (const [i, step] of [...steps.entries()].reverse()) {
     const skills = step?.skills;

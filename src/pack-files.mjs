@@ -123,7 +123,7 @@ function parts(lang, { to, license, skills, flow }) {
   return {
     flow: flow && `<picture>
   <source media="(prefers-color-scheme: dark)" srcset="${pictureOf(lang, 'dark')}">
-  <img alt="${flowLabel(flow, lang).replaceAll('"', '&quot;').replaceAll('<', '&lt;')}" src="${pictureOf(lang, 'light')}" width="440">
+  <img alt="${flowLabel(flow, lang).replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;')}" src="${pictureOf(lang, 'light')}" width="440">
 </picture>`,
     skills: table(
       [say('Skill', 'Скилл'), say('What it does', 'Что делает'), say('Author', 'Автор')],
