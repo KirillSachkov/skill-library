@@ -4,8 +4,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fail } from './errors.mjs';
+import { bare } from './files.mjs';
 import { page, slug } from './github.mjs';
 import { L } from './lang.mjs';
+import { visible } from './safe.mjs';
 
 // --- skill-pack.json
 
@@ -27,7 +29,8 @@ export function readDescription(repo) {
   try {
     pack = JSON.parse(fs.readFileSync(file, 'utf8'));
   } catch (e) {
-    bad(e.message);
+    // The parser repeats a piece of the text.
+    bad(visible(e.message));
   }
   if (pack?.format > FORMAT) bad(L('written by a newer version of the program. Update it: skl upgrade --apply', 'записан более новой программой. Обнови свою: skl upgrade --apply'));
   if (pack?.format !== FORMAT) bad(L('no "format"', 'нет format'));
@@ -39,7 +42,7 @@ export function readDescription(repo) {
   if (!listed.size || listed.size !== skills.length || !names([...listed])) bad(L('no list of skills', 'нет списка скиллов'));
   if (typeof needs !== 'object' || !needs || ![...Object.keys(needs), ...Object.values(needs).flat()].every(n => listed.has(n)) || !Object.values(needs).every(names)) bad(L('wrong "needs"', 'неверные needs'));
   // The purpose is shown to a person and to an agent: one line, without invisible characters.
-  return { name, when: when.replace(/[\p{C}\s]+/gu, ' ').trim().slice(0, LIMITS.when), skills: skills.map(({ name: n, from, license }) => ({ name: n, from: typeof from === 'string' ? from : null, license: typeof license === 'string' ? license : null })), needs };
+  return { name, when: when.replace(/[\p{C}\s]+/gu, ' ').trim().slice(0, LIMITS.when), skills: skills.map(({ name: n, from, license }) => ({ name: n, from: typeof from === 'string' ? from : null, license: typeof license === 'string' ? license : null })), needs: bare(needs) };
 }
 
 // --- README
@@ -49,7 +52,9 @@ const both = lang => (en, ru) => (lang === 'ru' ? ru : en);
 const PROGRAM = 'https://github.com/KirillSachkov/skill-library';
 const PARTS = ['skills', 'install', 'update', 'authors'];
 const mark = part => `<!-- skl:${part} -->\n<!-- /skl:${part} -->`;
-const MARKED = /(<!-- skl:([a-z]+) -->)([\s\S]*?)(<!-- \/skl:\2 -->)/g;
+// Only these four are the program's. Whatever stands in any other mark is the person's text: it is searched and goes out as it is.
+const MARKED = new RegExp(`(<!-- skl:(${PARTS.join('|')}) -->)([\\s\\S]*?)(<!-- \\/skl:\\2 -->)`, 'g');
+const ANY = /<!--\s*\/?skl:[^>]*-->/g;
 
 // Good enough to be published as it is: the person replaces the words when they have better ones.
 export function stub(lang, { name, when }) {
@@ -89,7 +94,7 @@ ${mark('authors')}
 `;
 }
 
-const cell = text => text.replace(/\s+/g, ' ').replaceAll('|', '\\|').replaceAll('<', '&lt;').trim();
+const cell = text => text.replace(/\s+/g, ' ').replace(/(?!\u200D)[\p{Cc}\p{Cf}]/gu, '').replaceAll('|', '\\|').replaceAll('<', '&lt;').trim();
 function firstSentence(text) {
   const flat = text.replace(/\s+/g, ' ').trim();
   const end = flat.match(/^.{20,}?[.!?](?=\s|$)/)?.[0] ?? flat;
@@ -159,7 +164,7 @@ npx -y skills update -p -y --discover
       ...(theirs.length
         ? [
             say('The skills of other authors keep their licenses:', 'Чужие скиллы остаются под лицензиями своих авторов:'),
-            table([say('Skill', 'Скилл'), say('Author', 'Автор'), say('License', 'Лицензия')], theirs.map(s => [s.name, authorLink(s.source), `[${s.license ?? say('its text', 'текст')}](skills/${s.name}/${s.notice})`])),
+            table([say('Skill', 'Скилл'), say('Author', 'Автор'), say('License', 'Лицензия')], theirs.map(s => [s.name, authorLink(s.source), s.notice ? `[${s.license ?? say('its text', 'текст')}](skills/${s.name}/${s.notice})` : say('not stated', 'не указана')])),
           ]
         : []),
     ].join('\n\n'),
@@ -168,13 +173,17 @@ npx -y skills update -p -y --discover
 
 export function fill(text, lang, about) {
   const written = parts(lang, about);
-  return text.replace(MARKED, (all, open, part, _, close) => (written[part] ? `${open}\n\n${written[part]}\n\n${close}` : all));
+  return text.replace(MARKED, (_, open, part, __, close) => `${open}\n\n${written[part]}\n\n${close}`);
 }
 // The person's words alone, on the same lines: what stands between the marks will be written anew.
 export const ownWords = text => text.replace(MARKED, (_, open, part, body, close) => open + body.replace(/[^\n]+/g, '') + close);
-// Marks the person has taken out, and those without an end.
+// absent: marks the person has taken out, broken: those without an end, strange: marks the program does not know, by their names, or as they stand when only the spelling is wrong.
 export function marksOf(text) {
   const there = [...text.matchAll(MARKED)].map(m => m[2]);
-  const open = [...text.matchAll(/<!-- skl:([a-z]+) -->/g)].map(m => m[1]);
-  return { absent: PARTS.filter(p => !open.includes(p)), broken: open.filter(p => !there.includes(p)) };
+  const ours = new Set(PARTS.flatMap(p => [`<!-- skl:${p} -->`, `<!-- /skl:${p} -->`]));
+  const all = [...text.matchAll(ANY)].map(m => m[0]);
+  const nameOf = mark => mark.replace(/^<!--\s*\/?|\s*-->$/g, '');
+  const said = mark => (PARTS.some(p => nameOf(mark) === `skl:${p}`) ? mark : nameOf(mark));
+  const open = PARTS.filter(p => all.includes(`<!-- skl:${p} -->`));
+  return { absent: PARTS.filter(p => !open.includes(p)), broken: open.filter(p => !there.includes(p)), strange: [...new Set(all.filter(m => !ours.has(m)).map(said))].map(visible) };
 }

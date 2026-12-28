@@ -14,7 +14,7 @@ test('publish shows everything first and writes nothing, then fills the empty re
   match(plan, /t <t@example\.com>[\s\S]*public/);
   match(plan, /\+ skills\/wiki\/SKILL\.md/);
   match(plan, /\+ README\.ru\.md/);
-  match(plan, /build +file:.*author +MIT/);
+  match(plan, /build +ann\/skills +MIT/);
   match(plan, /--apply/);
   equal(r.git('branch', '-a'), '');
   equal(w.mark(), undefined);
@@ -28,7 +28,7 @@ test('publish shows everything first and writes nothing, then fills the empty re
   match(r.read('README.ru.md'), /Когда пригодится[\s\S]*Через агента/);
   match(r.read('LICENSE'), /MIT License[\s\S]*Copyright \(c\) \d{4} t/);
   match(r.read('skills/build/LICENSE'), /Ann Author/);
-  match(r.read('README.md'), /\| build \| \[file:.*author\]\(.*\) \| \[MIT\]\(skills\/build\/LICENSE\)/);
+  match(r.read('README.md'), /\| build \| \[ann\/skills\]\(.*\) \| \[MIT\]\(skills\/build\/LICENSE\)/);
   deepEqual(JSON.parse(r.read('skill-pack.json')), {
     format: 1,
     name: 'team',
@@ -237,7 +237,7 @@ test('a key of any known kind stops the sending, with its file and line and with
   equal(w.lock().published, undefined);
   // Neither the consent nor the journal keeps the value.
   w.wiki(`use ${KEYS.GitHub}`);
-  w.pub('--to', r.to, '--accept', '--apply');
+  w.agree(['pack', 'publish', 'team', '--to', r.to]);
   for (const file of [path.join(w.lib, 'skills.lock.json'), path.join(w.config, 'journal.jsonl')]) ok(!read(file).includes(KEYS.GitHub));
 });
 
@@ -344,7 +344,7 @@ test('files that Git of the library ignores stay on this computer, and the plan 
   write(path.join(w.lib, 'skills/wiki/.env'), 'write to alice@corp.io');
   write(path.join(w.lib, 'skills/wiki/cache/page.html'), 'x');
   write(path.join(w.lib, 'packs/team/cache/big.png'), 'x');
-  match(w.pub('--to', r.to), /Git of the library ignores[^\n]*: packs\/team\/cache\/big\.png, skills\/wiki\/\.env, skills\/wiki\/cache\/page\.html/);
+  match(w.pub('--to', r.to), /stay on this computer[^\n]*: packs\/team\/cache\/big\.png, skills\/wiki\/\.env, skills\/wiki\/cache\/page\.html/);
   w.pub('--to', r.to, '--apply');
   ok(!r.list().some(f => /env|cache/.test(f)));
   // Whatever happens to them, the public copy is not behind.
@@ -371,7 +371,7 @@ test("someone's skill goes only with a license that allows it, and with its text
   };
   for (const text of [null, '© 2024 Corp. All rights reserved.']) {
     relicense(text);
-    match(w.stop('--to', r.to, '--apply', '--accept'), /build by file:.*author: no license that lets others pass it on[\s\S]*skl pack drop team build/);
+    match(w.stop('--to', r.to, '--apply', '--accept'), /build by ann\/skills: no license that lets others pass it on[\s\S]*skl pack drop team build/);
   }
   // A person can read what the program cannot.
   relicense('Do as you like, but smile.');
@@ -409,6 +409,22 @@ test('the license of the pack: MIT by itself, or a file of the person', t => {
   equal(r.read('LICENSE'), 'Creative Commons Attribution 4.0 International');
   match(r.read('README.md'), /\[CC-BY-4\.0\]\(LICENSE\)/);
   equal(JSON.parse(r.read('skill-pack.json')).skills[0].license, 'CC-BY-4.0');
+});
+
+test('a license that gives way to another one is named in the plan and comes back with undo', t => {
+  const w = team(t);
+  const r = w.remote();
+  const at = path.join(w.lib, 'packs/team');
+  write(path.join(w.root, 'mine.txt'), 'Creative Commons Attribution 4.0 International');
+  write(path.join(at, 'LICENSE.md'), 'Apache License\nVersion 2.0, January 2004');
+  match(w.pub('--to', r.to, '--license', path.join(w.root, 'mine.txt')), /new license will replace packs\/team\/LICENSE\.md[^\n]*skl undo/);
+  ok(exists(path.join(at, 'LICENSE.md')));
+  match(w.pub('--to', r.to, '--license', path.join(w.root, 'mine.txt'), '--apply'), /in place of packs\/team\/LICENSE\.md/);
+  deepEqual([exists(path.join(at, 'LICENSE.md')), r.read('LICENSE')], [false, 'Creative Commons Attribution 4.0 International']);
+  w.skl(['undo', '--apply']);
+  deepEqual([read(path.join(at, 'LICENSE.md')), exists(path.join(at, 'LICENSE'))], ['Apache License\nVersion 2.0, January 2004', false]);
+  // The new files of README are the person's from now on.
+  ok(exists(path.join(at, 'README.md')));
 });
 
 test('a pack is closed: a skill that another one needs is named, not added', t => {
@@ -565,7 +581,7 @@ test('undo returns the mark and says that the sent text stays public', t => {
   // A step back of a text goes out as a commit of its own.
   w.skl(['mode', 'wiki', 'name', '--apply']);
   w.pub('--apply');
-  match(w.skl(['undo', '--apply']), /The pack team is public[\s\S]*skl pack publish team/);
+  match(w.skl(['undo', '--apply']), /The pack team is published[\s\S]*skl pack publish team/);
   w.pub('--apply');
   doesNotMatch(r.read('skills/wiki/SKILL.md'), /disable-model/);
   equal(r.log().length, 4);

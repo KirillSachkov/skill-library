@@ -8,10 +8,9 @@ import { AGENTS, config, device, LIB, saveDevice, short } from '../config.mjs';
 import { usage } from '../context.mjs';
 import { checkAgents, findAgents, unknownHere } from '../device.mjs';
 import { fail } from '../errors.mjs';
-import { skillAt, temporaryDir } from '../files.mjs';
+import { bare, skillAt, temporaryDir } from '../files.mjs';
 import * as foreign from '../foreign.mjs';
 import { PAST } from '../inspect.mjs';
-import { look as read } from '../install.mjs';
 import { decide, exclusive, record } from '../journal.mjs';
 import { L } from '../lang.mjs';
 import { isAddress, isMinus, packItem, targetId } from '../packs.mjs';
@@ -21,6 +20,7 @@ import { standing } from '../publish.mjs';
 import { report } from '../report.mjs';
 import { found, sayFound } from './found.mjs';
 import { sayStanding } from './publish.mjs';
+import { setSeen } from '../seen.mjs';
 import { details } from '../skill-file.mjs';
 import { clashes, nameOf, PUBLIC } from '../store.mjs';
 import { msg } from '../texts.mjs';
@@ -125,11 +125,11 @@ export function add([only, ...items], on) {
   const before = structuredClone(device);
   const work = () => {
     // A pack the library does not have yet: what will come is read before anything is decided.
-    const packs = arriving(items, on);
-    const stopped = packs.filter(p => p.skills.some(dangerous));
+    const packs = foreign.arriving(items, on);
+    const stopped = packs.filter(p => p.skills.some(foreign.dangerous));
     const waits = stopped.length > 0 && !on.accept;
     // Only when the packs are taken there is nothing to remember any more.
-    const remember = done => packs.forEach(p => foreign.setSeen(p.source, done ? undefined : p.commit));
+    const remember = done => packs.forEach(p => setSeen(p.source, done ? undefined : p.commit));
     if (waits || !on.apply) remember(false);
     if (waits) return notYet(packs, stopped);
     let id = known;
@@ -147,39 +147,21 @@ export function add([only, ...items], on) {
     const answer = change({ on, what: shortNames(names) || placeName(known, only), detail: items.length ? L(`to ${placeName(known, only)}`, `в ${placeName(known, only)}`) : L('new project', 'новый проект'), goal: () => id }, mutate);
     if (!packs.length) return answer;
     if (on.apply) remember(true);
-    const keys = answer.result.taken.map(t => Object.fromEntries(t.skills.map(s => [s.name, s.key])));
-    return { ...answer, data: { packs: packs.map((p, i) => aboutPack(p, keys[i])), ...answer.data }, say: () => (packs.forEach((p, i) => sayArriving(p, keys[i])), answer.say()) };
+    const keys = answer.result.taken.map(t => bare(Object.fromEntries(t.skills.map(s => [s.name, s.key]))));
+    return { ...answer, data: { packs: packs.map((p, i) => foreign.aboutPack(p, keys[i])), ...answer.data }, say: () => (packs.forEach((p, i) => sayArriving(p, keys[i])), answer.say()) };
   };
   const answer = on.apply ? exclusive(work) : work();
   if (!on.apply) Object.assign(device, before);
   return answer;
 }
 
-// What the person already has is not asked about again.
-const dangerous = s => !s.have && s.findings.some(f => f.level === 'stop');
-// With --apply the version comes that a plan has shown; without a plan before it, the latest one.
-function arriving(items, { as, apply }) {
-  const sources = [...new Set(items.map(foreign.repository).filter(Boolean))];
-  const fresh = sources.filter(s => !foreign.packFrom(s));
-  const here = sources.map(foreign.packFrom).find(Boolean);
-  if (as && fresh.length !== 1)
-    fail(here ? L(`This pack is in the library already, as ${here}. Another name: skl pack rename ${here} ${as}`, `Этот пак уже в библиотеке, под именем ${here}. Другое имя: skl pack rename ${here} ${as}`) : L('--as names one pack that comes by the address of its repository', '--as даёт имя одному паку, который приходит по адресу репозитория'));
-  return fresh.map(source => {
-    const found = read(source, apply ? foreign.seen(source) : null);
-    if (!found.pack) fail(found.flaw ? `${source}: ${found.flaw}` : L(`${source} is not a pack, at ${found.commit.slice(0, 8)} it has no skill-pack.json. Its skills one by one: skl get ${source}`, `${source} – не пак: в версии ${found.commit.slice(0, 8)} нет skill-pack.json. Скиллы по одному: skl get ${source}`), 'no-pack');
-    const inside = s => found.pack.skills.includes(s.name);
-    const pack = { ...found, as: foreign.nameFor(found, as), skills: found.skills.filter(inside), broken: found.broken.filter(inside) };
-    return pack.skills.length ? pack : fail(L(`${source}: the pack has no skill that could be installed`, `${source}: в паке нет скилла, который можно поставить`));
-  });
-}
-const aboutPack = ({ source, commit, as, pack, skills, broken }, keys = {}) => ({ id: as, from: source, commit, name: pack.name, when: pack.when, needs: pack.needs, broken, skills: skills.map(({ dir, ...s }) => ({ ...s, key: keys[s.name] ?? null })) });
 function sayArriving(p, keys) {
   sayRepository(p, keys);
   if (p.as !== p.pack.name) console.log(`  ${L(`Here it is called ${p.as}`, `Здесь он называется ${p.as}`)}`);
 }
 const notYet = (packs, stopped) => ({
   code: 1,
-  data: { blocked: true, packs: packs.map(p => aboutPack(p)) },
+  data: { blocked: true, packs: packs.map(p => foreign.aboutPack(p)) },
   say() {
     packs.forEach(p => sayArriving(p));
     console.log(`\n${L('Nothing is written: the check has stopped the pack. Read these places', 'Ничего не записано: пак остановлен проверкой. Прочитай эти места')}: ${stopped.map(p => `skl get ${p.source}`).join(', ')}\n${L('To install it anyway: the same command with --accept', 'Поставить всё равно: та же команда с --accept')}`);
@@ -256,8 +238,8 @@ export function variant([item, only], on) {
 }
 
 function variantForAll(key, on) {
-  const answer = change({ on, what: key, detail: L('a version for public packs', 'версия для публичных паков') }, () => act.publicVersion(key));
-  return { ...answer, data: { key: answer.result, from: key, project: null, ...answer.data }, say: () => (answer.say(), console.log(L(`Public packs will give out skills/${answer.result} under the name ${nameOf(key)}. Your projects keep ${key}`, `Публичные паки отдадут skills/${answer.result} под именем ${nameOf(key)}. В твоих проектах останется ${key}`))) };
+  const answer = change({ on, what: key, detail: L('a version for published packs', 'версия для опубликованных паков') }, () => act.publicVersion(key));
+  return { ...answer, data: { key: answer.result, from: key, project: null, ...answer.data }, say: () => (answer.say(), console.log(L(`Published packs will give out skills/${answer.result} under the name ${nameOf(key)}. Your projects keep ${key}`, `Опубликованные паки отдадут skills/${answer.result} под именем ${nameOf(key)}. В твоих проектах останется ${key}`))) };
 }
 
 // A clash of two texts that a person or an agent has finished by hand.

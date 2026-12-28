@@ -38,8 +38,7 @@ export function update([source], on) {
         if (!u.common && github(name, u.from, u.to)) console.log(`  ${github(name, u.from, u.to)}`);
         const { pack } = u;
         for (const s of u.skills) {
-          if (pack?.gone.some(g => g.key === s.ref)) continue;
-          console.log(`  ${s.name}: ${s.gone ? msg.authorRemoved() : s.patch.map(p => p.file).join(', ')}`);
+          console.log(`  ${s.name}: ${s.gone ? msg.authorRemoved() : s.patch.map(p => p.file).join(', ')}${s.left ? ` (${L('left the pack', 'вышел из пака')})` : ''}`);
           if (s.edited) console.log(`    ${s.clash.length ? L(`you changed the same lines: ${s.clash.join(', ')}. You will finish the text by hand`, `ты менял те же строки: ${s.clash.join(', ')}. Текст закончишь вручную`) : L('your changes stay, both texts fit together', 'твои правки останутся, оба текста складываются')}`);
           if (s.findings) sayFindings(s.findings, '    ');
         }

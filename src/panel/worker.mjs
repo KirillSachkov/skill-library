@@ -21,6 +21,7 @@ import { isPack, nameIn, PACK, packItem, parse, targetId, validate } from '../pa
 import { markAll, plan, print } from '../plan.mjs';
 import * as pub from '../publish.mjs';
 import { look as lookBeforeSave, save, sendPack } from '../save.mjs';
+import { json } from '../safe.mjs';
 import { accept as acceptFindings, scan } from '../scan.mjs';
 import { search } from '../search.mjs';
 import { read } from '../skill-file.mjs';
@@ -170,9 +171,9 @@ const ACTIONS = {
 
   // --- Skills
   rename({ from, to }) {
-    const { mentions } = write({ what: skill(from), detail: `→ ${to}` }, () => ({ mentions: act.rename(from, to) }));
+    const { mentions, along } = write({ what: skill(from), detail: `→ ${to}` }, () => act.rename(from, to));
     const { label } = parse(from);
-    return { id: label ? `${to}@${label}` : to, mentions };
+    return { id: label ? `${to}@${label}` : to, mentions, along };
   },
   // A skill past the library: it comes in, goes away or stays as it is.
   adopt({ target: id = 'global', name, from }) {
@@ -275,8 +276,9 @@ const ACTIONS = {
   },
 
   // --- This computer
+  // remains: published packs, whose sent text a step back does not take away.
   undo({ id }) {
-    exclusive(() => undo(id, by));
+    return exclusive(() => ({ remains: pub.remains(undo(id, by)) }));
   },
   settings({ lang, window }) {
     if (lang) setLang(lang);
@@ -318,7 +320,7 @@ export async function answer(work) {
   } catch (e) {
     result = { error: String(e.stderr || e.message).trim(), reason: e.reason, lang: cfg.languageHere() };
   }
-  process.stdout.write(JSON.stringify(result));
+  process.stdout.write(json(result));
 }
 
 // The tab in Herdr takes the actions from here and has a way in of its own: src/herdr/ask.mjs.

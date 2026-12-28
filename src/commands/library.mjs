@@ -203,24 +203,24 @@ export function save(_, on) {
   if (!on.apply) {
     const data = saving.look();
     return {
-      code: data.packs.every(saving.goes) ? 0 : 1,
+      code: data.packs.some(p => p.held) ? 1 : 0,
       data,
       say() {
         if (data.dirty.length) data.dirty.forEach(f => console.log(`  ${f}`));
         else console.log(L('No changed files', 'Изменённых файлов нет'));
         console.log(data.remote ? L('Commit and push', 'Коммит и отправка') : L('Commit; there is no remote yet', 'Коммит; удалённого репозитория пока нет'));
-        sayPacks(data.packs, L('Then the published packs go out', 'Затем уйдут публичные паки'));
+        sayPacks(data.packs, L('Then the published packs go out', 'Затем уйдут опубликованные паки'));
         console.log(again());
       },
     };
   }
   const data = saving.save(on.message);
   return {
-    code: data.unrecorded || !data.packs.every(saving.goes) ? 1 : 0,
+    code: data.unrecorded || data.packs.some(p => p.held) ? 1 : 0,
     data,
     say() {
       console.log(L('Saved', 'Сохранено'));
-      sayPacks(data.packs, L('Published packs', 'Публичные паки'));
+      sayPacks(data.packs, L('Published packs', 'Опубликованные паки'));
       if (data.unrecorded) console.log(`\n${data.unrecorded}`);
     },
   };

@@ -12,7 +12,8 @@ import { files, names, skillAt, stat, writeWhole } from '../files.mjs';
 import { mainFolder } from '../folders.mjs';
 import { lang } from '../lang.mjs';
 import { plan, print } from '../plan.mjs';
-import { RULES, visible } from '../scan.mjs';
+import { visible } from '../safe.mjs';
+import { RULES } from '../scan.mjs';
 import { description, read } from '../skill-file.mjs';
 import { answer, run } from '../panel/worker.mjs';
 
@@ -48,7 +49,7 @@ export function stamp(places) {
     const far = path.join(library, '.git', 'logs', 'refs', 'remotes', 'origin');
     if (stat(far)) fs.readdirSync(far).forEach(name => see(path.join(far, name)));
     inside(path.join(library, 'skills'));
-    // A public pack is behind after an edit of any file it is built from, at any depth.
+    // A published pack is behind after an edit of any file it is built from, at any depth.
     for (const dir of ['skills', 'packs'].map(d => path.join(library, d))) if (stat(dir)?.isDirectory()) files(dir).forEach(f => see(path.join(dir, f)));
   }
   foldersOf(cfg.USER, 'global').forEach(inside);

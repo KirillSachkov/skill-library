@@ -4,7 +4,7 @@ import { div } from 'gpui-kit';
 import { h_flex, v_flex, Input, InputState, TextView } from 'gpui-base';
 import { checking, closeOverlay, home, settings, shared, theme, window } from 'herdr';
 import { bones, button, dot, FONT, hue, icon, iconButton, knob, lane, pill, quiet, row, seal, spinner, tab } from './parts.js';
-import { answers, askMerge, call, comes, consequences, differs, folderIn, GLOBAL, globalOf, into, lagText, news, newsText, outOf, placeOf, planPage, publicOf, skillOf, standsIn, stuck, titleOf, useOf } from './shelf.js';
+import { answers, askMerge, call, comes, consequences, differs, folderIn, GLOBAL, globalOf, into, news, newsText, outOf, placeOf, planPage, publicOf, skillOf, standsIn, stuck, titleOf, useOf } from './shelf.js';
 import { act, ask, busy, openFile, openLink, openPanel, store, switchOn, tell, watch, wished, work } from './store.js';
 import { sendButton, takeNews, turn } from './panel.js';
 import { count, L } from './words.js';
@@ -312,7 +312,7 @@ export class Card {
     if (!far && !from) return quiet(t, L('The pack stands only in your library. Publish it, and others install it whole from a repository of its own. The browser shows the plan first', 'Пак есть только в твоей библиотеке. Опубликуй, и другие поставят его целиком из его репозитория. Сначала браузер покажет план'));
     const address = /^https?:/.test(page) ? div().id('skl-page').flex_1().min_w(0).text_size(12.5).line_height('18px').text_color(t.ansi4).cursor_pointer().hover(x => x.opacity(0.75)).on_click(() => openLink(page)).child(page.replace(/^https?:\/\//, '')) : page;
     return this.facts(t, far
-      ? [[L('Address', 'Адрес'), address], [L('State', 'Состояние'), !far.sent ? L('Nothing is sent yet', 'Ещё ничего не отправлено') : far.behind ? L('Behind the library', 'Отстаёт от библиотеки') : L('Holds the same as the library', 'То же, что в библиотеке')], [L('Not sent yet', 'Не отправлено'), far.behind ? lagText(far) : null]]
+      ? [[L('Address', 'Адрес'), address], [L('State', 'Состояние'), !far.sent ? L('Nothing is sent yet', 'Ещё ничего не отправлено') : far.behind ? L('Behind the library', 'Отстаёт от библиотеки') : L('Holds the same as the library', 'То же, что в библиотеке')], [L('Not sent yet', 'Не отправлено'), far.behind ? far.text : null]]
       : [[L('Address', 'Адрес'), address], [L('Author', 'Автор'), L('The author keeps this pack. Its updates change nothing until you accept them', 'Пак ведёт автор. Его обновления ничего не меняют, пока не примешь')]]);
   }
 
@@ -327,7 +327,7 @@ export class Card {
       mark: dot(hue(t).news, 9), title: u.id, sub: newsText(u),
       body: [this.page(clash.length ? quiet(t, L(`The same lines were changed by you: ${clash.map(x => x.ref).join(', ')}`, `Те же строки изменены и у тебя: ${clash.map(x => x.ref).join(', ')}`)) : null,
         ...(u.pack ? this.composition(t, u.pack) : []),
-        ...u.skills.filter(x => !u.pack?.gone.some(g => g.name === x.name)).map(x => v_flex().w_full().gap(7).child(div().font_semibold().child(x.ref)).child(x.gone ? quiet(t, L('The author has removed it', 'Автор его удалил')) : x.patch?.length ? this.patches(t, x.patch) : quiet(t, L('No changes in the text', 'Текст не изменился')))))],
+        ...u.skills.filter(x => !(x.gone && x.left)).map(x => v_flex().w_full().gap(7).child(h_flex().gap(8).items_center().child(div().font_semibold().child(x.left ? L(`${x.ref} – left the pack`, `${x.ref} – вышел из пака`) : x.ref)).children(x.findings?.length ? [this.remarks(t, x)] : [])).child(x.gone ? quiet(t, L('The author has removed it', 'Автор его удалил')) : x.patch?.length ? this.patches(t, x.patch) : quiet(t, L('No changes in the text', 'Текст не изменился')))))],
       buttons: [button(t, 'skl-w-skip', L('Skip this version', 'Пропустить версию'), () => {
         act(key, 'skip', { source: u.id }, { doing: L('Skipping', 'Пропускаю'), said: L('Skipped until the next version', 'Пропущено до следующей версии') });
         this.close();

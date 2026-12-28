@@ -104,6 +104,9 @@ export function move(from, to) {
   }
 }
 
+// A record that is looked into by names from outside: a skill may be called "constructor", and a plain object has something under that name.
+export const bare = record => Object.assign(Object.create(null), record);
+
 export const isInstalled = command => Boolean(onPath(command));
 export function onPath(command) {
   const extensions =

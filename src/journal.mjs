@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { config, DEVICE_DIR, LIB, lock, saveConfig, saveLock, VERSION } from './config.mjs';
 import { fail } from './errors.mjs';
-import { hash, writeWhole } from './files.mjs';
+import { bare, hash, writeWhole } from './files.mjs';
 import { L } from './lang.mjs';
 import { validate } from './packs.mjs';
 import { current, keys, packDir, packFolders, packVersion, stage, stagePack, version, writeStaged } from './store.mjs';
@@ -67,11 +67,11 @@ function alive(pid) {
 
 // --- What a decision may change
 
-const GROUPS = { config: ['packs', 'projects', 'needs', 'only', 'sources'], lock: ['sources', 'before', 'skipped', 'accepted', 'origins'] };
+const GROUPS = { config: ['packs', 'projects', 'needs', 'only', 'sources'], lock: ['sources', 'before', 'skipped', 'accepted', 'origins', 'authors'] };
 const WHOLE = ['global'];
 const files = () => ({ config, lock });
 
-// Settings by their keys, the text of every skill and the files of every public pack by their fingerprints.
+// Settings by their keys, the text of every skill and the files of every published pack by their fingerprints.
 function snapshot() {
   const flat = {};
   for (const key of WHOLE) flat[`config/${key}`] = config[key];
@@ -88,7 +88,7 @@ function put(key, text) {
   const [file, group, ...rest] = key.split('/');
   if (file === 'skill') return stage(group, value === undefined ? null : (version(group, value) ?? fail(L(`The earlier text of ${group} is not kept any more`, `Прежний текст ${group} уже не сохранился`))));
   if (file === 'pack') return stagePack(group, value === undefined ? null : (packVersion(group, value) ?? fail(L(`The earlier files of the pack ${group} are not kept any more`, `Прежние файлы пака ${group} уже не сохранились`))));
-  const owner = rest.length ? (files()[file][group] ??= {}) : files()[file];
+  const owner = rest.length ? (files()[file][group] ??= bare()) : files()[file];
   const name = rest.length ? rest.join('/') : group;
   if (value === undefined) delete owner[name];
   else owner[name] = value;

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { files as filesText, L, skills as skillsText } from './i18n';
 import { behind, sourceName } from './model';
 import { useStore } from './store';
-import type { Job, Lag, Pack, Plan, PublicFinding, Saving, Sending } from './types';
+import type { Job, Pack, Plan, PublicFinding, Saving, Sending } from './types';
 import { Address, Btn, Check, Dialog, Icon, Link, Segment } from './ui';
 
 const openPage = (page: string) => (/^https?:/.test(page) ? { label: L('Open', 'Открыть'), run: () => void window.open(page, '_blank', 'noreferrer') } : {});
@@ -16,15 +16,6 @@ export function PublicTag({ p }: { p: Pack }) {
   return <span className={`tag ${late ? 'wait' : 'ok'}`}><Icon n="globe" />{!sent ? L('not sent', 'не отправлен') : late ? L('behind', 'отстаёт') : L('published', 'опубликован')}</span>;
 }
 
-// What the repository lacks: + notes, ~ wiki, its own files
-const lagParts = (l: Lag) => [
-  ...(['added', 'changed', 'removed'] as const).flatMap(k => l[k].map(n => `${SIGN[k]} ${n}`)),
-  ...(l.files ? [L('its own files', 'свои файлы')] : []),
-  // Another list of skills is another description too, and that is said already.
-  ...(l.about && !l.added.length && !l.removed.length ? [L('its description', 'описание')] : []),
-];
-export const lagText = (l: Lag) => lagParts(l).join(', ') || (l.broken ? L('the last sending broke off', 'прошлая отправка оборвалась') : '');
-
 const firstLine = (job: Job | null) => job?.message?.split('\n')[0] ?? '';
 
 // --- What stops a pack
@@ -35,7 +26,7 @@ export const StopRow = ({ s }: { s: Job['stops'][number] }) => (
 // Somebody has written to the repository past the library.
 const Foreign = ({ foreign }: { foreign: NonNullable<Job['foreign']> }) => (
   <div className="row top"><div className="grow breaks">
-    {foreign.files.map(f => <div key={f.file}><span className="mono">{f.file}</span> <span className="dim">→ {f.at ? <span className="mono">{f.at}</span> : L('the program writes this file itself', 'этот файл программа собирает сама')}</span></div>)}
+    {foreign.files.map(f => <div key={f.file}><span className="mono">{SIGN[f.change]} {f.file}</span> <span className="dim">→ {f.at ? <span className="mono">{f.at}</span> : L('the program writes this file itself', 'этот файл программа собирает сама')}</span></div>)}
     <div className="dim after">{L('Needed – take the text into the library, to the place on the right. Not needed – revert the commit in the repository. If you sent it from another computer, fetch the library first', 'Правка нужна – возьми текст в библиотеку, в место справа. Не нужна – отмени коммит в самом репозитории. Если это отправил ты с другого компьютера, сначала забери библиотеку')}</div>
     <div className="dim after">{L('Its files', 'Его файлы')}: <span className="mono">{foreign.folder}</span></div>
   </div></div>
@@ -111,7 +102,7 @@ export function PublishDialog({ p }: { p: Pack }) {
 
   const title = known ? L(`Update “${p.id}”`, `Обновить «${p.id}»`) : L(`Publish “${p.id}”`, `Опубликовать «${p.id}»`);
   const cancel = <Btn kind="plain" onClick={close}>{L('Cancel', 'Отмена')}</Btn>;
-  const refusal = error && <p className="error" role="alert">{error.reason === 'not-private' ? L('This repository exists and is not private. Make it private on its page, or go back and choose “Everybody”', 'Такой репозиторий уже есть, и он не закрытый. Закрой его на его странице или вернись и выбери «Все»') : error.text}</p>;
+  const refusal = error && <p className="error" role="alert">{error.reason === 'not-private' ? L('This repository exists and is not private. Make it private on its page, or go back and choose “Everybody”', 'Такой репозиторий уже есть, и он не закрытый. Закрой его на его странице или вернись и выбери «Все»') : error.reason === 'unknown-private' ? L('This repository exists, and the program cannot find out who can read it. Look at its page. If it is closed, go back and choose “Everybody”: the repository stays as it is', 'Такой репозиторий уже есть, но кто его видит, программа узнать не может. Посмотри на его странице. Если он закрытый, вернись и выбери «Все»: репозиторий останется как есть') : error.text}</p>;
   if (step === 'form')
     return (
       <Dialog title={title} foot={<>{cancel}<Btn kind="primary" disabled={!to.trim()} onClick={look}>{L('Show the plan', 'Показать план')}</Btn></>}>
@@ -157,7 +148,7 @@ export function PublishDialog({ p }: { p: Pack }) {
       {nothing && <p>{L('The repository already holds this, nothing to send', 'В репозитории уже лежит то же самое, отправлять нечего')}</p>}
       {plan.stops.length > 0 && <Part title={L('What stops it', 'Что мешает')}>{plan.stops.map(x => <StopRow key={x.code + x.text} s={x} />)}{plan.foreign && <Foreign foreign={plan.foreign} />}</Part>}
       {open.length > 0 && <Part title={L('Look at these places', 'Посмотри эти места')} about={L('Correct the text in the library, or tick what may become public. The tick holds until the line changes', 'Исправь текст в библиотеке или отметь то, чему можно стать публичным. Отметка действует, пока строка не изменится')}>{open.map(f => <FindingLine key={f.key} f={f} on={chosen.has(f.key)} onChange={() => flip(f.key)} />)}</Part>}
-      <Part title={skillsText(plan.skills.length)}>{plan.skills.map(x => <div className="row" key={x.name}><span className="grow"><b className="mono clip">{x.name}</b>{x.key !== x.name && <span className="dim clip">{L(`text of ${x.key}`, `текст ${x.key}`)}</span>}</span><span className="dim clip">{x.source ? sourceName(x.source) : L('yours', 'твой')}</span><span className="tag">{x.license === 'custom' ? L('own license', 'своя лицензия') : x.license}</span></div>)}</Part>
+      <Part title={skillsText(plan.skills.length)}>{plan.skills.map(x => <div className="row" key={x.name}><span className="grow"><b className="mono clip">{x.name}</b>{x.key !== x.name && <span className="dim clip">{L(`text of ${x.key}`, `текст ${x.key}`)}</span>}</span><span className="dim clip">{x.source ? sourceName(x.source) : x.doubt ? L(`yours or by ${sourceName(x.doubt)}`, `твой или от ${sourceName(x.doubt)}`) : L('yours', 'твой')}</span><span className="tag">{x.license === 'custom' ? L('own license', 'своя лицензия') : x.license ?? L('no license', 'без лицензии')}</span></div>)}</Part>
       <Files plan={plan} />
       {plan.notes.map(n => <p key={n} className="dim breaks">{n}</p>)}
     </Dialog>
@@ -198,15 +189,14 @@ export function useSend() {
 
 // --- Saving the library
 
-const isLate = (x: Sending) => x.result === 'stopped' || x.result === 'failed';
 // What the person does about a pack that did not go.
 function SendingRow({ x, done }: { x: Sending; done?: boolean }) {
   const { close, go } = useStore();
-  const late = isLate(x);
+  const late = x.held;
   const open = x.job?.findings.filter(f => !f.accepted) ?? [];
   return <>
     <div className="row"><Icon n={late ? 'alert' : 'globe'} />
-      <div className="grow breaks"><b className="mono">{x.pack}</b> <span className="dim">→ {sourceName(x.page)}</span><div className="dim">{x.result === 'same' ? L('the repository already holds this', 'в репозитории уже лежит то же самое') : lagText(x.lag) || firstLine(x.job)}</div></div>
+      <div className="grow breaks"><b className="mono">{x.pack}</b> <span className="dim">→ {sourceName(x.page)}</span><div className="dim">{x.result === 'same' ? L('the repository already holds this', 'в репозитории уже лежит то же самое') : x.lag.text || firstLine(x.job)}</div></div>
       {late ? <span className="tag wait">{done ? L('not sent', 'не ушёл') : L('stays', 'останется')}</span> : <span className="tag ok">{x.result === 'sent' ? L('sent', 'отправлен') : x.result === 'same' ? L('fresh', 'свежий') : L('will go', 'уйдёт')}</span>}</div>
     {late && <div className="inside">
       {x.error && <p className="error">{x.error}</p>}
@@ -237,7 +227,7 @@ function SaveDialog({ start }: { start?: Saving }) {
     setError('');
     try {
       const r = await ask<Saving>('save', {}, true);
-      const bad = r.unrecorded || r.packs.some(isLate);
+      const bad = r.unrecorded || r.packs.some(x => x.held);
       if (bad && alive.current) return setDone(r);
       say({ text: savedText(r), bad: Boolean(bad) });
       if (alive.current) close();
@@ -252,7 +242,7 @@ function SaveDialog({ start }: { start?: Saving }) {
     return (
       <Dialog title={L('The library is saved', 'Библиотека сохранена')} foot={<Btn kind="primary" onClick={close}>{L('Close', 'Закрыть')}</Btn>}>
         <p className="note">{done.unrecorded ?? L('Not every pack was sent. The next saving tries again', 'Ушли не все паки. Следующее сохранение попробует снова')}</p>
-        <div className="box">{[...done.packs].sort((a, b) => +isLate(b) - +isLate(a)).map(x => <SendingRow key={x.pack} x={x} done />)}</div>
+        <div className="box">{[...done.packs].sort((a, b) => +b.held - +a.held).map(x => <SendingRow key={x.pack} x={x} done />)}</div>
       </Dialog>
     );
   return (
@@ -265,14 +255,14 @@ function SaveDialog({ start }: { start?: Saving }) {
           {dirty.length > 8 && <div className="row dim">{L(`and ${dirty.length - 8} more`, `и ещё ${dirty.length - 8}`)}</div>}
           {!dirty.length && <div className="row dim">{plan.ahead ? L('What was saved goes to GitHub', 'Сохранённое уйдёт на GitHub') : L('Nothing new', 'Нового нет')}</div>}
         </Part>
-        {plan.packs.length > 0 && <Part title={L('To the repositories of packs', 'В репозитории паков')}>{[...plan.packs].sort((a, b) => +isLate(a) - +isLate(b)).map(x => <SendingRow key={x.pack} x={x} />)}</Part>}
+        {plan.packs.length > 0 && <Part title={L('To the repositories of packs', 'В репозитории паков')}>{[...plan.packs].sort((a, b) => +a.held - +b.held).map(x => <SendingRow key={x.pack} x={x} />)}</Part>}
       </>}
     </Dialog>
   );
 }
 const savedText = (r: Saving) => {
   const sent = r.packs.filter(x => x.result === 'sent').map(x => x.pack);
-  const late = r.packs.filter(isLate).map(x => x.pack);
+  const late = r.packs.filter(x => x.held).map(x => x.pack);
   return [L('Saved', 'Сохранено'), sent.length && L(`sent: ${sent.join(', ')}`, `ушли: ${sent.join(', ')}`), late.length && L(`not sent: ${late.join(', ')}`, `не ушли: ${late.join(', ')}`), r.unrecorded].filter(Boolean).join('. ');
 };
 

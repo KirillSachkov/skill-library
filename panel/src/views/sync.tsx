@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Changes, Clashes, Decide } from '../decide';
 import { ago, changes, L } from '../i18n';
-import { drafts, pending, problems, type Pending } from '../model';
+import { drafts, pending, problems, undone, type Pending } from '../model';
 import { useStore } from '../store';
 import { Btn, Check, Empty, Key, Mark, Page, Section } from '../ui';
 
@@ -58,7 +58,7 @@ export function Sync() {
       {early.length > 0 && <Section title={L('Wait for a commit in the project', 'Ждут коммита в проекте')}>
         <div className="box">{early.map(({ target: t, row }) => <div className="decide" key={t.id + row.name}><div className="row"><Mark icon="git" /><div className="grow"><b><Key id={row.ref ?? row.name} /></b> <span className="dim">{t.title}</span><div className="dim">{L('Changed here. The library takes it once it is committed in the main branch', 'Изменён здесь. Библиотека возьмёт его, когда он попадёт в основную ветку')}</div></div></div><Changes t={t} row={row} /></div>)}</div>
       </Section>}
-      {last && !list.length && <div className="line dim"><span>{L('Last decision', 'Последнее решение')}: {last.what} {last.detail}, {ago(last.at)}</span><button className="link" onClick={() => act('undo', { id: last.id }, L('Undone', 'Возвращено'))}>{L('Undo', 'Вернуть')}</button></div>}
+      {last && !list.length && <div className="line dim"><span>{L('Last decision', 'Последнее решение')}: {last.what} {last.detail}, {ago(last.at)}</span><button className="link" onClick={() => act<{ remains: string[] }>('undo', { id: last.id }, undone)}>{L('Undo', 'Вернуть')}</button></div>}
       {unsaved.length > 0 && <Section title={L('Not saved in the projects’ Git', 'Не сохранено в Git проектов')} side={<button className="link" onClick={() => navigator.clipboard.writeText(request).then(() => say({ text: L('Copied: paste it to your agent', 'Скопировано: вставь агенту') }))}>{L('Ask the agent', 'Просьба агенту')}</button>}>
         <div className="box">{unsaved.map(t => <button className="row" key={t.id} onClick={() => go('projects', t.id)}><Mark icon="folder" /><span className="grow"><b className="clip">{t.title}</b><span className="mono dim clip">{t.path}</span></span></button>)}</div>
       </Section>}

@@ -140,6 +140,7 @@ function Version({ u }: { u: Update }) {
           <details key={x.ref} className="fold">
             <summary className="row"><Icon n="next" /><b className="mono grow clip">{x.ref}</b>
               {x.gone ? <span className="tag">{L('the author has no more of it', 'у автора его больше нет')}</span> : <span className="dim nowrap wide-only">{(x.patch ?? []).map(p => p.file).slice(0, 2).join(', ')}{(x.patch?.length ?? 0) > 2 ? ` +${x.patch!.length - 2}` : ''}</span>}
+              {x.left && !x.gone && <span className="tag">{L('left the pack', 'вышел из пака')}</span>}
               {x.clash?.length ? <span className="tag wait">{L('same lines', 'те же строки')}</span> : x.edited ? <span className="tag ok">{L('edits stay', 'правки сохранятся')}</span> : null}
               {x.findings?.length ? <span className="tag wait">{L('Look', 'Посмотри')}</span> : null}</summary>
             <div className="inside">

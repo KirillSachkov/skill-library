@@ -8,9 +8,9 @@ import { fail } from './errors.mjs';
 import { hash, writeJson } from './files.mjs';
 import { follow, news } from './foreign.mjs';
 import { L } from './lang.mjs';
-import { address } from './packs.mjs';
+import { recordedAddress } from './packs.mjs';
 import { open as findings } from './scan.mjs';
-import { fetchSource, head, skillsIn, withNotices } from './sources.mjs';
+import { fetchSource, head, reason, skillsIn, withNotices } from './sources.mjs';
 import { current, draft, has, keys, merge, openClash, sourceDir, stage, version } from './store.mjs';
 import { msg } from './texts.mjs';
 
@@ -26,7 +26,7 @@ const save = list => writeJson(FILE, { ...readJson(FILE, {}), [LIB]: list });
 const skillsOf = source =>
   keys()
     .filter(key => lock.origins[key]?.from.includes('/'))
-    .map(key => ({ key, ...lock.origins[key], ...address(lock.origins[key].from) }))
+    .map(key => ({ key, ...lock.origins[key], ...recordedAddress(lock.origins[key].from) }))
     .filter(s => s.source === source);
 // Versions of a common skill that has changed since they were made.
 const behind = () =>
@@ -48,7 +48,7 @@ export function look(only, back) {
       const to = back ? lock.before[source] : head(source);
       if (to !== from || skillsOf(source).some(s => s.commit !== to && !s.gone)) list[source] = { from, to, back: Boolean(back), at: new Date().toISOString(), ...compare(source, from, to) };
     } catch (e) {
-      failed.push({ source, why: String(e.stderr || e.message).trim().split('\n').at(-1) });
+      failed.push({ source, why: reason(e) });
     }
   }
   for (const key of Object.keys(list)) if (list[key].common && (!only || key === only)) delete list[key];
@@ -68,6 +68,7 @@ function join(key, before, after) {
   return { edited: true, clash: merge(key, before, sourceDir(key), after).clash };
 }
 
+// skills: [{ ref, name, patch, findings, edited, clash, left }] or [{ ref, name, gone: true, left }]. left: it is no longer in the pack of the author.
 function compare(source, from, to) {
   const skills = [];
   for (const { key, name, commit, gone } of skillsOf(source)) {
@@ -84,6 +85,8 @@ function compare(source, from, to) {
   }
   const had = new Set(skillsIn(fetchSource(source, from)));
   const pack = news(source, from, to);
+  // The author may take a skill out of the pack and go on changing it in the repository: its text comes all the same.
+  for (const s of skills) if (pack?.gone.some(g => g.key === s.ref)) s.left = true;
   return { skills, added: skillsIn(fetchSource(source, to)).filter(n => !had.has(n)), ...(pack && { pack }) };
 }
 

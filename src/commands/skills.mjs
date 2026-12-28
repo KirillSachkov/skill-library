@@ -18,7 +18,7 @@ import { address, isAddress, nameIn, parse, targetId } from '../packs.mjs';
 import { sayFindings, sayRepository, table } from '../print.mjs';
 import * as scan from '../scan.mjs';
 import { withNotices } from '../sources.mjs';
-import { ownDir } from '../store.mjs';
+import { ownDir, publicKey } from '../store.mjs';
 import { msg } from '../texts.mjs';
 import * as trash from '../trash.mjs';
 import { change } from './targets.mjs';
@@ -129,9 +129,10 @@ export function rename([from, to], on) {
   if (!from || !to) fail(L('Name both: skl rename <old> <new>', 'Назови оба: skl rename <старое> <новое>'));
   const key = act.skillRef(from);
   if (!act.goodName(to)) fail(`${to}: ${msg.badName()}`);
-  const answer = change({ on, what: key, detail: `→ ${to}` }, () => ({ mentions: act.rename(key, to) }));
-  const { mentions } = answer.result;
-  return { ...answer, data: { ...answer.data, mentions }, say: () => (answer.say(), sayMentions(mentions)) };
+  const answer = change({ on, what: key, detail: `→ ${to}` }, () => act.rename(key, to));
+  const { mentions, along } = answer.result;
+  const goes = () => along && console.log(L(`The text for everybody goes along: skills/${publicKey(key)} → skills/${along}`, `Текст для всех переименуется вместе с ним: skills/${publicKey(key)} → skills/${along}`));
+  return { ...answer, data: { ...answer.data, mentions, along }, say: () => (goes(), answer.say(), sayMentions(mentions)) };
 }
 
 export function remove([item], on) {

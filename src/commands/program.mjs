@@ -48,7 +48,7 @@ function look() {
   else if (git.dirty.length || git.ahead) add('warn', 'saved', L('The library has unsaved changes', 'В библиотеке есть несохранённое'), git.own ? 'skl save --apply' : L(`save it with ${git.project}`, `сохрани вместе с ${git.project}`));
   else add('ok', 'saved', L('A copy of the library is in its repository', 'Копия библиотеки есть в репозитории'));
 
-  for (const far of standing()) add(far.behind ? 'warn' : 'ok', 'pack', L(`Published pack ${standingLine(far)}`, `Публичный пак ${standingLine(far)}`), far.fix);
+  for (const far of standing()) add(far.behind ? 'warn' : 'ok', 'pack', L(`Published pack ${standingLine(far)}`, `Опубликованный пак ${standingLine(far)}`), far.fix);
 
   const blind = cfg.AGENTS.filter(id => !skillAt(path.join(ownFolder(id, 'global') ? path.join(cfg.USER, ownFolder(id, 'global')) : mainFolder(cfg.USER), dev.MANAGER)));
   if (blind.length) add('warn', 'agents', L(`${blind.map(title).join(', ')}: no managing skill, so requests in plain words will not reach the library`, `${blind.map(title).join(', ')}: нет управляющего скилла, просьбы обычными словами до библиотеки не дойдут`), `skl add global ${dev.MANAGER} --apply`);

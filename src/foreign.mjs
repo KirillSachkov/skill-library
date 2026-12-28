@@ -2,17 +2,18 @@
 //   take   – a pack comes for the first time: packs.<pack>.from remembers the repository, its skills are ordinary skills of that author
 //   news   – how the author has changed the pack between two versions, follow – the same is accepted
 // The person decides what the pack holds here: only the difference between two versions is offered, and nothing leaves by itself.
-import path from 'node:path';
-import { config, DEVICE_DIR, LIB, lock, readJson } from './config.mjs';
+import { config, lock } from './config.mjs';
 import { fail } from './errors.mjs';
-import { hash, writeJson } from './files.mjs';
+import { bare, hash } from './files.mjs';
 import { same } from './github.mjs';
+import { look as read } from './install.mjs';
 import { L } from './lang.mjs';
 import { readDescription } from './pack-files.mjs';
-import { address, isMinus } from './packs.mjs';
+import { address, isMinus, recordedAddress } from './packs.mjs';
 import { accept, open, scan } from './scan.mjs';
+import { seen } from './seen.mjs';
 import { description } from './skill-file.mjs';
-import { fetchSource, head, readAddress, withNotices } from './sources.mjs';
+import { fetchSource, head, readAddress, reason, withNotices } from './sources.mjs';
 import { draft, freeKey, has, keys, stage } from './store.mjs';
 import { msg } from './texts.mjs';
 
@@ -58,22 +59,13 @@ export function repository(text) {
 // The pack that came from this repository, whatever it is called here.
 export const packFrom = source => Object.keys(config.packs).find(p => config.packs[p].from && same(config.packs[p].from, source));
 
-// What a plan has shown is what --apply brings, however late: the version waits on this computer until the library has it.
-const SEEN = path.join(DEVICE_DIR, 'seen.json');
-export const seen = source => readJson(SEEN, {})[LIB]?.[source];
-export function setSeen(source, commit) {
-  const all = readJson(SEEN, {});
-  if (all[LIB]?.[source] !== commit) writeJson(SEEN, { ...all, [LIB]: { ...all[LIB], [source]: commit } });
-}
-
 export function latest(source) {
   try {
     return lock.sources[source] ?? head(source);
   } catch (e) {
-    return fail(L(`${source} did not answer: ${lastLine(e)}. Check the address and your access to it`, `${source} не ответил: ${lastLine(e)}. Проверь адрес и доступ к нему`), 'network');
+    return fail(L(`${source} did not answer: ${reason(e)}. Check the address and your access to it`, `${source} не ответил: ${reason(e)}. Проверь адрес и доступ к нему`), 'network');
   }
 }
-const lastLine = e => String(e.stderr || e.message).trim().split('\n').at(-1);
 
 // { pack } – the description is good or absent, { flaw } – it cannot be used. The skills of the repository can be used either way.
 export function describedIn(repo) {
@@ -98,6 +90,25 @@ export function nameFor({ source, pack }, as) {
   );
 }
 
+// What the person already has is not asked about again.
+export const dangerous = s => !s.have && s.findings.some(f => f.level === 'stop');
+// With --apply the version comes that a plan has shown; without a plan before it, the latest one.
+export function arriving(items, { as, apply }) {
+  const sources = [...new Set(items.map(i => repository(i)).filter(Boolean))];
+  const fresh = sources.filter(s => !packFrom(s));
+  const here = sources.map(s => packFrom(s)).find(Boolean);
+  if (as && fresh.length !== 1)
+    fail(here ? L(`This pack is in the library already, as ${here}. Another name: skl pack rename ${here} ${as}`, `Этот пак уже в библиотеке, под именем ${here}. Другое имя: skl pack rename ${here} ${as}`) : L('--as names one pack that comes by the address of its repository', '--as даёт имя одному паку, который приходит по адресу репозитория'));
+  return fresh.map(source => {
+    const found = read(source, apply ? seen(source) : null);
+    if (!found.pack) fail(found.flaw ? `${source}: ${found.flaw}` : L(`${source} is not a pack, at ${found.commit.slice(0, 8)} it has no skill-pack.json. Its skills one by one: skl get ${source}`, `${source} – не пак: в версии ${found.commit.slice(0, 8)} нет skill-pack.json. Скиллы по одному: skl get ${source}`), 'no-pack');
+    const inside = s => found.pack.skills.includes(s.name);
+    const pack = { ...found, as: nameFor(found, as), skills: found.skills.filter(inside), broken: found.broken.filter(inside) };
+    return pack.skills.length ? pack : fail(L(`${source}: the pack has no skill that could be installed`, `${source}: в паке нет скилла, который можно поставить`));
+  });
+}
+export const aboutPack = ({ source, commit, as, pack, skills, broken }, keys = bare({})) => ({ id: as, from: source, commit, name: pack.name, when: pack.when, needs: pack.needs, broken, skills: skills.map(({ dir, ...s }) => ({ ...s, key: keys[s.name] ?? null })) });
+
 // found – what look() of install.mjs has read, so exactly the version the person has seen comes.
 export function take(found, { as, agree }) {
   const { source, commit, pack, skills } = found;
@@ -112,16 +123,16 @@ export function take(found, { as, agree }) {
 // --- What the skills of a pack need
 
 // name in the author's repository → key in this library
-const here = source => new Map(keys().filter(key => lock.origins[key]?.from.startsWith(`${source}@`)).map(key => [address(lock.origins[key].from).name, key]));
+const here = source => new Map(keys().filter(key => lock.origins[key]?.from.startsWith(`${source}@`)).map(key => [recordedAddress(lock.origins[key].from).name, key]));
 const pairs = needs => Object.entries(needs).flatMap(([who, list]) => list.map(need => [who, need]));
 
 // The needs of the author join those the person has written.
 function tie(key, other) {
-  config.needs = { ...config.needs, [key]: [...new Set([...(config.needs?.[key] ?? []), other])] };
+  config.needs = bare({ ...config.needs, [key]: [...new Set([...(config.needs?.[key] ?? []), other])] });
 }
 function untie(key, other) {
   const left = (config.needs?.[key] ?? []).filter(k => k !== other);
-  config.needs = { ...config.needs, [key]: left };
+  config.needs = bare({ ...config.needs, [key]: left });
   if (!left.length) delete config.needs[key];
 }
 // Skills of the author have joined the pack, at once or one by one: what they need and who needs them comes along.
@@ -161,7 +172,7 @@ export function news(source, from, to) {
 // A skill that is named in the description and does not lie in the repository is counted from the day it appears there.
 function compose(source, commit) {
   const { pack, flaw } = describedIn(fetchSource(source, commit));
-  if (!pack) return { when: null, skills: [], needs: {}, flaw: flaw ?? L('the author has taken skill-pack.json away, the repository is no longer a pack', 'автор убрал skill-pack.json, репозиторий больше не пак') };
+  if (!pack) return { when: null, skills: [], needs: bare({}), flaw: flaw ?? L('the author has taken skill-pack.json away, the repository is no longer a pack', 'автор убрал skill-pack.json, репозиторий больше не пак') };
   const there = n => {
     try {
       return Boolean(withNotices(source, commit, n));

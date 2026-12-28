@@ -1,7 +1,7 @@
 // What the tab in Herdr makes of the library's answer.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { answers, asked, call, comes, consequences, differs, favourites, folded, folderIn, found, gitText, groups, lagText, late, loose, many, news, newsText, packs, packStands, pending, placeOf, placesIn, publicOf, rowsOf, savedText, search, sentText, share, standing, standsIn, stuck, unused, useOf, waiting } from '../herdr/skill-library/shelf.js';
+import { answers, asked, call, comes, consequences, differs, favourites, folded, folderIn, found, gitText, groups, late, loose, many, news, newsText, packs, packStands, pending, placeOf, placesIn, publicOf, rowsOf, savedText, search, sentText, share, standing, standsIn, stuck, unused, useOf, waiting } from '../herdr/skill-library/shelf.js';
 
 const expect = got => ({ toEqual: want => assert.deepEqual(got, want), toBe: want => assert.strictEqual(got, want) });
 
@@ -123,12 +123,10 @@ test('a public pack is told from a private one, and what its repository lacks is
   expect(s.packs.map(p => publicOf(p)?.word ?? null)).toEqual([null, 'published', 'behind', 'not sent', 'by someone/pack']);
   expect(s.packs.map(p => Boolean(publicOf(p)?.waits))).toEqual([false, false, true, true, false]);
   expect(late(s).map(p => p.id)).toEqual(['code', 'first']);
-  expect(lagText(far({ added: ['notes'], changed: ['tdd'], removed: ['old'], files: true, about: true }))).toBe('+ notes, ~ tdd, – old, its own files');
-  expect([lagText(far({ about: true })), lagText(far({ broken: true, behind: true })), lagText(far())]).toEqual(['its description', 'the last sending broke off', '']);
 });
 
 test('what came of a sending, and of a saving with packs: one that was stopped is named and leads to its plan', () => {
-  const x = (pack, result, more = {}) => ({ pack, result, page: '', job: null, ...more });
+  const x = (pack, result, more = {}) => ({ pack, result, page: '', job: null, held: ['stopped', 'failed'].includes(result), ...more });
   expect(sentText(x('code', 'sent'))).toEqual({ text: 'code is sent' });
   expect(sentText(x('code', 'same')).bad).toBe(undefined);
   expect(sentText(x('code', 'failed', { error: 'no network' }))).toEqual({ bad: true, text: 'no network' });
@@ -144,7 +142,7 @@ test('what came of a sending, and of a saving with packs: one that was stopped i
 test('news of a pack is seen when only its composition has changed', () => {
   const pack = (more = {}) => ({ name: 'crew', flaw: null, when: null, added: [], gone: [], needs: [], ...more });
   const u = (id, skills, p) => ({ id, skills, ...(p && { pack: p }) });
-  const list = [u('a/a', []), u('b/b', [], pack({ added: [{ name: 'motion' }, { name: 'handoff' }], gone: [{ name: 'icons' }] })), u('c/c', [{ name: 'tdd' }, { name: 'icons', gone: true }], pack({ gone: [{ name: 'icons' }] })), u('d/d', [], pack({ when: 'later' }))];
-  expect(news(state([all], { updates: list })).map(x => x.id)).toEqual(['b/b', 'c/c', 'd/d']);
-  expect(list.slice(1).map(newsText)).toEqual(['new: motion, handoff · gone: icons', 'changed: 1 skill · gone: icons', 'the pack is put together anew']);
+  const list = [u('a/a', []), u('b/b', [], pack({ added: [{ name: 'motion' }, { name: 'handoff' }], gone: [{ name: 'icons' }] })), u('c/c', [{ name: 'tdd' }, { name: 'icons', gone: true, left: true }], pack({ gone: [{ name: 'icons' }] })), u('e/e', [{ name: 'icons@e', patch: [], left: true }], pack({ gone: [{ name: 'icons' }] })), u('d/d', [], pack({ when: 'later' }))];
+  expect(news(state([all], { updates: list })).map(x => x.id)).toEqual(['b/b', 'c/c', 'e/e', 'd/d']);
+  expect(list.slice(1).map(newsText)).toEqual(['new: motion, handoff · gone: icons', 'changed: 1 skill · gone: icons', 'changed: 1 skill · gone: icons', 'the pack is put together anew']);
 });
