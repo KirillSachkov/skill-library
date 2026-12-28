@@ -1,7 +1,7 @@
 // The Skills tab in Herdr: what it asks the program, and how it comes to the window and leaves it.
 import test from 'node:test';
 import { spawnSync } from 'node:child_process';
-import { assert, commit, exists, fs, git, PACKAGE, path, read, skill, team, world, write } from './world.mjs';
+import { assert, commit, exists, FLOW, fs, git, PACKAGE, path, read, skill, team, world, write } from './world.mjs';
 
 const { equal, deepEqual, match, ok, notEqual } = assert;
 const ASK = path.join(PACKAGE, 'src', 'herdr', 'ask.mjs');
@@ -151,6 +151,30 @@ test('the tab tells a public pack, notices an edit of its own files and sends wh
 
   const sent = ask('act', { action: 'packUpdate', with: { id: 'team' }, then: null });
   deepEqual([sent.result, mine(sent.now).behind, r.read('images/deep/scheme.svg')], ['sent', false, '<svg></svg>']);
+});
+
+test('the scheme of a pack comes as files that the window can draw, and a new one has another name', t => {
+  const w = team(t);
+  w.flow();
+  const ask = asker(w);
+  const home = path.join(w.user, '.config', 'herdr-app');
+  const { order, routes, pictures, width, problems } = ask('flow', { id: 'team' });
+  deepEqual([order, problems, routes.map(r => r.id), pictures.length, width], [true, [], ['full', 'small'], 6, 360]);
+  const texts = pictures.map(p => read(path.join(home, p.path)));
+  ok(texts.every((svg, i) => svg.includes(`height="${pictures[i].height}"`)) && new Set(texts).size === 6);
+  deepEqual(ask('flow', { id: 'team' }).pictures, pictures);
+
+  const old = path.join(home, 'cache/skill-library/0000000000000000.svg');
+  write(old, '<svg/>');
+  fs.utimesSync(old, new Date(0), new Date(0));
+  w.flow({ ...FLOW, steps: FLOW.steps.slice(0, 5) });
+  ok(ask('flow', { id: 'team' }).pictures.every(p => !pictures.some(q => q.path === p.path)));
+  ok(!exists(old) && exists(path.join(home, pictures[0].path)));
+
+  w.flow('{');
+  const broken = ask('flow', { id: 'team' });
+  deepEqual([broken.pictures, broken.problems.length], [[], 1]);
+  equal(ask('flow', { id: 'dev' }).pictures.length, 2);
 });
 
 // --- The window

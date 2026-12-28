@@ -6,11 +6,12 @@ import { claimed } from './authors.mjs';
 import { config, lock } from './config.mjs';
 import { copyOne, digest, files, stat, temporaryDir } from './files.mjs';
 import { L } from './lang.mjs';
+import { FLOW, flowOf, plainFlow, problemText } from './flow.mjs';
 import { slug } from './github.mjs';
 import { hidden, personal, RULES as PERSONAL, search, shownBy } from './leaks.mjs';
 import { isNotice, judge, licensesIn } from './licenses.mjs';
 import { openedAt } from './opened.mjs';
-import { describe, DESCRIPTION, fill, marksOf, ownWords, READMES } from './pack-files.mjs';
+import { describe, DESCRIPTION, fill, marksOf, ownWords, pictures, READMES, unshown } from './pack-files.mjs';
 import { recordedAddress } from './packs.mjs';
 import { holdsPassword, visible, withoutUser } from './safe.mjs';
 import { isAccepted, RULES as DANGERS, scan } from './scan.mjs';
@@ -99,13 +100,25 @@ export function build(pack, { to, author }) {
   }
 
   const mine = packDir(pack);
-  for (const file of mine ? outgoing(mine, `${PACKS}/${pack}`) : []) {
-    if (file === DESCRIPTION || file.startsWith(`${OWN}/`)) {
+  const own = mine ? outgoing(mine, `${PACKS}/${pack}`) : [];
+  // A description that stays on this computer takes its pictures with it.
+  const flow = flowOf(pack, own.includes(FLOW) ? undefined : null);
+  for (const p of flow.problems) stop('flow', `${PACKS}/${pack}/${problemText(p)}`, p.skill && has(p.skill) ? `skl pack add ${pack} ${p.skill} --apply` : undefined);
+  const drawn = new Map(flow.order && !flow.problems.length ? pictures(flow) : []);
+  // A disk that does not tell letters by their case would put them in one place.
+  const taken = name => (file => drawn.has(file) || (drawn.size && /^flow\//.test(file) && !name.startsWith('flow/')) || [...drawn.keys()].some(f => f.startsWith(`${file}/`)))(name.toLowerCase());
+  for (const file of own) {
+    if (file === DESCRIPTION || file.startsWith(`${OWN}/`) || taken(file)) {
       stop('taken', L(`${PACKS}/${pack}/${file}: the program writes this file itself`, `${PACKS}/${pack}/${file}: этот файл программа собирает сама`), L('move it to another place', 'перенеси его в другое место'));
       continue;
     }
     copy(path.join(mine, file), path.join(dir, file));
     places.set(file, `${PACKS}/${pack}/${file}`);
+  }
+  for (const [file, svg] of drawn) {
+    fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+    fs.writeFileSync(path.join(dir, file), svg);
+    places.set(file, `${FLOW}, ${pack}`);
   }
   const [licenseFile] = mine ? licensesIn(mine).map(f => path.basename(f)) : [];
   const license = { kind: licenseFile ? judge(licensesIn(mine)).kind : null, file: licenseFile ?? 'LICENSE' };
@@ -121,19 +134,22 @@ export function build(pack, { to, author }) {
     if (broken.length) stop('marks', L(`${places.get(file)}: no end mark <!-- /skl:${broken[0]} -->`, `${places.get(file)}: нет закрывающей метки <!-- /skl:${broken[0]} -->`));
     if (absent.length) notes.push(L(`${file} has no marks for: ${absent.join(', ')}. The program adds nothing there`, `В ${file} нет меток: ${absent.join(', ')}. Программа туда ничего не добавит`));
     if (strange.length) notes.push(L(`${file} has marks the program does not know: ${strange.join(', ')}. What stands there is your text and goes out as it is`, `В ${file} есть незнакомые программе метки: ${strange.join(', ')}. Всё, что в них стоит, – твой текст, он уйдёт как есть`));
-    fs.writeFileSync(at, fill(text, lang, { to, license, skills }));
+    fs.writeFileSync(at, fill(text, lang, { to, license, skills, flow: drawn.size ? flow : null }));
   }
+
+  const unseen = drawn.size ? unshown(pack) : null;
+  if (unseen) notes.push(unseen);
 
   const some = (files, n = 8) => `${files.slice(0, n).map(visible).join(', ')}${files.length > n ? L(` and ${files.length - n} more`, ` и ещё ${files.length - n}`) : ''}`;
   const left = [...(mine ? staying(mine, `${PACKS}/${pack}`) : []), ...skills.flatMap(s => staying(sourceDir(s.key), `${OWN}/${s.key}`))];
   if (left.length) notes.push(L(`These files stay on this computer, because Git ignores them or because they hold keys, like .env: ${some(left)}`, `Эти файлы останутся на этом компьютере: их не берёт Git, или в них лежат ключи, как в .env: ${some(left)}`));
   const who = personal({ to, author, names: [pack, ...names], sources: skills.map(s => s.source).filter(s => s && !holdsPassword(s)) });
-  const blind = lookAll({ dir, places, published: new Map([...texts].map(([name, text]) => [name, shownBy(text, who)])), mine, pack, skills, find }, who);
+  const blind = lookAll({ dir, places, drawn, published: new Map([...texts].map(([name, text]) => [name, shownBy(text, who)])), mine, pack, skills, find }, who);
   if (blind.length) notes.push(L(`The program does not look inside PDF, Office files, archives, pictures and other binary files. Look at them yourself: ${some(blind, 12)}`, `Внутрь PDF, файлов Office, архивов, картинок и других двоичных файлов программа не смотрит. Посмотри их сам: ${some(blind, 12)}`));
   const { projects, user } = who.skipped;
   if (projects.length) notes.push(L(`Names of projects too common to look for as words: ${projects.join(', ')}. Only their folders and repositories were looked for. If a word must not become public, add it to "private" in skills.json: "private": ["${projects[0]}"]`, `Имена проектов, слишком обычные, чтобы искать их как слова: ${projects.join(', ')}. Искались только их папки и репозитории. Если слово не должно стать публичным, добавь его в "private" файла skills.json: "private": ["${projects[0]}"]`));
   if (user) notes.push(L(`The user name of this computer, ${user}, is too common to look for. If you go by another name that must not become public, add it to "private" in skills.json: "private": ["name"]`, `Имя пользователя этого компьютера, ${user}, слишком обычное, чтобы его искать. Если есть другое имя, которое не должно стать публичным, добавь его в "private" файла skills.json: "private": ["имя"]`));
-  return { dir, places, skills, stops, findings, notes };
+  return { dir, places, skills, stops, findings, notes, unseen };
 }
 
 // A folder of this computer must not come to README and to the description of the pack, and neither must a password.
@@ -231,7 +247,7 @@ function copy(from, to) {
 
 // Files whose inside the search cannot read, by the name or by a zero byte. Returns those it has met.
 const CLOSED = /\.(pdf|docx?|xlsx?|pptx?|od[tsp]|rtf|epub|zip|gz|tgz|bz2|xz|7z|rar|tar|jar)$/i;
-function lookAll({ dir, places, published, mine, pack, skills, find }, who) {
+function lookAll({ dir, places, drawn, published, mine, pack, skills, find }, who) {
   const folders = [...skills.map(s => [s.key, sourceDir(s.key), `${OWN}/${s.key}`, `${OWN}/${s.name}/`]), ...(mine ? [[`${PACKS}/${pack}`, mine, `${PACKS}/${pack}`, '']] : [])];
   for (const [ref, from, place, prefix] of folders)
     for (const f of scan(ref, from, true, outgoing(from, place))) {
@@ -241,7 +257,8 @@ function lookAll({ dir, places, published, mine, pack, skills, find }, who) {
       find(f.rule, file, { line: f.line, ...(lines ? { text: hidden(lines.join('\n'))[f.line - 1].trim().slice(0, 200), raw: lines[f.line - 1].trim() } : { text: hidden(f.text)[0], print: f.key }) }, isAccepted(f));
     }
   const blind = [];
-  for (const file of files(dir)) {
+  // A picture of the order repeats flow.json, and that is read on its own, with its letters as they are drawn.
+  for (const file of files(dir).filter(f => !drawn.has(f))) {
     const at = path.join(dir, file);
     const [, name, inside] = file.match(/^skills\/([^/]+)\/(.+)$/) ?? [null, null, file];
     const theirs = published.get(name);
@@ -251,7 +268,7 @@ function lookAll({ dir, places, published, mine, pack, skills, find }, who) {
     if (body.includes(0) || CLOSED.test(file)) blind.push(places.get(file) ?? file);
     if (body.includes(0)) continue;
     // What the program has written between the marks repeats other files, and those are read on their own.
-    const text = READMES[file] ? ownWords(fs.readFileSync(path.join(mine, file), 'utf8')) : body.toString('utf8');
+    const text = READMES[file] ? ownWords(fs.readFileSync(path.join(mine, file), 'utf8')) : file === FLOW ? plainFlow(body.toString('utf8')) : body.toString('utf8');
     for (const f of search(text, who, theirs, file === DESCRIPTION)) find(f.rule, file, f);
   }
   return blind;

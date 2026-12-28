@@ -437,6 +437,20 @@ test('the state tells a public pack from a private one: its address, how far it 
   deepEqual([publish.behind, publish.changed, publish.added], [true, ['wiki'], []]);
 });
 
+test('the panel gets the scheme of a pack for each route and both themes, or what is wrong in it', async t => {
+  const w = team(t);
+  w.flow();
+  const { ask } = await panel(t, w);
+  const flow = await ask('flow', { id: 'team' });
+  deepEqual([flow.order, flow.problems, Object.keys(flow.pictures)], [true, [], ['', ...flow.routes.map(r => r.id)]]);
+  ok(Object.values(flow.pictures).every(p => p.light.startsWith('<svg') && p.dark !== p.light && p.light.includes('data-skill="wiki"')));
+  ok(!(await ask('flow', { id: 'dev' })).order);
+  await ask('flow', { id: 'ghost' }, 422);
+  w.flow('{');
+  const broken = await ask('flow', { id: 'team' });
+  deepEqual([broken.pictures, broken.problems.length], [null, 1]);
+});
+
 test('a pack is published after its plan: nothing is written before, and a plan that has grown old is not carried out', async t => {
   const w = team(t);
   const r = w.remote();

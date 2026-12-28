@@ -1,7 +1,7 @@
 // What the tab in Herdr makes of the library's answer.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { answers, asked, call, comes, consequences, differs, favourites, folded, folderIn, found, gitText, groups, late, loose, many, news, newsText, packs, packStands, pending, placeOf, placesIn, publicOf, rowsOf, savedText, search, sentText, share, standing, standsIn, stuck, unused, useOf, waiting } from '../herdr/skill-library/shelf.js';
+import { answers, asked, call, comes, consequences, differs, favourites, folded, folderIn, found, gitText, groups, late, loose, many, news, newsText, packs, packStands, pending, placeOf, placesIn, publicOf, rowsOf, savedText, schemeOf, search, sentText, share, standing, standsIn, stuck, unused, useOf, waiting } from '../herdr/skill-library/shelf.js';
 
 const expect = got => ({ toEqual: want => assert.deepEqual(got, want), toBe: want => assert.strictEqual(got, want) });
 
@@ -145,4 +145,13 @@ test('news of a pack is seen when only its composition has changed', () => {
   const list = [u('a/a', []), u('b/b', [], pack({ added: [{ name: 'motion' }, { name: 'handoff' }], gone: [{ name: 'icons' }] })), u('c/c', [{ name: 'tdd' }, { name: 'icons', gone: true, left: true }], pack({ gone: [{ name: 'icons' }] })), u('e/e', [{ name: 'icons@e', patch: [], left: true }], pack({ gone: [{ name: 'icons' }] })), u('d/d', [], pack({ when: 'later' }))];
   expect(news(state([all], { updates: list })).map(x => x.id)).toEqual(['b/b', 'c/c', 'e/e', 'd/d']);
   expect(list.slice(1).map(newsText)).toEqual(['new: motion, handoff · gone: icons', 'changed: 1 skill · gone: icons', 'changed: 1 skill · gone: icons', 'the pack is put together anew']);
+});
+
+test('the scheme of a pack: the picked route, the look of the window, a mistake', () => {
+  const pictures = ['', 'full'].flatMap(route => ['light', 'dark'].map(look => ({ route, look, path: `cache/${route}-${look}.svg`, height: 720 })));
+  const flow = { order: true, problems: [], routes: [{ id: 'full', name: 'Full' }], pictures, width: 360 };
+  expect(schemeOf(flow, 'full', '#222327ff', 440)).toEqual({ route: 'full', problems: [], unseen: null, routes: [['', 'All routes'], ['full', 'Full']], picture: { path: 'cache/full-dark.svg', w: 440, h: 880 }, order: true });
+  // A route that has gone from the description is not held.
+  expect(schemeOf(flow, 'small', '#ffffff', 360).picture).toEqual({ path: 'cache/-light.svg', w: 360, h: 720 });
+  expect(schemeOf({ ...flow, problems: ['flow.json:3: …'], routes: [], pictures: [] }, '', '#ffffff', 440).picture).toBe(null);
 });

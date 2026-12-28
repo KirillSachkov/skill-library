@@ -47,7 +47,7 @@ export const tab = (t, id, label, on, press, n = null) =>
 
 // One of several: [[key, label]], the picked one is raised.
 export const segments = (t, id, options, value, pick) =>
-  h_flex().flex_none().p(2).gap(1).rounded(8).bg(t.hover).children(options.map(([key, label]) => {
+  h_flex().flex_wrap().p(2).gap(1).rounded(8).bg(t.hover).children(options.map(([key, label]) => {
     const on = key === value;
     return still(h_flex().id(`${id}-${key}`).h(22).px(8).items_center().rounded(6).text_size(12).cursor_pointer()).text_color(on ? t.foreground : t.muted).when(on, x => x.bg(t.background).font_medium())
       .hover(s => s.text_color(t.foreground)).on_click(pressed(cx => pick(key, cx))).child(label);

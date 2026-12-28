@@ -101,7 +101,7 @@ test('a source is found by the address the windows show, with the password hidde
 
 // --- README
 
-test('only the four marks of the program are filled, any other text of README is looked through', t => {
+test('only the marks of the program are filled, any other text of README is looked through', t => {
   const w = team(t);
   const r = w.remote();
   w.pub('--to', r.to, '--apply');

@@ -165,7 +165,8 @@ export function personal({ to, author, names, sources }) {
     const root = rootOf(name);
     for (const folder of root ? new Set([root, short(root), root.replaceAll('\\', '/')]) : []) if (/[\\/].*[\\/]/.test(folder)) add('project', true, whole(folder), said);
   }
-  for (const word of listed) add('word', true, new RegExp(literal(word), 'giu'), () => word);
+  // Between words any space will do: a no-break one looks the same.
+  for (const word of listed) add('word', true, new RegExp(literal(word).replace(/\s+/g, '\\s+'), 'giu'), () => word);
   return { find, open: open.map(written), names: names.map(alone), skipped };
 }
 

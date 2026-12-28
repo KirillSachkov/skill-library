@@ -267,7 +267,7 @@ export function prepare(pack, to, { hidden = false, consent = [], author = ident
   if (repo.head && !was) notEmpty(to, repo);
   if (!repo.head && repo.branches.length) otherBranches(to, repo);
 
-  const { dir, places, skills, stops, findings, notes } = build(pack, { to, author });
+  const { dir, places, skills, stops, findings, notes, unseen } = build(pack, { to, author });
   const agreed = findings.filter(f => !f.accepted && consent.includes(f.key));
   if (agreed.length) {
     accept(to, agreed);
@@ -316,6 +316,7 @@ export function prepare(pack, to, { hidden = false, consent = [], author = ident
     foreign,
     stops,
     notes,
+    unseen,
     blocked: Boolean(stops.length || open.length),
     // Everything a plan promises: the files, where they go, who reads them there and whose name stands on them.
     print: digest(JSON.stringify([to, next, repo.head, there.exists, visibility, author])),

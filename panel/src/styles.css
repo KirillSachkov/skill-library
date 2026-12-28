@@ -112,6 +112,16 @@ section { min-width: 0; }
 .tabs [aria-selected='true'] { color: var(--text); box-shadow: inset 0 -2.5px 0 var(--accent); }
 .tabs button:focus-visible { outline-offset: -3px; }
 .tabs i, .chip i, .spots i { font-style: normal; font-size: 12px; font-weight: 600; color: var(--dim); font-variant-numeric: tabular-nums; }
+.flow { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; justify-items: start; }
+.flow .segment { flex-wrap: wrap; }
+.flow .segment button { height: auto; min-height: 28px; padding: 4px 11px; white-space: normal; overflow-wrap: anywhere; text-align: left; }
+.picture { width: 100%; max-width: 440px; }
+.picture svg { display: block; width: 100%; height: auto; border: 1px solid var(--soft); border-radius: 14px; }
+.picture [role='button'] { cursor: pointer; }
+.picture [role='button']:hover rect, .picture [role='button']:focus-visible rect { stroke: var(--accent); stroke-width: 1.5; }
+.picture [role='button']:focus { outline: none; }
+.on-dark, [data-theme='dark'] .on-light { display: none; }
+[data-theme='dark'] .on-dark { display: block; }
 .segment { display: inline-flex; padding: 3px; gap: 2px; border: 1.5px solid var(--soft); border-radius: 11px; background: var(--card); flex: none; max-width: 100%; }
 .segment button { height: 28px; min-width: 32px; padding: 0 11px; border-radius: 8px; font-weight: 650; font-size: 13px; color: var(--dim); display: inline-flex; align-items: center; justify-content: center; white-space: nowrap; }
 .segment button:hover { color: var(--text); }

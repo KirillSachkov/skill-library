@@ -7,10 +7,11 @@ import { titleOf } from '../apply.mjs';
 import { sourceAt } from '../authors.mjs';
 import * as catalog from '../catalog.mjs';
 import { title } from '../clients.mjs';
-import { lock, saveLock, short } from '../config.mjs';
+import { config, lock, saveLock, short } from '../config.mjs';
 import { checkAgents } from '../device.mjs';
 import { fail } from '../errors.mjs';
 import { hash, stat } from '../files.mjs';
+import { flowOf } from '../flow.mjs';
 import { ownFolder, readers, SHARED } from '../folders.mjs';
 import * as install from '../install.mjs';
 import { decide, exclusive } from '../journal.mjs';
@@ -145,9 +146,13 @@ export function remove([item], on) {
   const ref = act.skillRef(item ?? fail(L('Name a skill: skl remove <skill>', 'Назови скилл: skl remove <скилл>')));
   const places = act.where(ref);
   const needed = act.neededBy(ref);
+  const packs = Object.keys(config.packs).filter(k => config.packs[k].skills.includes(ref));
+  const orders = packs.map(k => [k, flowOf(k)]).filter(([, f]) => f.order && !f.loose.includes(parse(ref).name)).map(([k]) => `packs/${k}/flow.json`);
   const about = [
     places.length ? L(`It stands in: ${places.map(titleOf).join(', ')}`, `Стоит: ${places.map(titleOf).join(', ')}`) : L('It stands nowhere', 'Нигде не стоит'),
     needed.length && L(`Needed by: ${needed.join(', ')}`, `Нужен для: ${needed.join(', ')}`),
+    packs.length && L(`Leaves the packs: ${packs.join(', ')}`, `Уйдёт из паков: ${packs.join(', ')}`),
+    orders.length && L(`The order of work follows the change: ${orders.join(', ')}`, `Порядок работы меняется вслед: ${orders.join(', ')}`),
     L(`It waits in the trash for ${trash.DAYS} days`, `В корзине он лежит ${trash.DAYS} дней`),
   ].filter(Boolean).join('\n');
   if (!on.apply) return preview({ ref, places, neededBy: needed }, about);

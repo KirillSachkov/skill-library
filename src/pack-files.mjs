@@ -5,9 +5,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fail } from './errors.mjs';
 import { bare } from './files.mjs';
+import { drawFlow, flowLabel } from './flow-picture.mjs';
 import { page, slug } from './github.mjs';
 import { L } from './lang.mjs';
 import { visible } from './safe.mjs';
+import { packDir } from './store.mjs';
 
 // --- skill-pack.json
 
@@ -45,14 +47,19 @@ export function readDescription(repo) {
   return { name, when: when.replace(/[\p{C}\s]+/gu, ' ').trim().slice(0, LIMITS.when), skills: skills.map(({ name: n, from, license }) => ({ name: n, from: typeof from === 'string' ? from : null, license: typeof license === 'string' ? license : null })), needs: bare(needs) };
 }
 
+// --- The pictures of the order, for both languages and both themes of GitHub
+
+export const pictureOf = (lang, theme) => `flow/${lang}-${theme}.svg`;
+export const pictures = flow => Object.values(READMES).flatMap(lang => ['light', 'dark'].map(theme => [pictureOf(lang, theme), drawFlow(flow, { lang, theme })]));
+
 // --- README
 
 export const READMES = { 'README.md': 'en', 'README.ru.md': 'ru' };
 const both = lang => (en, ru) => (lang === 'ru' ? ru : en);
 const PROGRAM = 'https://github.com/KirillSachkov/skill-library';
-const PARTS = ['skills', 'install', 'update', 'authors'];
+const PARTS = ['flow', 'skills', 'install', 'update', 'authors'];
 const mark = part => `<!-- skl:${part} -->\n<!-- /skl:${part} -->`;
-// Only these four are the program's. Whatever stands in any other mark is the person's text: it is searched and goes out as it is.
+// Only these are the program's. Whatever stands in any other mark is the person's text: it is searched and goes out as it is.
 const MARKED = new RegExp(`(<!-- skl:(${PARTS.join('|')}) -->)([\\s\\S]*?)(<!-- \\/skl:\\2 -->)`, 'g');
 const ANY = /<!--\s*\/?skl:[^>]*-->/g;
 
@@ -77,6 +84,8 @@ ${say('Install the pack (below), open a new chat with your agent and say what yo
 > ${say('Here is my task: … Choose the skill that fits it, tell me why, and start.', 'Вот моя задача: … Выбери подходящий скилл, скажи почему и начинай.')}
 
 ## ${say('Skills', 'Скиллы')}
+
+${mark('flow')}
 
 ${mark('skills')}
 
@@ -103,7 +112,8 @@ function firstSentence(text) {
 const authorLink = from => `[${slug(from) ?? from}](${page(from)})`;
 
 // about: { to, license: { kind, file }, skills: [{ name, description, source, license, notice }] }. Someone's skill has a source, notice is its license file.
-function parts(lang, { to, license, skills }) {
+// flow: what src/flow.mjs has read, when the pack has a description of its order.
+function parts(lang, { to, license, skills, flow }) {
   const say = both(lang);
   const address = slug(to) ?? to;
   const owner = slug(to)?.split('/')[0];
@@ -111,6 +121,10 @@ function parts(lang, { to, license, skills }) {
   const theirs = skills.filter(s => s.source);
   const table = (head, rows) => [head, head.map(() => '---'), ...rows].map(r => `| ${r.join(' | ')} |`).join('\n');
   return {
+    flow: flow && `<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="${pictureOf(lang, 'dark')}">
+  <img alt="${flowLabel(flow, lang).replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;')}" src="${pictureOf(lang, 'light')}" width="440">
+</picture>`,
     skills: table(
       [say('Skill', 'Скилл'), say('What it does', 'Что делает'), say('Author', 'Автор')],
       skills.map(s => [`[${s.name}](skills/${s.name}/SKILL.md)`, firstSentence(s.description), s.source ? authorLink(s.source) : mine]),
@@ -171,13 +185,20 @@ npx -y skills update -p -y --discover
   };
 }
 
+// A README written before the pack got its order has no place for the scheme. In words, or null when all is well.
+export function unshown(pack) {
+  const at = packDir(pack);
+  const files = Object.keys(READMES).filter(f => at && fs.existsSync(path.join(at, f)) && !fs.readFileSync(path.join(at, f), 'utf8').includes('<!-- skl:flow -->'));
+  return files.length ? L(`The scheme is not seen in ${files.join(', ')}. Put these two lines where it belongs: ${mark('flow').replace('\n', ' ')}`, `Схемы не видно в ${files.join(', ')}. Поставь эти две строки там, где ей место: ${mark('flow').replace('\n', ' ')}`) : null;
+}
+
 export function fill(text, lang, about) {
   const written = parts(lang, about);
-  return text.replace(MARKED, (_, open, part, __, close) => `${open}\n\n${written[part]}\n\n${close}`);
+  return text.replace(MARKED, (_, open, part, __, close) => (written[part] ? `${open}\n\n${written[part]}\n\n${close}` : `${open}\n${close}`));
 }
 // The person's words alone, on the same lines: what stands between the marks will be written anew.
 export const ownWords = text => text.replace(MARKED, (_, open, part, body, close) => open + body.replace(/[^\n]+/g, '') + close);
-// absent: marks the person has taken out, broken: those without an end, strange: marks the program does not know, by their names, or as they stand when only the spelling is wrong.
+// absent: marks the person has taken out (of the scheme unshown() tells), broken: those without an end, strange: marks the program does not know, by their names, or as they stand when only the spelling is wrong.
 export function marksOf(text) {
   const there = [...text.matchAll(MARKED)].map(m => m[2]);
   const ours = new Set(PARTS.flatMap(p => [`<!-- skl:${p} -->`, `<!-- /skl:${p} -->`]));
@@ -185,5 +206,5 @@ export function marksOf(text) {
   const nameOf = mark => mark.replace(/^<!--\s*\/?|\s*-->$/g, '');
   const said = mark => (PARTS.some(p => nameOf(mark) === `skl:${p}`) ? mark : nameOf(mark));
   const open = PARTS.filter(p => all.includes(`<!-- skl:${p} -->`));
-  return { absent: PARTS.filter(p => !open.includes(p)), broken: open.filter(p => !there.includes(p)), strange: [...new Set(all.filter(m => !ours.has(m)).map(said))].map(visible) };
+  return { absent: PARTS.filter(p => !open.includes(p) && p !== 'flow'), broken: open.filter(p => !there.includes(p)), strange: [...new Set(all.filter(m => !ours.has(m)).map(said))].map(visible) };
 }

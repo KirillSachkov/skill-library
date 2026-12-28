@@ -1,6 +1,6 @@
 ---
 name: skill-library
-description: Manage agent skills in any project or globally with the skl command, in place of npx skills or copying folders by hand. Use to set the library up, turn it off or uninstall it, add, edit, remove, update, pack, create or check skills, to give a project its own version of a skill, to make a pack public or install one from a link, and to see what is installed where and which skills are used, including «настрой библиотеку скиллов», «удали библиотеку скиллов», «добавь скилл», «улучши скилл», «в этом проекте пусть скилл делает иначе», «поставь пак по ссылке», «сделай пак публичным», «убери скилл», «обнови скиллы», «верни как было», «проверь скиллы», «покажи скиллы», «какими скиллами я не пользуюсь».
+description: Manage agent skills in any project or globally with the skl command, in place of npx skills or copying folders by hand. Use to set the library up, turn it off or uninstall it, add, edit, remove, update, pack, create or check skills, to give a project its own version of a skill, to make a pack public, draw its scheme or install one from a link, and to see what is installed where and which skills are used, including «настрой библиотеку скиллов», «удали библиотеку скиллов», «добавь скилл», «улучши скилл», «в этом проекте пусть скилл делает иначе», «поставь пак по ссылке», «сделай пак публичным», «нарисуй схему пака», «убери скилл», «обнови скиллы», «верни как было», «проверь скиллы», «покажи скиллы», «какими скиллами я не пользуюсь».
 ---
 
 # Skill library
@@ -53,6 +53,7 @@ Agents take a global skill over a project's one with the same name. For a versio
 | Rename, delete | `skl rename`, `skl remove`, back with `skl restore` |
 | Sets of skills | `skl pack new, add, drop, edit, rename, delete` |
 | Make a pack public, send it again, stop | Follow [publish.md](publish.md) |
+| Draw or correct the scheme of a pack: in what order its skills work | Follow [flow.md](flow.md) |
 | Someone's pack from a link | `skl get <link>` shows and checks it, then `skl add <place> <link>`; `--as <name>` when the user has a pack with this name. Its news come with `skl update`, new skills of the pack with `--new` |
 | Give a skill only to some agents | `skl only <skill> claude-code`, back with `all`; agents that read one folder get it together, and the command names them |
 | Only the user starts it, the agent does not take it by itself | `skl mode <skill> name`, back with `auto` |

@@ -1,4 +1,4 @@
-// pack new, add, drop, rename, delete, edit, publish
+// pack new, add, drop, rename, delete, edit, flow, publish
 import * as act from '../actions.mjs';
 import { titleOf } from '../apply.mjs';
 import { config } from '../config.mjs';
@@ -6,6 +6,7 @@ import { fail } from '../errors.mjs';
 import { L } from '../lang.mjs';
 import { table } from '../print.mjs';
 import { cures, standing } from '../publish.mjs';
+import { flow } from './flow.mjs';
 import { publish, sayCures, sayFixes, stays } from './publish.mjs';
 import { change } from './targets.mjs';
 
@@ -46,9 +47,11 @@ export function pack([action, name, ...rest], on) {
         );
       return stays(name, null, () => run(L('deleted', 'удалён'), () => act.packDelete(name, on.unpack)));
     }
+    case 'flow':
+      return flow(name, on);
     case 'publish':
       return publish(name, on);
     default:
-      return fail(L(`No action ${action}: new, add, drop, edit, rename, delete, publish`, `Нет действия ${action}: new, add, drop, edit, rename, delete, publish`));
+      return fail(L(`No action ${action}: new, add, drop, edit, rename, delete, flow, publish`, `Нет действия ${action}: new, add, drop, edit, rename, delete, flow, publish`));
   }
 }

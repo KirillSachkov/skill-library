@@ -14,7 +14,7 @@ export const store = {
   here: null, mine: null, place: null,
   // What waits its turn, what goes on, and how a switch stands until the library has said so.
   jobs: [], busy: new Map(), wishes: new Map(), note: null,
-  texts: new Map(), diffs: new Map(), programs: [],
+  texts: new Map(), diffs: new Map(), flows: new Map(), programs: [],
 };
 let turn = 0;
 export const turned = () => setShared(TURN, ++turn);
@@ -49,6 +49,7 @@ export function accept(folder, answer) {
   store.data = answer;
   store.diffs.clear();
   store.texts.clear();
+  store.flows.clear();
   store.spoken = speak(answer.lang) || store.spoken;
   return true;
 }

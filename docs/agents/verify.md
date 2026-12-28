@@ -27,7 +27,7 @@ SKL_PANEL_KEY=look nohup skl ui --port 0 --no-open > .evidence/panel.log 2>&1 &
 sleep 2; cat .evidence/panel.log      # the address; open <address>/packs/team to begin at a page
 ```
 
-The theme: `localStorage.setItem("skl-theme", "dark")` or `"light"`, then reload. Stop: `kill` the process that listens on that port.
+The theme: `localStorage.setItem("skl-theme", "dark")` or `"light"`, then reload. For a picture of the whole page make the window as tall as the page: `--full` takes only what is on screen. Stop: `kill` the process that listens on that port.
 
 | The item needs | How to get it |
 | --- | --- |
@@ -54,7 +54,7 @@ S
 (cd <herdr-kit> && bench/bench log)           # “a reload stranded script tasks” is normal here
 ```
 
-Pictures are in `bench/shots/` of herdr-kit: move yours to `.evidence/`. `theme dark` in a step changes the theme, `bench/bench sh 'skl …'` runs the command inside. Stop: `(cd <herdr-kit> && bench/bench down)`, then `docker volume rm $BENCH-cargo $BENCH-target; docker image rm $BENCH`.
+Pictures are in `bench/shots/` of herdr-kit: move yours to `.evidence/`. `theme dark` in a step changes the theme, `"lang": "ru"` in `~/.config/skill-library/device.json` of the bench and the reload button of the tab change the language, `bench/bench sh 'skl …'` runs the command inside. Stop: `(cd <herdr-kit> && bench/bench down)`, then `docker volume rm $BENCH-cargo $BENCH-target; docker image rm $BENCH`.
 
 ## Look also at
 

@@ -60,6 +60,15 @@ const WAYS = {
     },
     commands: ['skl pack add team test@ann --apply'],
   },
+  flow: {
+    // The order names a skill that the pack has lost by hand.
+    set(w) {
+      w.flow();
+      w.settings.packs.team.skills = ['wiki', 'test'];
+      w.save();
+    },
+    commands: ['skl pack add team build --apply'],
+  },
   held: {
     set: w => write(path.join(w.lib, '.gitignore'), 'skills/wiki/\n'),
     commands: ['skl pack drop team wiki --apply'],

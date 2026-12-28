@@ -5,7 +5,7 @@ The skills of a pack go to a repository of its own that everybody can read, and 
 1. **The pack.** `skl pack` lists the packs and the addresses of the published ones. “This pack” is the one the talk is about, or the only one. A pack that has an address is only sent again: go to step 5 without `--to`.
 2. **The address.** The user's words, or your proposal: `<login>/<pack>`, the login from `gh api user --jq .login`. Ask for it now only when there is no login; otherwise it waits for the question at the end: up to the consent nothing leaves this computer.
 3. **Read the skills of the pack**, every file. The check in the plan knows keys, paths, addresses and the names of projects; what is private in this user's life only you can notice: names of people and clients, inner addresses, prices, agreements. Keep the list for step 5. The plan names words it did not look for, and files it cannot look into, as PDF and archives: look at them here too.
-4. **README.** Write `packs/<pack>/README.md` in English and `packs/<pack>/README.ru.md` in Russian in the library folder, saying the same; the Russian one has Russian headings, `[English](README.md) · Русский`, and says «ты» as the program's parts do. The request to publish covers these two files; when the user decides against it, delete them. The reader sees the pack for the first time: what it helps to do, when to take it, and two or three requests to say to the agent word for word. Between the marks the program writes by itself, so leave them empty and keep all four:
+4. **README.** Write `packs/<pack>/README.md` in English and `packs/<pack>/README.ru.md` in Russian in the library folder, saying the same; the Russian one has Russian headings, `[English](README.md) · Русский`, and says «ты» as the program's parts do. The request to publish covers these two files; when the user decides against it, delete them. The reader sees the pack for the first time: what it helps to do, when to take it, and two or three requests to say to the agent word for word. Between the marks the program writes by itself, so leave them empty and keep all five. `flow` is the scheme of the pack: it stays empty until the order is described, [flow.md](flow.md) says how. Offer it when one skill of the pack leads the others:
 
    ```markdown
    # <pack>
@@ -13,6 +13,9 @@ The skills of a pack go to a repository of its own that everybody can read, and 
    English · [Русский](README.ru.md)
 
    <what it is for, when to take it>
+
+   <!-- skl:flow -->
+   <!-- /skl:flow -->
 
    ## Start
 
