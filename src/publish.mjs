@@ -126,7 +126,7 @@ export function identity() {
     /* said below */
   }
   const [, name, email] = line.match(/^(.+?) <(.+)> \d+ [+-]\d+$/) ?? [];
-  if (!name) fail(L(`Git does not know who makes the commit. The name and the address become public. In ${LIB}:\n  git config user.name "Your Name"\n  git config user.email you@example.com`, `Git не знает, от чьего имени коммит. Имя и адрес станут публичными. В ${LIB}:\n  git config user.name "Твоё Имя"\n  git config user.email you@example.com`), 'identity');
+  if (!name) fail(L(`Git does not know who makes the commit. Whoever reads the repository sees the name and the address. In ${LIB}:\n  git config user.name "Your Name"\n  git config user.email you@example.com`, `Git не знает, от чьего имени коммит. Имя и адрес увидит каждый, кто читает репозиторий. В ${LIB}:\n  git config user.name "Твоё Имя"\n  git config user.email you@example.com`), 'identity');
   return { name, email };
 }
 
@@ -363,6 +363,11 @@ export function visibilityOf({ create, visibility: v }) {
   if (create) return L(`There is no such repository yet. It will be created: ${WORDS[v]()}`, `Такого репозитория ещё нет. Он будет создан: ${WORDS[v]()}`);
   return v ? `${L('The repository is', 'Репозиторий')} ${WORDS[v]?.() ?? v}` : L('Who can read the repository is unknown, look at its page', 'Кто видит репозиторий, программа не знает, посмотри на его странице');
 }
+
+// Who will see the name and the address on the commit.
+export const signedFor = ({ visibility: v }) =>
+  v === 'public' ? L('This name and address become public too', 'Это имя и адрес тоже станут публичными')
+    : L('Whoever can open the repository sees this name and address, and everybody does once it is made public', 'Это имя и адрес увидит каждый, кому открыт репозиторий, а если сделать его публичным – все');
 
 function notEmpty(to, repo) {
   const other = packIn(repo);
