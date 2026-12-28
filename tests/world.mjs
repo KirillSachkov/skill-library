@@ -105,8 +105,8 @@ export function world(t, { library = 'inside' } = {}) {
     ...w.vars,
   });
   // Runs the command and checks its exit code: skl(['status'], 1)
-  w.skl = (args, code = 0) => {
-    const run = spawnSync(process.execPath, [SKL, ...args], { cwd: root, encoding: 'utf8', env: w.env() });
+  w.skl = (args, code = 0, cwd = root) => {
+    const run = spawnSync(process.execPath, [SKL, ...args], { cwd, encoding: 'utf8', env: w.env() });
     const text = run.stdout + run.stderr;
     assert.equal(run.status, code, `skl ${args.join(' ')}\n${text}`);
     return text;

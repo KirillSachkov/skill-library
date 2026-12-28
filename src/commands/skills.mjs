@@ -15,11 +15,11 @@ import * as install from '../install.mjs';
 import { decide, exclusive } from '../journal.mjs';
 import { count, L } from '../lang.mjs';
 import { address, isAddress, nameIn, parse, targetId } from '../packs.mjs';
-import { table } from '../print.mjs';
+import { sayFindings, sayRepository, table } from '../print.mjs';
 import * as scan from '../scan.mjs';
 import { withNotices } from '../sources.mjs';
 import { ownDir } from '../store.mjs';
-import { msg, states } from '../texts.mjs';
+import { msg } from '../texts.mjs';
 import * as trash from '../trash.mjs';
 import { change } from './targets.mjs';
 
@@ -39,13 +39,6 @@ export async function find(words) {
   };
 }
 
-export function sayFindings(findings, indent = '  ') {
-  for (const f of findings) {
-    const mark = f.level === 'stop' ? L('STOP', 'СТОП') : L('look', 'посмотри');
-    console.log(`${indent}${mark}: ${scan.RULES[f.rule][1]()} – ${f.file}${f.line ? `:${f.line}` : ''}\n${indent}    ${f.text}`);
-  }
-}
-
 // Downloads skills to read them before installing and records the version of the source.
 export function get(refs, on) {
   if (!refs.length) fail(msg.nameSkills());
@@ -61,16 +54,11 @@ export function get(refs, on) {
     saveLock();
     const skills = found.flatMap(f => f.skills.map(s => ({ ...s, source: f.source, commit: f.commit })));
     return {
-      data: { folder: out, skills: skills.map(({ dir, ...s }) => s) },
+      data: { folder: out, skills: skills.map(({ dir, ...s }) => s), packs: found.filter(f => f.pack).map(({ source, commit, pack }) => ({ source, commit, ...pack })) },
       say() {
         for (const f of found) {
-          if (f.source) console.log(`${f.source}  ${f.commit.slice(0, 8)}  ${skillsText(f.skills.length)}`);
-          for (const s of f.skills) {
-            console.log(`  ${s.name}${s.have ? L('  (in the library)', '  (уже в библиотеке)') : ''}  ${s.description.slice(0, 100)}`);
-            if (s.flaws) console.log(`    ${states.flawed(s.flaws)}`);
-            sayFindings(s.findings, '    ');
-          }
-          for (const b of f.broken ?? []) console.log(`  ${b.name}: ${b.why}`);
+          sayRepository(f);
+          if (f.pack) console.log(`  ${L('Install the whole pack', 'Поставить пак целиком')}: skl add <${L('target', 'цель')}> ${f.source}`);
         }
         console.log(`\n${L('Read before installing', 'Прочитай до установки')}: ${out}`);
         console.log(L('The check looks only for known tricks and does not make a skill safe', 'Проверка ищет только известные приёмы и не делает скилл безопасным'));

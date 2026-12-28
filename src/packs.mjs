@@ -73,6 +73,7 @@ export function validate() {
       bad(`"${name}" cannot be a pack name: use a–z, 0–9 and hyphens`, `«${name}» не подходит как имя пака: нужны a–z, 0–9 и дефисы`);
     if (!Array.isArray(pack.skills)) bad(`pack ${name} has no "skills" list`, `у пака ${name} нет списка skills`);
     pack.skills.forEach(parse);
+    if (pack.from !== undefined) typeof pack.from === 'string' ? address(`${pack.from}@x`) : bad(`pack ${name}: "from" is the address of its author's repository`, `пак ${name}: from – адрес репозитория его автора`);
     if (pack.publish !== undefined) typeof pack.publish === 'string' ? address(`${pack.publish}@x`) : bad(`pack ${name}: "publish" is the address of its repository`, `пак ${name}: publish – адрес его репозитория`);
   }
   if (config.private !== undefined && !(Array.isArray(config.private) && config.private.every(w => typeof w === 'string')))

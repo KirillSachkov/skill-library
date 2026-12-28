@@ -5,14 +5,14 @@ import path from 'node:path';
 import { AGENTS, config, device, LIB, linked, lock, rootOf, short, USER } from './config.mjs';
 import { fail } from './errors.mjs';
 import { brokenLink, files, hash, inside, move, real, skillAt, stat, temporaryDir } from './files.mjs';
+import { bring, joined, packFrom, repository } from './foreign.mjs';
 import { asideFolders, asideSkills, dirsOf, folderName, linkFolders, mainFolder } from './folders.mjs';
 import { inspect, PAST } from './inspect.mjs';
 import { L } from './lang.mjs';
 import * as marks from './marks.mjs';
-import { address, EDITS, expand, isAddress, isMinus, isPack, nameIn, packItem, parse, targetId, targets, where } from './packs.mjs';
-import { accept, open, scan } from './scan.mjs';
+import { EDITS, expand, isAddress, isMinus, isPack, nameIn, packItem, parse, targetId, targets, where } from './packs.mjs';
 import { declaredName, description as says, details, rename as renameFile, setManual } from './skill-file.mjs';
-import { git, remoteOf, withNotices } from './sources.mjs';
+import { git, remoteOf } from './sources.mjs';
 import { clashes, closeClash, current, draft, freeKey, has, keys, marksLeft, merge, openClash, OWN, ownDir, packDir, PACKS, PUBLIC, remember, sourceDir, stage, stagePack, version } from './store.mjs';
 import { msg } from './texts.mjs';
 import * as trash from './trash.mjs';
@@ -40,32 +40,13 @@ export function skillRef(item) {
 export function entry(item, agree) {
   if (isMinus(item)) return item;
   const name = isPack(item) ? item.slice('pack:'.length) : item;
+  const source = repository(item);
+  if (source) return packItem(packFrom(source) ?? fail(L(`No pack from ${source} in the library`, `В библиотеке нет пака из ${source}`)));
   const skill = !isPack(item) && known().some(key => key === name);
   if (config.packs[name] && !skill) return packItem(name);
   if (isPack(item)) return fail(msg.noPack(name));
   if (config.packs[name]) return fail(L(`${name} is both a pack and a skill. Name the pack: pack:${name}`, `${name} – и пак, и скилл. Пак называй так: pack:${name}`));
   return isAddress(name) ? bring(name, agree) : skillRef(name);
-}
-
-// Someone's skill is read first and taken after: a copy of the author's version comes to the library.
-export function bring(text, agree) {
-  const { source, name } = address(text);
-  const there = known().find(key => lock.origins[key]?.from === text);
-  if (there) return there;
-  const commit = lock.sources[source] ?? fail(msg.readSourceFirst(source, text));
-  const dir = withNotices(source, commit, name);
-  const stops = open(text, dir).filter(f => f.level === 'stop');
-  if (stops.length && !agree)
-    fail(
-      L(`${text} is stopped by the check: skl check ${text}. Read it; to install it anyway add --accept`, `${text} остановлен проверкой: skl check ${text}. Прочитай его; поставить всё равно – с --accept`),
-      'findings',
-    );
-  const key = has(name) ? freeKey(name, source.split('/').at(-2) ?? source) : name;
-  // What the person has already accepted for this address stays accepted for the skill.
-  accept(key, scan(key, dir).filter(f => agree || !open(text, dir).some(o => o.rule === f.rule && o.file === f.file)));
-  stage(key, draft(key, dir));
-  lock.origins[key] = { from: text, commit, base: hash(dir) };
-  return key;
 }
 
 // --- Rows of targets
@@ -197,7 +178,9 @@ export function newPack(name, { when, skills = [] }, agree) {
 const memberOf = (item, agree) => (isAddress(item) ? bring(item, agree) : skillRef(item));
 export function packAdd(name, items, agree) {
   const { skills } = pack(name);
-  config.packs[name].skills = [...new Set([...skills, ...items.map(i => memberOf(i, agree))])];
+  const all = [...new Set([...skills, ...items.map(i => memberOf(i, agree))])];
+  config.packs[name].skills = all;
+  joined(name, all.filter(key => !skills.includes(key)));
 }
 export function packDrop(name, items) {
   const { skills } = pack(name);

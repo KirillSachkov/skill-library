@@ -9,12 +9,14 @@ import { usage } from '../context.mjs';
 import { checkAgents, findAgents, unknownHere } from '../device.mjs';
 import { fail } from '../errors.mjs';
 import { skillAt, temporaryDir } from '../files.mjs';
+import * as foreign from '../foreign.mjs';
 import { PAST } from '../inspect.mjs';
+import { look as read } from '../install.mjs';
 import { decide, exclusive, record } from '../journal.mjs';
 import { L } from '../lang.mjs';
-import { isAddress, isMinus, targetId } from '../packs.mjs';
+import { isAddress, isMinus, packItem, targetId } from '../packs.mjs';
 import { gitNote, label, plan } from '../plan.mjs';
-import { advise, table } from '../print.mjs';
+import { advise, sayRepository, table } from '../print.mjs';
 import { standing } from '../publish.mjs';
 import { report } from '../report.mjs';
 import { found, sayFound } from './found.mjs';
@@ -101,6 +103,8 @@ export function change({ on, what, detail, goal, undo, names, concerns }, mutate
 // A new project is told in words, other changes of skills.json as they are written there.
 function spoken({ key, before, after }) {
   const [, group, ...rest] = key.split('/');
+  const from = group === 'packs' && before === undefined && JSON.parse(after).from;
+  if (from) return L(`New pack: ${rest.join('/')}, it follows ${from}`, `Новый пак: ${rest.join('/')}, он следует за ${from}`);
   if (group !== 'projects' || before !== undefined) return `${[group, ...rest].join('/')}: ${before ?? '–'} → ${after ?? '–'}`;
   const { skills = [] } = JSON.parse(after);
   const name = rest.join('/');
@@ -116,18 +120,65 @@ export function add([only, ...items], on) {
   const known = targetId(only);
   // A new project may join without skills: the library takes those it already has.
   if (known && !items.length) fail(msg.nameTarget('add'));
-  const before = structuredClone(device);
-  let id = known;
-  const mutate = () => {
-    id = known ?? act.newProject(only, on.name, on.flat);
-    for (const item of items) act.addItem(id, act.entry(item, on.accept));
-  };
   if (!known && !fs.existsSync(only))
     fail(L(`No target ${only}. Name a new project by the path to its folder`, `Нет цели ${only}. Новый проект назови путём к его папке`));
-  const answer = change({ on, what: shortNames(items) || placeName(known, only), detail: items.length ? L(`to ${placeName(known, only)}`, `в ${placeName(known, only)}`) : L('new project', 'новый проект'), goal: () => id }, mutate);
+  const before = structuredClone(device);
+  const work = () => {
+    // A pack the library does not have yet: what will come is read before anything is decided.
+    const packs = arriving(items, on.as);
+    const stopped = packs.filter(p => p.skills.some(dangerous));
+    if (stopped.length && !on.accept) return notYet(packs, stopped);
+    let id = known;
+    const mutate = () => {
+      const taken = packs.map(p => foreign.take(p, { as: on.as, agree: on.accept }));
+      id = known ?? act.newProject(only, on.name, on.flat);
+      for (const item of items) act.addItem(id, act.entry(item, on.accept));
+      return { taken };
+    };
+    const names = items.map(i => {
+      const source = foreign.repository(i);
+      const pack = source && (packs.find(p => p.source === source)?.as ?? foreign.packFrom(source));
+      return pack ? packItem(pack) : i;
+    });
+    const answer = change({ on, what: shortNames(names) || placeName(known, only), detail: items.length ? L(`to ${placeName(known, only)}`, `в ${placeName(known, only)}`) : L('new project', 'новый проект'), goal: () => id }, mutate);
+    if (!packs.length) return answer;
+    const keys = answer.result.taken.map(t => Object.fromEntries(t.skills.map(s => [s.name, s.key])));
+    return { ...answer, data: { packs: packs.map((p, i) => aboutPack(p, keys[i])), ...answer.data }, say: () => (packs.forEach((p, i) => sayArriving(p, keys[i])), answer.say()) };
+  };
+  const answer = on.apply ? exclusive(work) : work();
   if (!on.apply) Object.assign(device, before);
   return answer;
 }
+
+// What the person already has is not asked about again.
+const dangerous = s => !s.have && s.findings.some(f => f.level === 'stop');
+function arriving(items, as) {
+  const sources = [...new Set(items.map(foreign.repository).filter(Boolean))];
+  const fresh = sources.filter(s => !foreign.packFrom(s));
+  const here = sources.map(foreign.packFrom).find(Boolean);
+  if (as && fresh.length !== 1)
+    fail(here ? L(`This pack is in the library already, as ${here}. Another name: skl pack rename ${here} ${as}`, `Этот пак уже в библиотеке, под именем ${here}. Другое имя: skl pack rename ${here} ${as}`) : L('--as names one pack that comes by the address of its repository', '--as даёт имя одному паку, который приходит по адресу репозитория'));
+  return fresh.map(source => {
+    const found = read(source);
+    if (!found.pack) fail(found.flaw ? `${source}: ${found.flaw}` : L(`${source} is not a pack, at ${found.commit.slice(0, 8)} it has no skill-pack.json. Its skills one by one: skl get ${source}`, `${source} – не пак: в версии ${found.commit.slice(0, 8)} нет skill-pack.json. Скиллы по одному: skl get ${source}`), 'no-pack');
+    const inside = s => found.pack.skills.includes(s.name);
+    const pack = { ...found, as: foreign.nameFor(found, as), skills: found.skills.filter(inside), broken: found.broken.filter(inside) };
+    return pack.skills.length ? pack : fail(L(`${source}: the pack has no skill that could be installed`, `${source}: в паке нет скилла, который можно поставить`));
+  });
+}
+const aboutPack = ({ source, commit, as, pack, skills, broken }, keys = {}) => ({ id: as, from: source, commit, name: pack.name, when: pack.when, needs: pack.needs, broken, skills: skills.map(({ dir, ...s }) => ({ ...s, key: keys[s.name] ?? null })) });
+function sayArriving(p, keys) {
+  sayRepository(p, keys);
+  if (p.as !== p.pack.name) console.log(`  ${L(`Here it is called ${p.as}`, `Здесь он называется ${p.as}`)}`);
+}
+const notYet = (packs, stopped) => ({
+  code: 1,
+  data: { blocked: true, packs: packs.map(p => aboutPack(p)) },
+  say() {
+    packs.forEach(p => sayArriving(p));
+    console.log(`\n${L('Nothing is written: the check has stopped the pack. Read these places', 'Ничего не записано: пак остановлен проверкой. Прочитай эти места')}: ${stopped.map(p => `skl get ${p.source}`).join(', ')}\n${L('To install it anyway: the same command with --accept', 'Поставить всё равно: та же команда с --accept')}`);
+  },
+});
 
 export function drop([only, ...items], on) {
   if (!only || !items.length) fail(msg.nameTarget('drop'));
