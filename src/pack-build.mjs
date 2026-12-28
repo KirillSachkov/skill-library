@@ -9,7 +9,7 @@ import { hidden, personal, RULES as PERSONAL, search } from './leaks.mjs';
 import { isNotice, judge, licensesIn } from './licenses.mjs';
 import { describe, DESCRIPTION, fill, marksOf, ownWords, READMES } from './pack-files.mjs';
 import { address } from './packs.mjs';
-import { isAccepted, RULES as DANGERS, scan } from './scan.mjs';
+import { isAccepted, RULES as DANGERS, scan, visible } from './scan.mjs';
 import { description, flaws } from './skill-file.mjs';
 import { authorFolders } from './sources.mjs';
 import { authorship, has, nameOf, outgoing, outgoingPrint, OWN, packDir, PACKS, PUBLIC, sourceDir, staying } from './store.mjs';
@@ -49,7 +49,8 @@ export function build(pack, { to, author }) {
   // The consent is for one line of one file in one repository: other lines may change, this one may not.
   const find = (rule, file, { line = null, text, raw = text, what = null, print }, accepted = false) => {
     const key = digest(['publish', to, rule, file, print ?? raw].join('\0'));
-    findings.push({ rule, file: hidden(file)[0], at: hidden(places.get(file) ?? file)[0], line, text, what, key, accepted: accepted || Object.hasOwn(lock.accepted ?? {}, key) });
+    const [plainFile, at, shown, said] = [hidden(file)[0], hidden(places.get(file) ?? file)[0], text, what ?? ''].map(visible);
+    findings.push({ rule, file: plainFile, at, line, text: shown, what: said || null, key, accepted: accepted || Object.hasOwn(lock.accepted ?? {}, key) });
   };
 
   const list = members(pack);

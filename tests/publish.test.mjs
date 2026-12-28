@@ -328,6 +328,15 @@ test('what skl check looks for stops the sending too, every line of it, until it
   w.pub('--to', r.to, '--apply');
 });
 
+test('characters that nobody sees are shown by their codes', t => {
+  const w = team(t);
+  w.wiki('Run\u202E this\u200B, mail alice@corp.io\u202E');
+  const out = w.stop('--to', w.remote().to);
+  match(out, /Invisible characters[^\n]*skills\/wiki\/SKILL\.md:5\n +Run\[U\+202E\] this\[U\+200B\], mail/);
+  match(out, /An e-mail address[^\n]*\n +Run\[U\+202E\] this/);
+  doesNotMatch(out, /[\u202E\u200B]/);
+});
+
 test('files that Git of the library ignores stay on this computer, and the plan says so', t => {
   const w = team(t, { library: 'own' });
   const r = w.remote();
@@ -457,8 +466,10 @@ test("somebody's commit in the repository is not overwritten: it is named, and t
   w.skl(['mode', 'build', 'name', '--apply']);
   const out = w.stop('--apply', '--accept');
   match(out, /Somebody has changed the repository: CONTRIBUTING\.md, skills\/wiki\/SKILL\.md/);
-  match(out, /CONTRIBUTING\.md +→ packs\/team\/CONTRIBUTING\.md/);
-  match(out, /skills\/wiki\/SKILL\.md +→ skills\/wiki\/SKILL\.md/);
+  // On the right stands a file of this computer, so that nobody takes it for the same place in the repository.
+  const { files } = w.data(['pack', 'publish', 'team'], 1).foreign;
+  deepEqual(files.map(f => f.at), [path.join(w.lib, 'packs/team/CONTRIBUTING.md'), path.join(w.lib, 'skills/wiki/SKILL.md')]);
+  for (const f of files) ok(out.includes(`→ ${f.at}`), out);
   match(out, /revert the commit in the repository/);
   match(r.read('skills/wiki/SKILL.md'), /a better line/);
   // Taken into the library, it is no longer strange, and the own change goes too.

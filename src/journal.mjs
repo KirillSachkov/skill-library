@@ -102,7 +102,7 @@ const difference = (before, after) =>
 // --- Decide
 
 // change edits config, lock and staged skills in memory; without write nothing touches the disk.
-// write may be a question to the result: what the change has found out can stop the writing.
+// write and detail may ask the result: what the change has found out can stop the writing or give it a name.
 export function decide({ by = 'skl', what, detail = '', undo = true, write = true }, change) {
   const before = snapshot();
   const result = change();
@@ -112,7 +112,7 @@ export function decide({ by = 'skl', what, detail = '', undo = true, write = tru
     writeStaged();
     saveConfig();
     saveLock();
-    if (changes.length) record({ by, what, detail, undo, changes });
+    if (changes.length) record({ by, what, detail: typeof detail === 'function' ? detail(result) : detail, undo, changes });
   }
   return { changes, result };
 }

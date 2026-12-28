@@ -4,7 +4,7 @@ import path from 'node:path';
 import * as act from '../actions.mjs';
 import { movedSince, sync, titleOf, wants } from '../apply.mjs';
 import { ask, canAsk, title, ALL, folderOf } from '../clients.mjs';
-import { AGENTS, config, device, saveDevice, short } from '../config.mjs';
+import { AGENTS, config, device, LIB, saveDevice, short } from '../config.mjs';
 import { usage } from '../context.mjs';
 import { checkAgents, findAgents, unknownHere } from '../device.mjs';
 import { fail } from '../errors.mjs';
@@ -32,7 +32,7 @@ export function status([only], on) {
   return {
     code: on.check && !clean ? 1 : 0,
     get data() {
-      return { ...report(only), clean, found: found(), ...(!only && { published: standing() }), ...(here && { notInLibrary: here }) };
+      return { library: LIB, ...report(only), clean, found: found(), ...(!only && { published: standing() }), ...(here && { notInLibrary: here }) };
     },
     say() {
       for (const { target: t, exists, rows } of places) {

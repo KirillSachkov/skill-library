@@ -9,7 +9,7 @@
 // next – the record that was on its way when the answer has not come.
 import fs from 'node:fs';
 import path from 'node:path';
-import { CACHE_DIR, config, LIB, lock, saveLock } from './config.mjs';
+import { CACHE_DIR, config, LIB, lock, saveLock, short } from './config.mjs';
 import { fail } from './errors.mjs';
 import { digest, temporaryDir } from './files.mjs';
 import { create, credentials, look, page, same, slug } from './github.mjs';
@@ -20,7 +20,7 @@ import { licensesIn, mit } from './licenses.mjs';
 import { build, prints } from './pack-build.mjs';
 import { DESCRIPTION, readDescription, READMES, stub } from './pack-files.mjs';
 import { accept } from './scan.mjs';
-import { git, readAddress, url } from './sources.mjs';
+import { git, outrun, readAddress, url } from './sources.mjs';
 import { draft, OWN, packDir, packFolders, PACKS, stagePack } from './store.mjs';
 
 const recordOf = to => {
@@ -244,7 +244,7 @@ export function prepare(pack, to, { hidden = false, consent = false, author = id
   let foreign = null;
   if (strange.length) {
     const folder = unpack(repo, repo.head, to);
-    foreign = { folder, files: strange.map(file => ({ file, change: !theirs.has(file) ? 'removed' : !sent.has(file) ? 'added' : 'changed', at: belongs(file, pack, places, skills) })) };
+    foreign = { folder, files: strange.map(file => ({ file, change: !theirs.has(file) ? 'removed' : !sent.has(file) ? 'added' : 'changed', at: placeOf(file, pack, places, skills) })) };
     stops.push({ code: 'foreign', text: L(`Somebody has changed the repository: ${strange.join(', ')}`, `Репозиторий изменил кто-то другой: ${strange.join(', ')}`) });
   }
 
@@ -333,7 +333,11 @@ function packIn(repo) {
   }
 }
 
-// The place in the library where the text of a file lives, or null: the program writes this file itself.
+// The file of the library where the text of a file lives, or null: the program writes this file itself.
+function placeOf(...about) {
+  const at = belongs(...about);
+  return at && short(path.join(LIB, at));
+}
 function belongs(file, pack, places, skills) {
   if (file === DESCRIPTION) return null;
   const known = places.get(file);
@@ -380,7 +384,7 @@ export function send({ to, pack, create: absent, visibility, branch, message, gi
     // The person's own checks before a push stay in force.
     git([...credentials(to, gh), 'push', '-q', 'origin', `${commit}:refs/heads/${branch}`], repo.dir, 600000);
   } catch (e) {
-    const race = /\[rejected\]|non-fast-forward|fetch first|cannot lock ref/.test(String(e.stderr));
+    const race = outrun(e);
     const again = `skl pack publish ${pack}${absent && visibility === 'private' ? ' --private' : ''} --apply`;
     fail(
       race

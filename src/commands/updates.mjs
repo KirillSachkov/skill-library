@@ -11,7 +11,7 @@ const github = (source, a, b) => (source.includes('://') ? null : `https://githu
 
 export function update([source], on) {
   if (on.apply) {
-    const { result } = exclusive(() => decide({ what: L('Update', 'Обновление'), detail: source ?? '' }, () => updates.accept(source, on.new)));
+    const { result } = exclusive(() => decide({ what: L('Update', 'Обновление'), detail: source ?? (({ ids }) => ids.join(', ')) }, () => updates.accept(source, on.new)));
     return {
       code: result.clash.length || (on.new && result.packs.some(p => p.added.length)) ? 1 : 0,
       data: { accepted: result.ids, clash: result.clash, packs: result.packs },

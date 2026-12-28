@@ -1,6 +1,6 @@
 // Common parts of the answers in the terminal.
 import { count, L } from './lang.mjs';
-import { RULES } from './scan.mjs';
+import { RULES, visible } from './scan.mjs';
 import { states } from './texts.mjs';
 
 export function table(rows, indent = '  ') {
@@ -28,7 +28,7 @@ export function advise(rows) {
 export function sayFindings(findings, indent = '  ') {
   for (const f of findings) {
     const mark = f.level === 'stop' ? L('STOP', 'СТОП') : L('look', 'посмотри');
-    console.log(`${indent}${mark}: ${RULES[f.rule][1]()} – ${f.file}${f.line ? `:${f.line}` : ''}\n${indent}    ${f.text}`);
+    console.log(`${indent}${mark}: ${RULES[f.rule][1]()} – ${visible(f.file)}${f.line ? `:${f.line}` : ''}\n${indent}    ${f.text}`);
   }
 }
 

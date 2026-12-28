@@ -15,7 +15,7 @@ import { GLOBAL, isPack, PACK, parse } from '../packs.mjs';
 import { gitState, label, pathOf, plan, print } from '../plan.mjs';
 import { standing } from '../publish.mjs';
 import { describe } from '../report.mjs';
-import { RULES, open as findings } from '../scan.mjs';
+import { RULES, open as findings, visible } from '../scan.mjs';
 import { details, flaws } from '../skill-file.mjs';
 import { authorOf, clashes, has, originOf, ownDir } from '../store.mjs';
 import * as trash from '../trash.mjs';
@@ -152,7 +152,7 @@ export function state({ lean = false } = {}) {
 }
 
 // What the check has found, in words.
-const titled = f => ({ ...f, title: RULES[f.rule][1]() });
+const titled = f => ({ ...f, file: visible(f.file), title: RULES[f.rule][1]() });
 const withTitles = x => (x.findings ? { ...x, findings: x.findings.map(titled) } : x);
 
 const texts = new Map();

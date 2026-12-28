@@ -1,6 +1,6 @@
 ---
 name: skill-library
-description: Manage agent skills in any project or globally with the skl command, in place of npx skills or copying folders by hand. Use to set the library up, turn it off or uninstall it, add, edit, remove, update, pack, create or check skills, to give a project its own version of a skill and to see what is installed where and which skills are used, including «настрой библиотеку скиллов», «удали библиотеку скиллов», «добавь скилл», «улучши скилл», «в этом проекте пусть скилл делает иначе», «поставь пак», «убери скилл», «обнови скиллы», «верни как было», «проверь скиллы», «покажи скиллы», «какими скиллами я не пользуюсь».
+description: Manage agent skills in any project or globally with the skl command, in place of npx skills or copying folders by hand. Use to set the library up, turn it off or uninstall it, add, edit, remove, update, pack, create or check skills, to give a project its own version of a skill, to make a pack public or install one from a link, and to see what is installed where and which skills are used, including «настрой библиотеку скиллов», «удали библиотеку скиллов», «добавь скилл», «улучши скилл», «в этом проекте пусть скилл делает иначе», «поставь пак по ссылке», «сделай пак публичным», «убери скилл», «обнови скиллы», «верни как было», «проверь скиллы», «покажи скиллы», «какими скиллами я не пользуюсь».
 ---
 
 # Skill library
@@ -19,7 +19,7 @@ Setting the library up for the first time, or no project is connected yet and th
 4. **Agree.** Show the plan. A request that already names the skill and the place is the agreement, unless the plan touches more than was asked.
 5. **Apply.** Repeat the command with `--apply`.
 
-Done when `skl status --check` passes for the changed places, or every remaining difference is named to the user. Tell the user where the skill now stands. Save the library and the changed projects by their own Git rules, the lock file of the project included: `skl save` serves only a library with its own repository. New skills appear in a new chat.
+Done when `skl status --check` passes for the changed places, or every remaining difference is named to the user. Tell the user where the skill now stands. Save the library and the changed projects by their own Git rules, the lock file of the project included: `skl save` serves only a library with its own repository, and it also sends the public packs that have changed. New skills appear in a new chat.
 
 ## Edit a skill
 
@@ -52,6 +52,8 @@ Agents take a global skill over a project's one with the same name. For a versio
 | Find skills on the disk, only when the user asks | `skl scan <folder>`, the home folder `skl scan --all`; then `skl add <project folder>` or `skl adopt <skill folder>` |
 | Rename, delete | `skl rename`, `skl remove`, back with `skl restore` |
 | Sets of skills | `skl pack new, add, drop, edit, rename, delete` |
+| Make a pack public, send it again, stop | Follow [publish.md](publish.md) |
+| Someone's pack from a link | `skl get <link>` shows and checks it, then `skl add <place> <link>`; `--as <name>` when the user has a pack with this name. Its news come with `skl update`, new skills of the pack with `--new` |
 | Give a skill only to some agents | `skl only <skill> claude-code`, back with `all`; agents that read one folder get it together, and the command names them |
 | Only the user starts it, the agent does not take it by itself | `skl mode <skill> name`, back with `auto` |
 | How a project lives with the library | `skl set <project> files copies` for colleagues on Windows, `edits take` or `leave` instead of the question, `store no` to keep its own skills out of the library |
