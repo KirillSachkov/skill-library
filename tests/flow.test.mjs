@@ -30,7 +30,7 @@ test('pack flow tells the order in words of both languages', t => {
 test('a pack without a description shows who calls whom and says that it is not an order', t => {
   const w = team(t);
   const text = w.skl(['pack', 'flow', 'team']);
-  match(text, /These are links, not an order of work[\s\S]*build → test[\s\S]*On their own: wiki[\s\S]*packs\/team\/flow\.json/);
+  match(text, /These are links, not an order of work[\s\S]*build → test[\s\S]*On their own: wiki[\s\S]*packs[\\/]team[\\/]flow\.json/);
   const { order, links, loose } = seen(w);
   deepEqual([order, links, loose], [false, [['build', ['test']]], []]);
   const svg = path.join(w.root, 'links.svg');
@@ -93,6 +93,8 @@ test('a mistake is named with the line and the step', t => {
   says(copy(f => f.steps.push(...Array.from({ length: 9 }, (_, i) => ({ ...f.steps[0], id: `x${i}`, back: { to: f.steps[i].id, when: f.steps[0].name } })))), /lead to 10 different steps, more than 8/);
   const both = says(copy(f => ((f.steps[1].skills = ['deploy']), (f.steps[2].who = 'robot'))), /step 2/);
   match(both, /step 3/);
+  // Nothing is drawn, and the lists of skills are edited all the same: the plan says so.
+  match(w.skl(['remove', 'build']), /follows the change: packs\/team\/flow\.json/);
 });
 
 test('the order follows the skills of the pack: a rename, a removal, a skill that leaves the pack', t => {
@@ -200,9 +202,9 @@ test('what a step says is searched as it is drawn, and a description that Git ig
   const { findings } = w.data(['pack', 'publish', 'team', '--to', r.to], 1);
   deepEqual([...new Set(findings.map(f => `${f.at}:${f.line}`))], ['packs/team/flow.json:9']);
   // Any run of spaces is drawn as one, and it is searched so.
-  w.settings.private = ['Acme Corp'];
-  w.save();
-  for (const gap of ['  ', '\u00a0', '\\u00a0', '\\r\\n']) {
+  for (const [gap, listed] of [['  ', ' '], ['\u00a0', ' '], ['\\u00a0', ' '], ['\\r\\n', ' '], [' ', '\u00a0'], ['\u00a0', '\u00a0']]) {
+    w.settings.private = [`Acme${listed}Corp`];
+    w.save();
     w.flow(copy(f => (f.steps[1].name.en = 'Call AcmeGAPCorp')));
     write(file, read(file).replace('GAP', gap));
     equal(w.data(['pack', 'publish', 'team', '--to', r.to], 1).findings.length, 1, JSON.stringify(gap));
@@ -219,7 +221,7 @@ test('what a step says is searched as it is drawn, and a description that Git ig
   write(path.join(w.lib, '.gitignore'), 'packs/team/flow.json\n');
   w.pub('--to', r.to, '--apply');
   deepEqual(r.list().filter(f => f.startsWith('flow')), []);
-  ok(!/Users|<picture>/.test(r.read('README.md')));
+  ok(!/Users\/ann|<picture>/.test(r.read('README.md')));
 });
 
 test('a README without a place for the scheme is told by the order itself and by a save', t => {

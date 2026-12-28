@@ -147,7 +147,7 @@ export function remove([item], on) {
   const places = act.where(ref);
   const needed = act.neededBy(ref);
   const packs = Object.keys(config.packs).filter(k => config.packs[k].skills.includes(ref));
-  const orders = packs.filter(k => flowOf(k).steps.some(s => s.skills.includes(parse(ref).name))).map(k => `packs/${k}/flow.json`);
+  const orders = packs.map(k => [k, flowOf(k)]).filter(([, f]) => f.order && !f.loose.includes(parse(ref).name)).map(([k]) => `packs/${k}/flow.json`);
   const about = [
     places.length ? L(`It stands in: ${places.map(titleOf).join(', ')}`, `Стоит: ${places.map(titleOf).join(', ')}`) : L('It stands nowhere', 'Нигде не стоит'),
     needed.length && L(`Needed by: ${needed.join(', ')}`, `Нужен для: ${needed.join(', ')}`),

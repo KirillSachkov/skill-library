@@ -106,7 +106,7 @@ export function build(pack, { to, author }) {
   for (const p of flow.problems) stop('flow', `${PACKS}/${pack}/${problemText(p)}`, p.skill && has(p.skill) ? `skl pack add ${pack} ${p.skill} --apply` : undefined);
   const drawn = new Map(flow.order && !flow.problems.length ? pictures(flow) : []);
   // A disk that does not tell letters by their case would put them in one place.
-  const taken = name => (file => drawn.has(file) || [...drawn.keys()].some(f => f.startsWith(`${file}/`)))(name.toLowerCase());
+  const taken = name => (file => drawn.has(file) || (drawn.size && /^flow\//.test(file) && !name.startsWith('flow/')) || [...drawn.keys()].some(f => f.startsWith(`${file}/`)))(name.toLowerCase());
   for (const file of own) {
     if (file === DESCRIPTION || file.startsWith(`${OWN}/`) || taken(file)) {
       stop('taken', L(`${PACKS}/${pack}/${file}: the program writes this file itself`, `${PACKS}/${pack}/${file}: этот файл программа собирает сама`), L('move it to another place', 'перенеси его в другое место'));
