@@ -27,7 +27,7 @@ export const json = (data, space) => JSON.stringify(data, guarded, space).replac
 const WITH_NAME = /([a-z][a-z0-9+.-]*:\/\/)([^\s/@"'`<>]*(?:@[^\s/@"'`<>]*)*)@/gi;
 const IN_QUERY = /([a-z][a-z0-9+.-]*:\/\/[^\s"'`<>]*[?&;](?:[\w.-]*[_.-])?(?:token|(?:api|access)?key|secret|passw(?:or)?d|pwd|auth|sig(?:nature)?)=)([^\s&"'`<>]+)/gi;
 // A plain name is allowed: git@host, and services that put the name of the organization there. A token stands in its place too, and that one is refused.
-export const isSecretName = name => tokensIn(name).length > 0 || (name.length >= 20 && looksRandom(name));
+export const isSecretName = name => tokensIn(name).length > 0 || (name.length >= 16 && looksRandom(name));
 const looksSecret = name => /:|%3a/i.test(name) || isSecretName(name);
 export const withoutPasswords = text =>
   text.replace(WITH_NAME, (all, scheme, name) => (looksSecret(name) ? `${scheme}***@` : all)).replace(IN_QUERY, '$1***');

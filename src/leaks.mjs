@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { config, rootOf, short, USER } from './config.mjs';
 import { real } from './files.mjs';
-import { isMadeUp, looksRandom, tokensIn } from './keys.mjs';
+import { isMadeUp, isTerm, looksRandom, tokensIn } from './keys.mjs';
 import { L } from './lang.mjs';
 import { page, slug } from './github.mjs';
 import { isSecretName } from './safe.mjs';
@@ -23,31 +23,36 @@ export const RULES = {
 // --- Keys
 
 // password = "…", "api_key": "…", TOKEN=…, and a password inside an address.
-const ASSIGNED = /[\w-]*(?:password|passwd|passphrase|pwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|парол[ья])["'`]?\s*(?:=>|:=|[:=])\s*(?:(["'`])([^"'`\n]{6,})\1|([^\s"'`,;()[\]{}<>]{8,}))/giu;
+const ASSIGNED = /[\w-]*(?:(?<human>password|passwd|passphrase|pwd|парол[ья])|secret|token|api[_-]?key|access[_-]?key|private[_-]?key)["'`]?\s*(?:=>|:=|[:=])\s*(?:(["'`])([^"'`\n]{6,})\2|([^\s"'`,;()[\]{}<>]{6,}))/giu;
 const IN_ADDRESS = /\b[a-z][a-z0-9+.-]*:\/\/([^\s/:@"'`]+):([^\s/:@"'`]{3,})@([\w.-]+)/gi;
 const BLOCK = /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----/;
 const BLOCK_END = /-----END (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----/;
 
 // A reference, a path, a colour, a date or a name is not a value. quoted: the document says itself where the value ends.
-const isPassword = (value, quoted) =>
-  /\d/.test(value) && !/^([$<{%~/.#]|\d{4}-\d\d-\d\d|https?:|(process|os|env|import|config)\.)/i.test(value) && !isMadeUp(value) && !(quoted && /\s/.test(value)) && looksRandom(value);
+const isValue = (value, quoted) =>
+  /\d/.test(value) && !/^([$<{%~/.#]|\d{4}-\d\d-\d\d|https?:|(process|os|env|import|config|req(uest)?|body|form|data|user|params|args|options|settings|secrets|this|self)\d?\.)/i.test(value) && !isMadeUp(value) && !(quoted && /\s/.test(value));
+// People make passwords of words and years: Marina1990 is one. So a password need not look random, as a token has to.
+// Not one: password1 of every example, the name of a variable, DB_PASSWORD_2, and sha256.
+const isHuman = value => /\p{L}/u.test(value) && !/^(my|new|old|some|test)?[-_]?(pass(word|wd)?|pwd|secret|test|user)[-_]?\d*$/i.test(value) && !/^[A-Z][A-Z\d]*(_[A-Z\d]+)+$/.test(value) && !isTerm(value);
+const isPassword = (value, quoted, human) => isValue(value, quoted) && (human ? isHuman(value) : (quoted || value.length >= 8) && looksRandom(value));
 
 // [start, end, kind] of every key in a line. The kind is the same in every language: a consent is remembered by it.
 function keysIn(line) {
   const found = tokensIn(line);
   const add = (at, value) => found.some(([from, to]) => at < to && from < at + value.length) || found.push([at, at + value.length, 'password']);
   for (const m of line.matchAll(ASSIGNED)) {
-    const value = m[2] ?? m[3];
+    const [, human, , inQuotes, bare] = m;
+    const value = inQuotes ?? bare;
     const end = m.index + m[0].length;
     // A call or an element of a list is code: token = base64url(…)
-    if (!(m[3] && /[([]/.test(line[end] ?? '')) && isPassword(value, Boolean(m[2]))) add(m.index + m[0].lastIndexOf(value), value);
+    if (!(bare && /[([]/.test(line[end] ?? '')) && isPassword(value, Boolean(inQuotes), Boolean(human))) add(m.index + m[0].lastIndexOf(value), value);
   }
   for (const m of line.matchAll(IN_ADDRESS)) {
     const usual = isMadeUp(m[2]) || /^([$<{%]|pass(word)?$|pwd$|secret$|token$)/i.test(m[2]) || m[1] === m[2] || /^(localhost|127\.|example\.)/.test(m[3]);
     if (!usual) add(m.index + m[0].lastIndexOf(`:${m[2]}@`) + 1, m[2]);
   }
   // A token in place of the name.
-  for (const m of line.matchAll(/:\/\/([^\s/:@"'`]{20,})@/g)) if (isSecretName(m[1]) && !isMadeUp(m[1])) add(m.index + 3, m[1]);
+  for (const m of line.matchAll(/:\/\/([^\s/:@"'`]{16,})@/g)) if (isSecretName(m[1]) && !isMadeUp(m[1])) add(m.index + 3, m[1]);
   return found.sort(([a], [b]) => a - b);
 }
 

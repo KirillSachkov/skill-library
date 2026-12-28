@@ -86,7 +86,7 @@ export function build(pack, { to, author }) {
       continue;
     }
     for (const key of neededBy(m)) if (!names.has(nameOf(key))) stop('needs', L(`${m.name} does not work without ${nameOf(key)}, and the pack does not have it`, `${m.name} не работает без ${nameOf(key)}, а в паке его нет`), `skl pack add ${pack} ${key} --apply`);
-    const about = place(m, { drop, dir, places, stop, find, notes, take });
+    const about = place(m, { to, drop, dir, places, stop, find, notes, take });
     texts.set(m.name, about.published);
     skills.push(about.skill);
     const lost = m.open ? null : openedAt(to, m);
@@ -143,7 +143,7 @@ const isLocal = source => /^file:/i.test(source);
 const openAddress = source => slug(withoutUser(source)) ?? withoutUser(source);
 
 // One skill with the license of its author.
-function place(m, { drop, dir, places, stop, find, notes, take }) {
+function place(m, { to, drop, dir, places, stop, find, notes, take }) {
   const { name, key } = m;
   const from = sourceDir(key);
   const at = `${OWN}/${name}`;
@@ -158,7 +158,7 @@ function place(m, { drop, dir, places, stop, find, notes, take }) {
   const local = origin && isLocal(recordedAddress(origin.from).source);
   if (!origin || local) {
     // By the person's word a skill from a folder is his own, and then the folder is named nowhere.
-    const by = local ? { from: origin.from, sure: false } : claimed(key);
+    const by = local ? { from: origin.from, sure: false } : claimed(key, to);
     if (by) {
       const { source, name: theirName } = recordedAddress(by.from);
       const open = isLocal(source) ? null : openAddress(source);
@@ -202,7 +202,7 @@ function place(m, { drop, dir, places, stop, find, notes, take }) {
 const copiedText = (key, { from, sure }, commands) =>
   sure
     ? L(`${key} was copied from ${from}. Take it from the author: ${commands}. Or let it out if you may pass it on`, `${key} скопирован у ${from}. Возьми его у автора: ${commands}. Или выпусти, если его можно передавать другим`)
-    : L(`Nobody knows where ${key} came from, and its text is much like ${from}. If it is the same skill, take it from the author: ${commands}. If it is yours, or you may pass it on, let it out`, `Откуда взялся ${key}, неизвестно, а его текст очень похож на ${from}. Если это тот же скилл, возьми его у автора: ${commands}. Если он твой или его можно передавать другим, выпусти`);
+    : L(`Nobody knows who wrote ${key}: it is much like ${from} or was taken from a clone of that repository. If it is the same skill, take it from the author: ${commands}. If it is yours, or you may pass it on, let it out`, `Кто написал ${key}, неизвестно: он очень похож на ${from} или взят из копии этого репозитория. Если это тот же скилл, возьми его у автора: ${commands}. Если он твой или его можно передавать другим, выпусти`);
 const localText = (key, from, commands, itself) =>
   (itself ? L(`${key} came from a folder of this computer: ${from}`, `${key} пришёл из папки на этом компьютере: ${from}`) : L(`Nobody knows where ${key} came from, and its text is much like a skill from a folder of this computer: ${from}`, `Откуда взялся ${key}, неизвестно, а его текст очень похож на скилл из папки на этом компьютере: ${from}`)) +
   L(`. If it is yours, let it out: it goes as your own, and the folder is named nowhere. If somebody else wrote it, take it from the author's repository: ${commands}`, `. Если он твой, выпусти: он уйдёт как твой собственный, а папка не названа нигде. Если его написал другой, возьми скилл из репозитория автора: ${commands}`);

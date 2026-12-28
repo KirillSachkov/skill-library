@@ -274,7 +274,8 @@ export function variant(key, id) {
   if (id === 'global') fail(L('A version of its own is for a project: a global skill is one for everybody', 'Своя версия бывает у проекта: глобальный скилл один для всех'));
   notAbove(id, nameIn(key));
   const mine = freeKey(nameIn(key), id);
-  stage(mine, shared(key, mine));
+  // Whole: it stays on this computer, and the project needs the files Git does not take too.
+  stage(mine, draft(mine, sourceDir(key)));
   lock.origins[mine] = { from: key, base: current(key) };
   if (config.only?.[key]) setOnly(mine, config.only[key]);
   addItem(id, mine);

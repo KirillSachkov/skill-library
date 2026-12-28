@@ -10,8 +10,8 @@ export const TOKENS = {
   RubyGems: /\brubygems_[a-f0-9]{48}\b/g,
   Docker: /\bdckr_[po]at_[\w-]{27,}/g,
   Anthropic: /(?<![\w-])sk-ant-[\w-]{20,}/g,
-  // Other services took the same beginning: OpenRouter, DeepSeek. What follows it is one word without a hyphen, or stands after a known one.
-  OpenAI: /(?<![\w-])sk-(?:(?:proj|svcacct|admin|None|or-v1)-[\w-]{20,}|[A-Za-z0-9_]{20,}(?![\w-]))/g,
+  // Other services took the same beginning: OpenRouter, DeepSeek, Langfuse. What follows it is one word without a hyphen, or stands after a known one.
+  OpenAI: /(?<![\w-])sk-(?:(?:proj|svcacct|admin|None|or-v1|lf)-[\w-]{20,}|[A-Za-z0-9_]{20,}(?![\w-]))/g,
   'Hugging Face': /\bhf_[A-Za-z0-9]{34,}/g,
   Groq: /\bgsk_[A-Za-z0-9]{52}\b/g,
   xAI: /\bxai-[A-Za-z0-9]{70,}/g,
@@ -75,6 +75,9 @@ export function looksRandom(value) {
   // One case in one part: Turbo and TURBO are words, tUrBo is not.
   return !parts.length || !parts.every(p => (/^[A-Z]?[a-z\d]*$/.test(p) || /^[A-Z\d]+$/.test(p)) && isPlain(p.toLowerCase()));
 }
+
+// A word of the trade alone: sha256, argon2id. It says how a password is kept, not what it is.
+export const isTerm = value => TERM.test(value.toLowerCase());
 
 // [start, end, kind] of the keys whose form is known.
 export function tokensIn(line) {

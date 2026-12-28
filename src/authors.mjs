@@ -1,16 +1,17 @@
 // Whose a skill is when the library does not follow its author. Its text and the records say it, not its name.
 //   lock.authors – key → owner/repo@name: the lock of "npx skills" in the project it was taken from has named the author
-//   lock.doubts  – key → owner/repo@name: nobody knows, and the text is much like one of that author's skill
+//   lock.doubts  – key → owner/repo@name: nobody knows, but it was taken from a clone of that repository, or the text is much like that author's skill
 // Neither is an origin: nothing is updated from there, but a published pack does not call such a skill the person's own.
 import fs from 'node:fs';
 import path from 'node:path';
-import { lock, USER } from './config.mjs';
+import { config, LIB, lock, USER } from './config.mjs';
 import { bare, files, hash, real, skillAt, stat } from './files.mjs';
 import { copiesIn, mainFolder } from './folders.mjs';
 import { isNotice } from './licenses.mjs';
-import { targets } from './packs.mjs';
-import { holdsPassword } from './safe.mjs';
+import { recordedAddress, targets } from './packs.mjs';
+import { holdsPassword, withoutUser } from './safe.mjs';
 import { declaredName } from './skill-file.mjs';
+import { plainUrl, remoteOf, url } from './sources.mjs';
 import { authorship, current, keys, line, nameOf, sourceDir, version } from './store.mjs';
 
 // --- What "npx skills" has written down
@@ -51,6 +52,20 @@ export function sourceAt(folder, name = path.basename(folder)) {
     }
   return null;
 }
+
+// The repository the folder is a clone of. It may be the person's own, so it only raises a doubt. Projects of the library are the person's.
+function clonedFrom(folder, name) {
+  for (let at = real(folder), left = 40; at && left && path.dirname(at) !== at; at = path.dirname(at), left--) {
+    if (!stat(path.join(at, '.git'))) continue;
+    const remote = plainUrl(remoteOf(at) ?? '');
+    const mine = [LIB, ...targets().map(t => t.root)].some(root => root && real(root) === at) || Object.values(config.projects).some(p => p.remote && plainUrl(url(p.remote)).toLowerCase() === remote.toLowerCase());
+    const source = mine ? null : addressIn({ source: withoutUser((remoteOf(at) ?? '').replace(/^(?:ssh:\/\/)?git@([^:/]+)[:/]/, 'https://$1/')).replace(/\.git$/, '') });
+    return source && `${source}@${(skillAt(folder) && declaredName(folder)) || name}`;
+  }
+  return null;
+}
+// https://github.com/bob of bob/tools. A folder has no owner.
+const ownerOf = address => plainUrl(url(address)).toLowerCase().match(/^https?:\/\/[^/]+\/[^/]+(?=\/)/)?.[0] ?? null;
 
 // --- Texts that are alike
 
@@ -117,12 +132,14 @@ function named(key) {
 }
 
 // { from, sure } or null when the library follows the author or nothing speaks against the person's own work.
-export function claimed(key) {
+// to: where the pack goes. A repository of the same owner is not somebody else's.
+export function claimed(key, to) {
   if (authorship(key)) return null;
   const known = recorded(lock.authors, key) ?? line(key).map(named).find(Boolean);
   if (known) return { from: known, sure: true };
   const doubt = recorded(lock.doubts, key) ?? line(key).map(alike).find(Boolean);
-  return doubt ? { from: doubt, sure: false } : null;
+  const owner = doubt && ownerOf(recordedAddress(doubt).source);
+  return doubt && !(owner && owner === ownerOf(to)) ? { from: doubt, sure: false } : null;
 }
 
 // A skill has just come from a folder. What is known about its author now is written down: later the project may be gone,
@@ -130,7 +147,7 @@ export function claimed(key) {
 export function noteAuthor(key, folder) {
   if (lock.origins[key]) return;
   const from = sourceAt(folder, nameOf(key));
-  const doubt = from ? null : alike(key);
+  const doubt = from ? null : (alike(key) ?? clonedFrom(folder, nameOf(key)));
   if (from) lock.authors = bare({ ...lock.authors, [key]: from });
   if (doubt) lock.doubts = bare({ ...lock.doubts, [key]: doubt });
 }

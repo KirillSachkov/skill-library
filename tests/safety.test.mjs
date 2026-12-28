@@ -169,6 +169,44 @@ test('names of models, colours, classes and examples are not keys, however many 
   deepEqual(found(w, r).map(([, at]) => at), random.map((_, i) => `skills/wiki/SKILL.md:${5 + i}`));
 });
 
+test('a password people make of words and years is found, the words around passwords are not', t => {
+  const w = team(t);
+  const r = w.remote();
+  // In parts: a scanner of this repository would take them for real ones.
+  const people = [
+    ['password: ', 'Marina', '1990'], ['DB_PASSWORD=', 'postgres', '2023'], ['password = "', 'Winter', '2024!"'], ['пароль: ', 'Qwerty', '123'], ['pwd: ', 'letmein', '99'],
+    ['"password": "', 'hunter', '22"'], ['password: ', 'hunter', '2'], ["passwd='", 'MyDog', "7!'"], ['passphrase: "', 'correct-horse-42', '-battery"'], ['POSTGRES_PASSWORD=', 'myapp_prod', '_77'],
+  ].map(parts => parts.join(''));
+  w.wiki(people.join('\n'));
+  const { findings } = plan(w, r, 1);
+  deepEqual(findings.map(f => [f.rule, `${f.at}:${f.line}`]), people.map((_, i) => ['secret', `skills/wiki/SKILL.md:${5 + i}`]));
+  ok(!JSON.stringify(findings).includes('Marina'));
+  w.wiki(['password: password1', 'password = "test-password-1"', 'password: argon2id', 'password: DB_PASSWORD_2', 'password: $PASS_2', 'password = req.body.password2', 'password: "at least 8 characters"', 'password = hash2(value)', 'token: token2', 'secret = "winter2024"'].join('\n'));
+  deepEqual(plan(w, r).findings, []);
+});
+
+test('a skill from a clone of somebody’s repository is asked about, one from the person’s own is not', t => {
+  const w = team(t);
+  const clone = (name, remote) => {
+    const at = repository(path.join(w.root, 'work', name));
+    git(at, 'remote', 'add', 'origin', remote);
+    skill(path.join(at, 'skills', name), `${name} v1`);
+    w.skl(['adopt', path.join(at, 'skills', name), '--apply']);
+    w.skl(['pack', 'add', 'team', name, '--apply']);
+  };
+  clone('lint', 'git@github.com:Bob/Tools.git');
+  clone('format', 'https://git.test/me/things.git');
+  deepEqual({ ...w.lock().doubts }, { lint: 'Bob/Tools@lint', format: 'https://git.test/me/things@format' });
+  // The pack goes to the owner of the second one.
+  const r = w.remote();
+  const to = 'https://git.test/me/team.git';
+  const n = Number(w.env().GIT_CONFIG_COUNT ?? 0);
+  Object.assign(w.vars, { GIT_CONFIG_COUNT: String(n + 1), [`GIT_CONFIG_KEY_${n}`]: `url.${r.to}.insteadOf`, [`GIT_CONFIG_VALUE_${n}`]: to });
+  const { findings } = plan(w, { to }, 1);
+  deepEqual(findings.map(f => [f.rule, f.what]), [['author', 'Bob/Tools@lint']]);
+  match(findings[0].text, /was taken from a clone of that repository/);
+});
+
 test('a name in an address is ordinary, a token in its place is refused', t => {
   const w = team(t);
   const r = w.remote();
@@ -457,7 +495,7 @@ test('a text much like somebody’s skill is asked about, a namesake with a text
   skill(path.join(w.lib, 'skills/build'), 'Rewritten here from the first line to the last.');
   const { findings, skills } = plan(w, r, 1);
   deepEqual(findings.map(f => [f.rule, f.at, f.what]), [['author', 'skills/wiki/SKILL.md', 'ann/skills@build']]);
-  match(findings[0].text, /Nobody knows where wiki came from, and its text is much like ann\/skills@build/);
+  match(findings[0].text, /Nobody knows who wrote wiki: it is much like ann\/skills@build/);
   equal(skills[0].doubt, 'ann/skills');
 });
 
@@ -554,6 +592,8 @@ test('a skill whose SKILL.md is held back stops the pack, and nothing of it is w
   match(stops[0].fix, /take the rule out of skills\/\.gitignore:2, or leave the skill at home: skl pack drop team lint --apply/);
   ok(!skills.some(s => s.name === 'lint') && !files.some(f => f.includes('lint')));
   match(w.skl(['variant', 'lint', 'public'], 2), /Git of the library ignores skills\/lint\/SKILL\.md/);
+  w.skl(['variant', 'lint', 'shop', '--apply']);
+  ok(exists(path.join(w.lib, 'skills/lint@shop/SKILL.md')));
   // The other way out.
   write(path.join(w.lib, '.gitignore'), '# mine\n');
   ok(plan(w, r).files.includes('skills/lint/SKILL.md'));
@@ -581,11 +621,14 @@ test('the library is asked about the files of a skill with a Git of its own, and
   commit(at);
   commit(w.lib);
   deepEqual(inWiki(plan(w, r).files), ['skills/wiki/open.md']);
-  for (const [to, key] of [['public', 'wiki@public'], ['shop', 'wiki@shop']]) {
-    w.skl(['variant', 'wiki', to, '--apply']);
-    deepEqual(fs.readdirSync(path.join(w.lib, 'skills', key)).filter(f => f !== 'cache' && f !== '.gitignore').sort(), ['SKILL.md', 'open.md']);
-    ok(!exists(path.join(w.lib, 'skills', key, 'cache/page.html')));
-  }
+  const inVersion = key => fs.readdirSync(path.join(w.lib, 'skills', key)).filter(f => f !== 'cache' && !f.startsWith('.git')).sort();
+  w.skl(['variant', 'wiki', 'public', '--apply']);
+  deepEqual(inVersion('wiki@public'), ['SKILL.md', 'open.md']);
+  ok(!exists(path.join(w.lib, 'skills/wiki@public/cache/page.html')));
+  // A version of a project stays on this computer and takes everything.
+  w.skl(['variant', 'wiki', 'shop', '--apply']);
+  deepEqual(inVersion('wiki@shop'), ['.env', 'SKILL.md', 'open.md', 'private.md']);
+  ok(exists(path.join(w.lib, 'skills/wiki@shop/cache/page.html')));
 });
 
 test('files whose inside is not looked at are named', t => {
