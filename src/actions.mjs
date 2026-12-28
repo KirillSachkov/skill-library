@@ -6,7 +6,7 @@ import { noteAuthor } from './authors.mjs';
 import { AGENTS, config, device, LIB, linked, lock, rootOf, short, USER } from './config.mjs';
 import { fail } from './errors.mjs';
 import { bare, brokenLink, copyOne, files, hash, inside, move, real, skillAt, stat, temporaryDir } from './files.mjs';
-import { follow } from './flow.mjs';
+import { follow, welcome } from './flow.mjs';
 import { bring, joined, packFrom, repository } from './foreign.mjs';
 import { asideFolders, copiesIn, dirsOf, folderName, mainFolder } from './folders.mjs';
 import { inspect, PAST } from './inspect.mjs';
@@ -597,7 +597,8 @@ export function removeSkill(key) {
   for (const [id, p] of Object.entries(config.packs)) {
     const before = p.skills;
     p.skills = before.filter(r => r !== key);
-    follow(id, before);
+    const left = follow(id, before);
+    if (left.length) about.flows = { ...about.flows, [id]: left };
   }
   if (config.needs) {
     delete config.needs[key];
@@ -630,7 +631,10 @@ export function restoreSkill(which) {
   if (found.origin) lock.origins[key] = found.origin;
   for (const [group, from] of [['authors', found.author], ['doubts', found.doubt]]) if (from) lock[group] = bare({ ...lock[group], [key]: from });
   for (const id of Object.keys(found.rows)) if (id === 'global' || config.projects[id]) addItem(id, key);
-  for (const k of found.packs) if (config.packs[k]) config.packs[k].skills = [...new Set([...config.packs[k].skills, key])];
+  for (const k of found.packs) if (config.packs[k]) {
+    config.packs[k].skills = [...new Set([...config.packs[k].skills, key])];
+    if (found.flows?.[k]) welcome(k, found.flows[k]);
+  }
   if (found.needs) config.needs = bare({ ...config.needs, [key]: found.needs });
   for (const k of found.neededBy) if (known().includes(k)) config.needs = bare({ ...config.needs, [k]: [...new Set([...(config.needs?.[k] ?? []), key])] });
   if (found.only) setOnly(key, found.only);

@@ -9,6 +9,7 @@ import { drawFlow, flowLabel } from './flow-picture.mjs';
 import { page, slug } from './github.mjs';
 import { L } from './lang.mjs';
 import { visible } from './safe.mjs';
+import { packDir } from './store.mjs';
 
 // --- skill-pack.json
 
@@ -184,19 +185,26 @@ npx -y skills update -p -y --discover
   };
 }
 
+// A README written before the pack got its order has no place for the scheme. In words, or null when all is well.
+export function unshown(pack) {
+  const at = packDir(pack);
+  const files = Object.keys(READMES).filter(f => at && fs.existsSync(path.join(at, f)) && !fs.readFileSync(path.join(at, f), 'utf8').includes('<!-- skl:flow -->'));
+  return files.length ? L(`The scheme is not seen in ${files.join(', ')}. Put these two lines where it belongs: ${mark('flow').replace('\n', ' ')}`, `Схемы не видно в ${files.join(', ')}. Поставь эти две строки там, где ей место: ${mark('flow').replace('\n', ' ')}`) : null;
+}
+
 export function fill(text, lang, about) {
   const written = parts(lang, about);
   return text.replace(MARKED, (_, open, part, __, close) => (written[part] ? `${open}\n\n${written[part]}\n\n${close}` : `${open}\n${close}`));
 }
 // The person's words alone, on the same lines: what stands between the marks will be written anew.
 export const ownWords = text => text.replace(MARKED, (_, open, part, body, close) => open + body.replace(/[^\n]+/g, '') + close);
-// absent: marks the person has taken out (that of the order counts only when there is one), broken: those without an end, strange: marks the program does not know, by their names, or as they stand when only the spelling is wrong.
-export function marksOf(text, { order }) {
+// absent: marks the person has taken out (of the scheme unshown() tells), broken: those without an end, strange: marks the program does not know, by their names, or as they stand when only the spelling is wrong.
+export function marksOf(text) {
   const there = [...text.matchAll(MARKED)].map(m => m[2]);
   const ours = new Set(PARTS.flatMap(p => [`<!-- skl:${p} -->`, `<!-- /skl:${p} -->`]));
   const all = [...text.matchAll(ANY)].map(m => m[0]);
   const nameOf = mark => mark.replace(/^<!--\s*\/?|\s*-->$/g, '');
   const said = mark => (PARTS.some(p => nameOf(mark) === `skl:${p}`) ? mark : nameOf(mark));
   const open = PARTS.filter(p => all.includes(`<!-- skl:${p} -->`));
-  return { absent: PARTS.filter(p => !open.includes(p) && (p !== 'flow' || order)), broken: open.filter(p => !there.includes(p)), strange: [...new Set(all.filter(m => !ours.has(m)).map(said))].map(visible) };
+  return { absent: PARTS.filter(p => !open.includes(p) && p !== 'flow'), broken: open.filter(p => !there.includes(p)), strange: [...new Set(all.filter(m => !ours.has(m)).map(said))].map(visible) };
 }

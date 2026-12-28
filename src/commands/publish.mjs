@@ -83,6 +83,8 @@ export function sayPacks(packs, title) {
     console.log(`${held ? '\n' : ''}  ${pack} → ${page}  ${result === 'sent' ? job.message.split('\n')[0] : lag.text}`);
     if (result === 'same') console.log(`  ${L('The repository already holds this, nothing to send', 'В репозитории уже лежит то же самое, отправлять нечего')}`);
     if (result === 'failed') console.log(`  ${L('Not sent', 'Не отправлен')}: ${error}`);
+    // The whole plan with its notes is not shown here, and this one is about what readers will miss.
+    if (!held && job.unseen) console.log(`  ${job.unseen}`);
     if (result !== 'stopped') continue;
     console.log(`  ${L('Stopped, nothing of it is sent', 'Остановлен, ничего из него не уйдёт')}:`);
     sayStops(job);

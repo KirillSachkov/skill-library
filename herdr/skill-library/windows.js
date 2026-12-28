@@ -314,11 +314,12 @@ export class Card {
     const flow = store.flows.get(x.id);
     if (!flow) return h_flex().w_full().justify_center().py(30).child(spinner(18));
     if (flow.error) return quiet(t, flow.error);
-    const { route, routes, picture, problems, order } = schemeOf(flow, this.route, t.popover, SCHEME);
+    const { route, routes, picture, problems, unseen, order } = schemeOf(flow, this.route, t.popover, SCHEME);
     return [
       problems.length ? v_flex().w_full().gap(6).child(div().font_medium().child(L('There is a mistake in the description, so it is not drawn', 'В описании ошибка, поэтому схема не нарисована'))).children(problems.map(p => quiet(t, p))) : null,
       routes.length ? h_flex().w_full().justify_center().child(segments(t, 'skl-route', routes, route, id => (this.route = id))) : null,
       picture ? h_flex().w_full().justify_center().child(image(picture.path).w(picture.w).h(picture.h).flex_none()) : null,
+      unseen ? quiet(t, unseen) : null,
       order ? null : quiet(t, L(`To see the order of work, say to your agent: “draw a scheme of the pack ${x.id}”`, `Чтобы увидеть порядок работы, скажи агенту: «нарисуй схему пака ${x.id}»`)),
     ];
   }

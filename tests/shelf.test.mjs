@@ -150,7 +150,7 @@ test('news of a pack is seen when only its composition has changed', () => {
 test('the scheme of a pack: the picked route, the look of the window, a mistake', () => {
   const pictures = ['', 'full'].flatMap(route => ['light', 'dark'].map(look => ({ route, look, path: `cache/${route}-${look}.svg`, height: 720 })));
   const flow = { order: true, problems: [], routes: [{ id: 'full', name: 'Full' }], pictures, width: 360 };
-  expect(schemeOf(flow, 'full', '#222327ff', 440)).toEqual({ route: 'full', problems: [], routes: [['', 'All routes'], ['full', 'Full']], picture: { path: 'cache/full-dark.svg', w: 440, h: 880 }, order: true });
+  expect(schemeOf(flow, 'full', '#222327ff', 440)).toEqual({ route: 'full', problems: [], unseen: null, routes: [['', 'All routes'], ['full', 'Full']], picture: { path: 'cache/full-dark.svg', w: 440, h: 880 }, order: true });
   // A route that has gone from the description is not held.
   expect(schemeOf(flow, 'small', '#ffffff', 360).picture).toEqual({ path: 'cache/-light.svg', w: 360, h: 720 });
   expect(schemeOf({ ...flow, problems: ['flow.json:3: …'], routes: [], pictures: [] }, '', '#ffffff', 440).picture).toBe(null);

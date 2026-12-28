@@ -1,7 +1,6 @@
 // How the skills of a pack make up the order of work: the description, the picture and the places that show it.
 import test from 'node:test';
 import { assert, exists, FLOW, flowText, fs, path, read, skill, team, world, write } from './world.mjs';
-import { drawFlow, WIDTH } from '../src/flow-picture.mjs';
 
 const { deepEqual, equal, match, ok } = assert;
 const copy = change => {
@@ -50,9 +49,11 @@ test('--svg saves the picture and replaces only a picture', t => {
   ok(read(svg) !== light);
   match(read(svg), /data-step="review" opacity="0\.35"/);
   const notes = path.join(w.root, 'notes.txt');
-  write(notes, 'mine');
-  match(w.skl(['pack', 'flow', 'team', '--svg', notes], 2), /is not a picture/);
-  equal(read(notes), 'mine');
+  for (const mine of ['mine', '<svg xmlns="http://www.w3.org/2000/svg"></svg>']) {
+    write(notes, mine);
+    match(w.skl(['pack', 'flow', 'team', '--svg', notes], 2), /is not a scheme drawn by this program/);
+    equal(read(notes), mine);
+  }
 });
 
 test('a mistake is named with the line and the step', t => {
@@ -79,6 +80,15 @@ test('a mistake is named with the line and the step', t => {
   says('{\n"format": 1,\n"steps": [null, 5, {"id": 7, "name": "x", "skills": "wiki", "next": []}]\n}', /flow\.json:3, step 1: an object/);
   says('[]', /flow\.json:1: an object/);
   says('', /flow\.json:1: not JSON/);
+  // Node.js does not tell the place of these itself.
+  const good = flowText(FLOW);
+  says(good.replace('"skills":["wiki"]', '"skills":["wiki",]'), /flow\.json:9: not JSON/);
+  says(good.replace('"who":"agent"', "\"who\":'agent'"), /flow\.json:9: not JSON/);
+  says(good.replace('"who":"agent"', '"who":agent'), /flow\.json:9: not JSON/);
+  says(`${good}}`, /flow\.json:20: not JSON/);
+  match(w.skl(['pack', 'flow', 'team', '--route', 'full'], 1), /not JSON/);
+  says(copy(f => (f.steps[2].skills = ['biuld'])), /no skill biuld\. No step names test/);
+  says(copy(f => f.steps.push(...Array.from({ length: 9 }, (_, i) => ({ ...f.steps[0], id: `x${i}`, back: { to: f.steps[i].id, when: f.steps[0].name } })))), /lead to 10 different steps, more than 8/);
   const both = says(copy(f => ((f.steps[1].skills = ['deploy']), (f.steps[2].who = 'robot'))), /step 2/);
   match(both, /step 3/);
 });
@@ -87,7 +97,7 @@ test('the order follows the skills of the pack: a rename, a removal, a skill tha
   const w = team(t);
   w.flow();
   const before = read(path.join(w.lib, 'packs/team/flow.json'));
-  w.skl(['rename', 'wiki', 'notes']);
+  match(w.skl(['rename', 'wiki', 'notes']), /packs\/team\/flow\.json: the order of work follows the change/);
   equal(read(path.join(w.lib, 'packs/team/flow.json')), before);
   w.skl(['rename', 'wiki', 'notes', '--apply']);
   deepEqual(skillsOf(w), [null, ['notes'], ['build'], null, ['notes', 'build'], null, ['notes'], null, null, ['notes']]);
@@ -101,6 +111,9 @@ test('the order follows the skills of the pack: a rename, a removal, a skill tha
   w.skl(['remove', 'notes', '--apply']);
   deepEqual(skillsOf(w).flat().filter(Boolean), ['build', 'build']);
   equal(seen(w).problems.length, 0);
+  // A skill that comes back takes its places again.
+  w.skl(['restore', 'notes', '--apply']);
+  deepEqual(skillsOf(w), [null, ['notes'], ['build'], null, ['notes', 'build'], null, ['notes'], null, null, ['notes']]);
   w.skl(['pack', 'rename', 'team', 'crew', '--apply']);
   ok(exists(path.join(w.lib, 'packs/crew/flow.json')) && !exists(path.join(w.lib, 'packs/team')));
 });
@@ -152,9 +165,9 @@ test('a README without the mark is said, a pack without an order hears nothing o
   w.pub('--to', r.to, '--apply');
   const file = path.join(w.lib, 'packs/team/README.md');
   write(file, read(file).replace(/<!-- skl:flow -->\n<!-- \/skl:flow -->\n\n/, ''));
-  ok(!/no marks for/.test(w.pub()));
+  ok(!/no marks for|not seen/.test(w.pub()));
   w.flow();
-  match(w.pub(), /README\.md has no marks for: flow/);
+  match(w.pub(), /The scheme is not seen in README\.md/);
 });
 
 test('a mistake in the order and a file in place of a picture stop the publication', t => {
@@ -175,33 +188,81 @@ test('what is private in the order is found once, in the file where a person cor
   deepEqual([...new Set(findings.map(f => f.at))], ['packs/team/flow.json']);
 });
 
+test('what a step says is searched as it is drawn, and a description that Git ignores is not drawn for others', t => {
+  const w = team(t, { library: 'own' });
+  const r = w.remote();
+  const file = path.join(w.lib, 'packs/team/flow.json');
+  w.flow(copy(f => (f.steps[1].name.en = 'Look into HOME/notes')));
+  write(file, read(file).replace('HOME', '\\/Users\\/\\u0061nn'));
+  const { findings } = w.data(['pack', 'publish', 'team', '--to', r.to], 1);
+  deepEqual([...new Set(findings.map(f => `${f.at}:${f.line}`))], ['packs/team/flow.json:9']);
+  write(path.join(w.lib, '.gitignore'), 'packs/team/flow.json\n');
+  w.pub('--to', r.to, '--apply');
+  deepEqual(r.list().filter(f => f.startsWith('flow')), []);
+  ok(!/Users|<picture>/.test(r.read('README.md')));
+});
+
+test('a README without a place for the scheme is told by the order itself and by a save', t => {
+  const w = team(t, { library: 'own' });
+  const r = w.remote();
+  w.pub('--to', r.to, '--apply');
+  const at = path.join(w.lib, 'packs/team/README.md');
+  write(at, read(at).replace(/<!-- \/?skl:flow -->\n?/g, ''));
+  w.skl(['save', '--apply']);
+  w.flow();
+  const said = /The scheme is not seen in README\.md\. Put these two lines where it belongs: <!-- skl:flow --> <!-- \/skl:flow -->/;
+  match(w.skl(['pack', 'flow', 'team']), said);
+  match(w.skl(['save', '--apply']), said);
+  ok(!/<picture>/.test(r.read('README.md')) && /<picture>/.test(r.read('README.ru.md')));
+});
+
 // --- The picture itself
 
 // Every element with its place, as a browser would put it. The width of a letter is taken from a wide font.
 const boxes = svg => [...svg.matchAll(/<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)" rx="(\d+)"/g)].map(([, x, y, w, h, rx]) => ({ x: +x, y: +y, w: +w, h: +h, rx: +rx }));
-test('no card leaves the picture or runs into the next one, also with the longest words', () => {
-  const long = n => 'очень длинное слово '.repeat(20).slice(0, n).trim();
-  const T = n => ({ en: 'W'.repeat(n), ru: long(n) });
+const draw = (w, lang = 'en') => {
+  const at = path.join(w.root, `${lang}.svg`);
+  w.lang = lang;
+  w.skl(['pack', 'flow', 'team', '--svg', at]);
+  return read(at);
+};
+test('no card leaves the picture or runs into the next one, also with the longest words', t => {
+  const w = team(t);
+  const T = n => ({ en: 'W'.repeat(n), ru: 'очень длинное слово '.repeat(20).slice(0, n).trim() });
   const names = ['a'.repeat(64), 'wiki', 'improve-codebase-architecture', 'b'.repeat(30)];
-  const steps = Array.from({ length: 12 }, (_, i) => ({ id: `s${i}`, name: T(60), who: ['agent', 'subagent', 'person'][i % 3], skills: names, if: T(140), routes: i % 2 ? ['r1'] : null, next: i < 9 ? { to: i + 3, when: T(140) } : null, back: i > 2 ? { to: i - 3, when: T(140) } : null }));
-  const flow = { order: true, routes: [{ id: 'r1', name: T(60), about: T(140) }, { id: 'r2', name: T(60), about: null }], steps, loose: names, links: [], skills: names };
+  for (const name of names) skill(path.join(w.lib, 'skills', name));
+  w.settings.packs.team.skills = names;
+  w.save();
+  // Eight lines beside the cards are the most there can be.
+  const to = [[4, 0], [5, 1], [6, 2], [7, 3]];
+  const jump = (from, target) => to.filter(([a]) => a === from).map(() => ({ to: `s${target}`, when: T(140) }))[0];
+  const steps = Array.from({ length: 12 }, (_, i) => ({
+    id: `s${i}`, name: T(60), who: ['agent', 'subagent', 'person'][i % 3], skills: names, if: T(140),
+    back: jump(i, i - 4), next: jump(i + 4, i + 4), ...(i > 8 && { routes: ['r1'] }),
+  }));
+  w.flow({ format: 1, routes: [{ id: 'r1', name: T(60), about: T(140) }, { id: 'r2', name: T(60) }], steps });
   for (const lang of ['en', 'ru']) {
-    const svg = drawFlow(flow, { lang });
-    const height = Number(svg.match(/viewBox="0 0 360 (\d+)"/)[1]);
+    const svg = draw(w, lang);
+    const [, width, height] = svg.match(/viewBox="0 0 (\d+) (\d+)"/).map(Number);
     const all = boxes(svg);
-    ok(all.every(b => b.x >= 0 && b.x + b.w <= WIDTH && b.y + b.h <= height), 'inside the picture');
+    equal(width, 360);
+    ok(all.every(b => b.x >= 0 && b.w > 0 && b.x + b.w <= width && b.y + b.h <= height), 'inside the picture');
     const cards = all.filter(b => b.rx === 10).sort((a, b) => a.y - b.y);
     equal(cards.length, 12);
     ok(cards.slice(1).every((b, i) => b.y >= cards[i].y + cards[i].h), 'cards stand apart');
     for (const chip of all.filter(b => b.rx === 6)) {
       const others = all.filter(b => b.rx === 6 && b !== chip);
       ok(others.every(o => o.x >= chip.x + chip.w || chip.x >= o.x + o.w || o.y >= chip.y + chip.h || chip.y >= o.y + o.h), 'skills stand apart');
+      ok(cards.some(b => chip.x >= b.x && chip.x + chip.w <= b.x + b.w && chip.y >= b.y && chip.y + chip.h <= b.y + b.h), 'a skill stays in its card');
     }
+    // The whole name is there, in as many lines as it takes.
+    ok([...svg.matchAll(/data-skill="improve-codebase-architecture">(.*?)<\/g>/g)].every(([, chip]) => chip.replace(/<[^>]+>/g, '') === 'improve-codebase-architecture'));
   }
 });
 
-test('words of a person cannot become a part of the drawing', () => {
-  const T = text => ({ en: text, ru: text });
-  const svg = drawFlow({ order: true, routes: [], loose: ['"><script>'], links: [], skills: [], steps: [{ id: 'a', name: T('<script>alert(1)</script>'), who: 'agent', skills: ['x" onload="y'], if: null, routes: null, next: null, back: null }] });
-  ok(!/<script|" onload="/.test(svg));
+test('words of a person cannot become a part of the drawing', t => {
+  const w = team(t);
+  w.flow(copy(f => (f.steps[1].name = { en: '<script>alert(1)</script>', ru: '" onload="y' })));
+  ok(!/<script|" onload="/.test(draw(w) + draw(w, 'ru')));
+  match(draw(w), /&#60;script&#62;/);
 });

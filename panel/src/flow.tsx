@@ -33,6 +33,7 @@ export function FlowSection({ p, flow, error }: { p: Pack; flow: Flow | null; er
         {flow && flow.problems.length > 0 && <div className="note"><b>{L('There is a mistake in the description, so it is not drawn', 'В описании ошибка, поэтому схема не нарисована')}</b>{flow.problems.map(t => <div key={t} className="breaks">{t}</div>)}<div className="dim breaks">{flow.file}</div></div>}
         {flow && flow.routes.length > 0 && <Segment label={L('Route', 'Маршрут')} value={route} onChange={setRoute} items={[['', L('All routes', 'Все маршруты')], ...flow.routes.map(r => [r.id, r.name] as [string, string])]} />}
         {flow?.pictures && <Picture p={p} svg={flow.pictures[route]} />}
+        {flow?.unseen && <p className="dim breaks">{flow.unseen}</p>}
         {flow && !flow.order && <p className="dim">{L(`To see the order of work, say to your agent: “draw a scheme of the pack ${p.id}”`, `Чтобы увидеть порядок работы, скажи агенту: «нарисуй схему пака ${p.id}»`)}</p>}
       </div>
     </Section>

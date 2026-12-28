@@ -8,7 +8,7 @@ These seams are agreed; ask the owner only about a new kind of seam:
 - **An action of the panel** through its real server: `tests/panel.test.mjs`.
 - **The answers for the tab in Herdr**: `src/herdr/ask.mjs` in `tests/herdr.test.mjs`, the logic of the tab, `shelf.js`, in `tests/shelf.test.mjs`.
 - **The program as people get it**, on three systems: `tests/package.mjs`.
-- **What is drawn**, in the panel and in the tab, has no tests: it is looked at by [verify.md](verify.md), the state before the change included.
+- **What is drawn**, in the panel and in the tab, has no tests: it is looked at by [verify.md](verify.md), the state before the change included. The scheme of a pack is a file of the command, `skl pack flow <pack> --svg`, so its geometry is tested there, by the numbers in it.
 
 One test covers one risk. While building run the file you touch, one test of it with `node --test --test-name-pattern '<words>' tests/<file>`; `npm run check` once at the end.
 

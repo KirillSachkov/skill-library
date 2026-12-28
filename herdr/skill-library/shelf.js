@@ -272,11 +272,11 @@ export const late = s => s.packs.filter(p => p.publish?.behind);
 // Herdr names the colours of a theme and does not tell whether it is a dark one.
 const isDark = color => [0.3, 0.59, 0.11].reduce((sum, part, i) => sum + part * parseInt(color.slice(1 + 2 * i, 3 + 2 * i), 16), 0) < 128;
 // The scheme of a pack for the window: the answer to `flow`, the route that is picked, the colour behind the picture, how wide it stands.
-export function schemeOf({ order, problems, routes, pictures, width }, chosen, back, room) {
+export function schemeOf({ order, problems, unseen = null, routes, pictures, width }, chosen, back, room) {
   const route = routes.some(r => r.id === chosen) ? chosen : '';
   const picture = pictures.find(p => p.route === route && p.look === (isDark(back) ? 'dark' : 'light'));
   return {
-    route, problems,
+    route, problems, unseen,
     routes: routes.length ? [['', L('All routes', 'Все маршруты')], ...routes.map(r => [r.id, r.name])] : [],
     picture: picture ? { path: picture.path, w: room, h: Math.round((picture.height / width) * room) } : null,
     order,

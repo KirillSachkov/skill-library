@@ -81,7 +81,9 @@ export function pictures(svgs) {
   const dir = path.join(app(), PICTURES);
   const made = svgs.map(svg => `${createHash('sha1').update(svg).digest('hex').slice(0, 16)}.svg`);
   const known = fs.existsSync(dir) ? fs.readdirSync(dir) : [];
-  made.forEach((name, i) => known.includes(name) || writeWhole(path.join(dir, name), svgs[i]));
+  const now = new Date();
+  // One that is asked for again is young again: the window may still show it.
+  made.forEach((name, i) => (known.includes(name) ? fs.utimesSync(path.join(dir, name), now, now) : writeWhole(path.join(dir, name), svgs[i])));
   for (const name of known) if (!made.includes(name) && Date.now() - (stat(path.join(dir, name))?.mtimeMs ?? 0) > DAYS * 864e5) fs.rmSync(path.join(dir, name), { force: true });
   return made.map(name => `${PICTURES}/${name}`);
 }

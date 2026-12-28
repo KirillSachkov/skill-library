@@ -15,7 +15,7 @@ import { draft, nameOf, packDir, PACKS, stagePack } from './store.mjs';
 export const FLOW = 'flow.json';
 export const WHO = ['agent', 'subagent', 'person'];
 const FORMAT = 1;
-const LIMITS = { file: 1 << 18, steps: 40, routes: 6, id: 40, name: 60, text: 140 };
+const LIMITS = { file: 1 << 18, steps: 40, routes: 6, jumps: 8, id: 40, name: 60, text: 140 };
 const FIELDS = { flow: ['format', 'routes', 'steps'], route: ['id', 'name', 'about'], step: ['id', 'name', 'who', 'skills', 'if', 'routes', 'next', 'back'], jump: ['to', 'when'], text: ['en', 'ru'] };
 
 export const flowFile = pack => path.join(LIB, PACKS, pack, FLOW);
@@ -24,18 +24,30 @@ const textIn = pack => {
   return at && fs.existsSync(at) ? fs.readFileSync(at, 'utf8').replace(/^\uFEFF/, '') : null;
 };
 
+// The text as a person reads it in the picture: "\u0430" and "\/" are letters there. Lines stay where they are.
+export const plainFlow = text => text.replace(/\\(?:u([0-9a-fA-F]{4})|([^\n]))/g, (_, code, sign) => {
+  const said = code ? String.fromCharCode(parseInt(code, 16)) : 'bfnrt'.includes(sign) ? ' ' : sign;
+  return /[\p{Cc}\u2028\u2029]/u.test(said) ? ' ' : said;
+});
+
 // { order: whether the pack has a description, steps, routes, problems, loose, links }
 // problems – what is wrong, each with its line, and the skill when the pack does not have it; with any of them there are no steps to draw.
-// loose – skills of the pack that no step names. links – who calls whom, from "needs": all there is to show without a description.
-export function flowOf(pack) {
+// loose – skills of the pack that no step names. links – who calls whom, from "needs", alone – the rest: all there is to show without a description.
+// text: the description, when it is not the one that lies in the library; null: as if there were none.
+export function flowOf(pack, text = textIn(pack)) {
   const { skills } = config.packs[pack];
   const names = [...new Set(skills.map(nameOf))];
   const links = names.map(name => [name, [...new Set(skills.filter(k => nameOf(k) === name).flatMap(k => config.needs?.[k] ?? []).map(nameOf))]]).filter(([, to]) => to.length);
-  const text = textIn(pack);
-  if (text === null) return { order: false, steps: [], routes: [], problems: [], loose: [], links, skills: names };
+  const linked = new Set(links.flat(2));
+  const common = { links, alone: names.filter(n => !linked.has(n)), skills: names };
+  if (text === null) return { order: false, steps: [], routes: [], problems: [], loose: [], ...common };
   const { steps, routes, problems } = read(text, new Set(names));
   const used = new Set(steps.flatMap(s => s?.skills ?? []));
-  return { order: true, steps: problems.length ? [] : steps, routes: problems.length ? [] : routes, problems, loose: names.filter(n => !used.has(n)), links, skills: names };
+  const loose = names.filter(n => !used.has(n));
+  // A skill that nobody knows is often another one under a wrong name.
+  const strange = problems.find(p => p.skill);
+  if (strange && loose.length) strange.text += L(`. No step names ${loose.join(', ')}`, `. Ни в одном шаге нет: ${loose.join(', ')}`);
+  return { order: true, steps: problems.length ? [] : steps, routes: problems.length ? [] : routes, problems, loose, ...common };
 }
 
 // "flow.json:12, step 3 “Review”: …"
@@ -49,8 +61,7 @@ function read(text, names) {
   try {
     flow = JSON.parse(text);
   } catch (e) {
-    const at = Number(e.message.match(/position (\d+)/)?.[1] ?? text.trimEnd().length);
-    problems.push({ line: lineOf(text, at), step: null, text: L(`not JSON: ${visible(e.message)}`, `это не JSON: ${visible(e.message)}`) });
+    problems.push({ line: lineOf(text, wrongAt(text)), step: null, text: L(`not JSON: ${visible(e.message)}`, `это не JSON: ${visible(e.message)}`) });
     return none;
   }
   const at = places(text);
@@ -122,7 +133,7 @@ function read(text, names) {
     if (!WHO.includes(s.who)) bad(`${where}.who`, L(`"who" says who does it: ${WHO.join(', ')}`, `"who" говорит, кто делает: ${WHO.join(', ')}`));
     const skills = [...new Set(s.skills === undefined ? [] : list(s.skills, `${where}.skills`, Infinity))];
     for (const name of skills) if (!names.has(name)) bad(`${where}.skills`, L(`the pack has no skill ${visible(name)}`, `в паке нет скилла ${visible(name)}`), { skill: String(name) });
-    const on = s.routes === undefined ? null : list(s.routes, `${where}.routes`, Infinity);
+    const on = s.routes === undefined ? null : [...new Set(list(s.routes, `${where}.routes`, Infinity))];
     for (const id of on ?? []) if (!routeIds.has(id)) bad(`${where}.routes`, L(`there is no route with "id" ${visible(id)}`, `нет маршрута с "id" ${visible(id)}`));
     if (on && !on.length) bad(`${where}.routes`, L('no route goes through this step. For all routes leave the field out', 'через шаг не идёт ни один маршрут. Для всех маршрутов убери это поле'));
     return {
@@ -136,72 +147,109 @@ function read(text, names) {
       back: jump(s.back, 'back', to => to < i, L('"back" leads to an earlier step. The way forward is "next"', '"back" ведёт к одному из прежних шагов. Переход вперёд – это "next"')),
     };
   });
+  // Each step that is led to has a line of its own beside the cards.
+  step = null;
+  const targets = new Set(steps.flatMap(s => ['next', 'back'].filter(kind => s?.[kind]).map(kind => `${kind} ${s[kind].to}`)));
+  if (targets.size > LIMITS.jumps) bad('steps', L(`"next" and "back" lead to ${targets.size} different steps, more than ${LIMITS.jumps} lines are not readable`, `"next" и "back" ведут к ${targets.size} разным шагам, больше ${LIMITS.jumps} линий не прочесть`));
   return { steps, routes, problems };
 }
 
 const lineOf = (text, at) => text.slice(0, at).split('\n').length;
 
-// Where each value of a JSON text stands: "steps.2.skills" → { start, end }. The text has been parsed already, so it is right.
+// Where each value of a JSON text stands: "steps.2.skills" → { start, end }. Stops with { wrong } where the text is not JSON:
+// Node.js itself does not always tell the place.
 function places(text) {
   const at = new Map();
   let i = 0;
-  const space = () => {
-    while (i < text.length && /\s/.test(text[i])) i += 1;
+  const next = (what, needed = true) => {
+    what.lastIndex = i;
+    const found = what.exec(text)?.[0];
+    if (found === undefined && needed) throw { wrong: i };
+    i += found?.length ?? 0;
+    return found;
   };
-  const string = () => {
-    const from = i++;
-    while (text[i] !== '"') i += text[i] === '\\' ? 2 : 1;
-    return JSON.parse(text.slice(from, (i += 1)));
-  };
+  const space = () => next(/[ \t\n\r]*/y);
+  const string = () => JSON.parse(next(/"(?:[^"\\\u0000-\u001f]|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))*"/y));
   const value = where => {
     space();
     const start = i;
-    if (text[i] === '"') string();
-    else if (text[i] === '{' || text[i] === '[') {
-      const named = text[i] === '{';
-      i += 1;
-      for (let n = 0; ; n += 1) {
-        space();
-        if (text[i] === ',') (i += 1), space();
-        if (text[i] === '}' || text[i] === ']') break;
-        const key = named ? string() : n;
-        if (named) space(), (i += 1);
+    const open = next(/[{[]/y, false);
+    if (open) {
+      const close = open === '{' ? /\}/y : /\]/y;
+      space();
+      for (let n = 0; n || !next(close, false); n += 1) {
+        const key = open === '{' ? string() : n;
+        if (open === '{') space(), next(/:/y), space();
         value(where ? `${where}.${key}` : String(key));
+        space();
+        if (next(close, false)) break;
+        next(/,/y);
+        space();
       }
-      i += 1;
-    } else while (i < text.length && !/[\s,}\]]/.test(text[i])) i += 1;
+    } else if (text[i] === '"') string();
+    else next(/(?:true|false|null|-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?)(?![\w.])/y);
     at.set(where, { start, end: i });
   };
   value('');
+  space();
+  if (i < text.length) throw { wrong: i };
   return at;
+}
+function wrongAt(text) {
+  try {
+    places(text);
+  } catch ({ wrong }) {
+    // At the very end it is the last line with something in it that lacks its end.
+    return Math.min(wrong, text.trimEnd().length);
+  }
+  return 0;
 }
 
 // The list of the pack has changed: what the order says about its skills follows. called: old name → new one, for a rename.
-// Only the lists of skills are written anew, the rest of the text stays as the person has it. Returns whether anything has changed.
+// Returns where the skills that left stood, for welcome().
 export function follow(pack, before, called = new Map()) {
-  const text = textIn(pack);
   const now = new Set((config.packs[pack]?.skills ?? []).map(nameOf));
   const gone = new Set(before.map(nameOf).filter(name => !now.has(name)));
-  if (text === null || !gone.size) return false;
+  const left = [];
+  if (gone.size)
+    edit(pack, (skills, step) => {
+      skills.forEach((name, at) => gone.has(name) && !called.has(name) && left.push({ name, step, at }));
+      return skills.flatMap(s => (!gone.has(s) ? [s] : called.has(s) ? [called.get(s)] : []));
+    });
+  return left;
+}
+// A removed skill has come back to the pack: it takes its places in the order again, in the steps that are still there.
+export function welcome(pack, places) {
+  edit(pack, (skills, step) => {
+    const next = [...skills];
+    for (const { name, at } of places.filter(p => p.step === step)) if (!next.includes(name)) next.splice(at, 0, name);
+    return next;
+  });
+}
+
+// Only the lists of skills are written anew, the rest of the text stays as the person has it.
+function edit(pack, change) {
+  const text = textIn(pack);
+  if (text === null) return;
   let steps;
   try {
     ({ steps } = JSON.parse(text));
   } catch {
-    return false;
+    return;
   }
-  if (!Array.isArray(steps)) return false;
+  if (!Array.isArray(steps)) return;
   const at = places(text);
   let next = text;
   for (const [i, step] of [...steps.entries()].reverse()) {
     const skills = step?.skills;
-    if (!Array.isArray(skills) || !skills.some(s => gone.has(s))) continue;
+    if (!Array.isArray(skills)) continue;
+    const list = [...new Set(change(skills, step.id))];
+    if (list.length === skills.length && list.every((s, n) => s === skills[n])) continue;
     const { start, end } = at.get(`steps.${i}.skills`);
-    const left = [...new Set(skills.flatMap(s => (!gone.has(s) ? [s] : called.has(s) ? [called.get(s)] : [])))];
-    next = `${next.slice(0, start)}[${left.map(s => JSON.stringify(s)).join(', ')}]${next.slice(end)}`;
+    next = `${next.slice(0, start)}[${list.map(s => JSON.stringify(s)).join(', ')}]${next.slice(end)}`;
   }
-  if (next === text) return false;
+  if (next === text) return;
   const dir = draft(pack, packDir(pack));
   fs.writeFileSync(path.join(dir, FLOW), next);
   stagePack(pack, dir);
-  return true;
 }

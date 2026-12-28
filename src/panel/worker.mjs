@@ -19,6 +19,7 @@ import { decide, exclusive, record, undo } from '../journal.mjs';
 import { count, L, lang, setLang } from '../lang.mjs';
 import * as repo from '../library-git.mjs';
 import { ruleText } from '../pack-build.mjs';
+import { unshown } from '../pack-files.mjs';
 import { isPack, nameIn, PACK, packItem, parse, targetId, validate } from '../packs.mjs';
 import { markAll, plan, print } from '../plan.mjs';
 import * as pub from '../publish.mjs';
@@ -80,6 +81,7 @@ const ACTIONS = {
       order: flow.order,
       file: cfg.short(flowFile(id)),
       problems: flow.problems.map(problemText),
+      unseen: flow.order && !flow.problems.length ? unshown(id) : null,
       routes: flow.routes.map(r => ({ id: r.id, name: r.name[lang()] })),
       pictures: flow.problems.length ? null : Object.fromEntries(['', ...flow.routes.map(r => r.id)].map(route => [route, draw(route)])),
     };

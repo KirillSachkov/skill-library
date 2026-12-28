@@ -13,12 +13,12 @@ const MONO = "ui-monospace, SFMono-Regular, Menlo, Consolas, 'JetBrains Mono', '
 const WORDS = {
   en: {
     who: { agent: 'Agent', subagent: 'Subagent', person: 'You' },
-    if: 'If', back: n => `Back to step ${n}`, next: n => `Straight to step ${n}`, only: 'Only on the route', routes: 'Routes', loose: 'Called when needed', order: 'The order of work',
+    if: 'If', back: n => `Back to step ${n}`, next: n => `Straight to step ${n}`, only: n => (n > 1 ? 'Only on the routes' : 'Only on the route'), except: n => (n > 1 ? 'On every route but' : 'Not on the route'), routes: 'Routes', loose: 'Called when needed', order: 'The order of work',
     links: 'These are links, not an order of work', about: 'An arrow means that a skill calls another one and does not work without it', calls: 'calls', alone: 'On their own', none: 'The skills of this pack do not call each other',
   },
   ru: {
     who: { agent: 'Агент', subagent: 'Субагент', person: 'Ты' },
-    if: 'Если', back: n => `Назад к шагу ${n}`, next: n => `Сразу к шагу ${n}`, only: 'Только на маршруте', routes: 'Маршруты', loose: 'Зовут по случаю', order: 'Порядок работы',
+    if: 'Если', back: n => `Назад к шагу ${n}`, next: n => `Сразу к шагу ${n}`, only: n => (n > 1 ? 'Только на маршрутах' : 'Только на маршруте'), except: n => (n > 1 ? 'Кроме маршрутов' : 'Кроме маршрута'), routes: 'Маршруты', loose: 'Зовут по случаю', order: 'Порядок работы',
     links: 'Это связи, а не порядок работы', about: 'Стрелка значит: скилл зовёт другой и без него не работает', calls: 'зовёт', alone: 'Сами по себе', none: 'Скиллы этого пака друг друга не зовут',
   },
 };
@@ -34,7 +34,8 @@ const MONO_WIDE = 0.63;
 
 function wrap(text, size, width, bold) {
   const lines = [''];
-  for (const word of text.split(' ')) {
+  // A dash does not begin a line.
+  for (const word of text.replace(/ (?=[–—-] )/g, '\u00a0').split(' ')) {
     const next = lines.at(-1) ? `${lines.at(-1)} ${word}` : word;
     if (widthOf(next, size, bold) <= width) {
       lines[lines.length - 1] = next;
@@ -68,13 +69,15 @@ function column(x, y, width, c) {
     },
     skills(names) {
       let at = x;
+      let tall = 0;
       for (const name of names) {
         const chip = chipOf(name, width);
-        if (at > x && at + chip.width > x + width) (at = x), (y += 28);
+        if (at > x && at + chip.width > x + width) (at = x), (y += tall + 4), (tall = 0);
         out.push(chip.at(at, y, c));
         at += chip.width + 6;
+        tall = Math.max(tall, chip.height);
       }
-      if (names.length) y += 24;
+      y += tall;
       return self;
     },
   };
@@ -85,11 +88,18 @@ const round = n => Math.round(n * 10) / 10;
 function chipOf(name, room) {
   const size = 12.5;
   const fits = Math.floor((room - 16) / (size * MONO_WIDE));
-  const said = name.length > fits ? `${name.slice(0, fits - 1)}…` : name;
-  const width = round(said.length * size * MONO_WIDE + 16);
+  // A long name goes on in the next line, after a hyphen where there is one: the picture is the only place where README shows it.
+  const lines = [];
+  for (let rest = name; rest; rest = rest.slice(lines.at(-1).length)) {
+    const cut = rest.slice(0, fits).lastIndexOf('-') + 1;
+    lines.push(rest.length <= fits ? rest : rest.slice(0, cut || fits));
+  }
+  const width = round(Math.max(...lines.map(l => l.length)) * size * MONO_WIDE + 16);
+  const height = 24 + 16 * (lines.length - 1);
   return {
     width,
-    at: (x, y, c) => `<g data-skill="${esc(name)}"><rect x="${round(x)}" y="${round(y)}" width="${width}" height="24" rx="6" fill="${c.chip}" stroke="${c.line}"/><text x="${round(x + 8)}" y="${round(y + 16.3)}" font-family="${MONO}" font-size="${size}" fill="${c.text}">${esc(said)}</text></g>`,
+    height,
+    at: (x, y, c) => `<g data-skill="${esc(name)}"><rect x="${round(x)}" y="${round(y)}" width="${width}" height="${height}" rx="6" fill="${c.chip}" stroke="${c.line}"/>${lines.map((l, i) => `<text x="${round(x + 8)}" y="${round(y + 16.3 + 16 * i)}" font-family="${MONO}" font-size="${size}" fill="${c.text}">${esc(l)}</text>`).join('')}</g>`,
   };
 }
 
@@ -104,10 +114,15 @@ export function drawFlow(flow, { lang = 'en', theme = 'light', route = null } = 
   const c = THEMES[theme];
   const w = WORDS[lang];
   const { body, height, label } = flow.order ? order(flow, { lang, c, w, route }) : links(flow, { c, w });
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${WIDTH} ${height}" width="${WIDTH}" height="${height}" role="img" aria-label="${esc(label)}"><rect width="${WIDTH}" height="${height}" rx="12" fill="${c.back}"/>${body.join('')}</svg>\n`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" data-skl="flow" viewBox="0 0 ${WIDTH} ${height}" width="${WIDTH}" height="${height}" role="img" aria-label="${esc(label)}"><rect width="${WIDTH}" height="${height}" rx="12" fill="${c.back}"/>${body.join('')}</svg>\n`;
 }
 
-const nameOfRoute = (flow, id, lang) => flow.routes.find(r => r.id === id).name[lang];
+// The shorter of two ways to say it: the routes a step is on, or those that pass it by.
+export function routesOf({ routes }, step, lang) {
+  const w = WORDS[lang];
+  const [on, off] = [true, false].map(is => routes.filter(r => step.routes.includes(r.id) === is).map(r => r.name[lang]));
+  return off.length < on.length ? `${w.except(off.length)}: ${off.join(', ')}` : `${w.only(on.length)}: ${on.join(', ')}`;
+}
 export const flowLabel = (flow, lang) => `${WORDS[lang].order}: ${flow.steps.map((s, i) => `${i + 1}. ${s.name[lang]}${s.skills.length ? ` (${s.skills.join(', ')})` : ''}`).join(' → ')}`;
 
 function order(flow, { lang, c, w, route }) {
@@ -158,7 +173,7 @@ function order(flow, { lang, c, w, route }) {
       marks[kind] = inside.y + 8;
       inside.text(`${w[kind](s[kind].to + 1)}: ${s[kind].when[lang]}`, { color });
     }
-    if (s.routes) inside.skip(4).text(`${w.only}: ${s.routes.map(id => nameOfRoute(flow, id, lang)).join(', ')}`, { size: 12 });
+    if (s.routes) inside.skip(4).text(routesOf(flow, s, lang), { size: 12 });
     y = inside.y + PAD - 1;
     const active = on(s);
     const card = `<rect x="${LEFT}" y="${round(top)}" width="${right - LEFT}" height="${round(y - top)}" rx="10" fill="${c.card}" stroke="${route && active ? c[s.who] : c.line}"/>`;
@@ -198,7 +213,7 @@ function order(flow, { lang, c, w, route }) {
 const arrow = (x, y, to, color) => `<path d="${to === 'down' ? `M${x - 4.5} ${round(y - 6)}L${x + 4.5} ${round(y - 6)}L${x} ${round(y)}Z` : `M${x + 6} ${round(y - 4)}L${x + 6} ${round(y + 4)}L${x} ${round(y)}Z`}" fill="${color}"/>`;
 
 // Without a description of the order: who calls whom, and it is said that this is not an order.
-function links({ links: calls, skills }, { c, w }) {
+function links({ links: calls, alone }, { c, w }) {
   const body = [];
   const wide = WIDTH - 2 * EDGE - 4;
   const head = column(EDGE + 2, EDGE + 2, wide, c).text(w.links, { size: 14, color: c.text, bold: true }).skip(2).text(calls.length ? w.about : w.none, { size: 12.5 }).skip(10);
@@ -220,8 +235,6 @@ function links({ links: calls, skills }, { c, w }) {
     body.push(...inside.out);
     y += 10;
   }
-  const met = new Set(calls.flat(2));
-  const alone = skills.filter(n => !met.has(n));
   const foot = column(EDGE + 2, y + 2, wide, c);
   if (alone.length) (calls.length ? foot.text(w.alone, { size: 12, bold: true }).skip(5) : foot).skills(alone).skip(6);
   body.push(...foot.out);

@@ -95,6 +95,8 @@ export function change({ on, what, detail, goal, undo, names, concerns }, mutate
     data: { ...(away.length && { away }), decision: changes.map(c => ({ key: c.key, before: c.before && JSON.parse(c.before), after: c.after && JSON.parse(c.after) })), ...plan.data },
     say() {
       for (const c of changes) if (c.key.startsWith('config/')) console.log(spoken(c));
+      // The files of a pack that stays are changed here only by follow() and welcome() of src/flow.mjs.
+      for (const { key, before, after } of changes) if (key.startsWith('pack/') && before && after) console.log(L(`packs/${key.slice(5)}/flow.json: the order of work follows the change`, `packs/${key.slice(5)}/flow.json: порядок работы меняется вслед`));
       if (away.length) console.log(L(`Leave their places, copies go to the trash: ${away.map(short).join(', ')}`, `Уйдут с места, копии в корзину: ${away.map(short).join(', ')}`));
       plan.say();
     },
