@@ -3,7 +3,9 @@
 //   prepare – builds the next commit in a temporary folder, says what it holds and what stops it; sends nothing
 //   send    – pushes what was prepared
 // packs.<pack>.publish in skills.json is the person's decision. published.<address> in the lock is a fact, undo does not touch it:
-//   { pack, commit, skills, files, about, next }, next – the commit that was on its way when the answer has not come.
+//   { pack, commit, number, skills, files, about, next }
+// number – how many commits the repository had with this one: its history is one line, so of two records the greater is the newer.
+// next – the record that was on its way when the answer has not come.
 import fs from 'node:fs';
 import path from 'node:path';
 import { CACHE_DIR, config, LIB, lock, saveLock } from './config.mjs';
@@ -11,6 +13,7 @@ import { fail } from './errors.mjs';
 import { digest, temporaryDir } from './files.mjs';
 import { create, credentials, look, page, same, slug } from './github.mjs';
 import { L } from './lang.mjs';
+import { state } from './library-git.mjs';
 import { licensesIn, mit } from './licenses.mjs';
 import { build, prints } from './pack-build.mjs';
 import { DESCRIPTION, readDescription, READMES, stub } from './pack-files.mjs';
@@ -41,9 +44,21 @@ export function lag(pack) {
   const pick = fits => names.filter(n => fits(before.skills[n], now.skills[n]));
   const skills = { added: pick((b, n) => !b && n), changed: pick((b, n) => b && n && b !== n), removed: pick((b, n) => b && !n) };
   const changed = { ...skills, files: before.files !== now.files, about: before.about !== now.about };
-  return { to, page: page(to), sent: Boolean(was?.commit), behind: Object.values(changed).some(v => (Array.isArray(v) ? v.length : v)), ...changed };
+  // After a sending that broke off nobody knows what the repository holds, until somebody looks.
+  const broken = Boolean(was?.next);
+  return { to, page: page(to), sent: Boolean(was?.commit), broken, behind: broken || Object.values(changed).some(v => (Array.isArray(v) ? v.length : v)), ...changed };
 }
 export const published = () => Object.keys(config.packs).filter(p => config.packs[p].publish);
+
+// Every published pack with the command that sends what it lacks: "save" works only in a Git of the library's own.
+export function standing() {
+  let own;
+  return published().map(pack => {
+    const far = lag(pack);
+    if (far.behind) own ??= Boolean(state()?.own);
+    return { pack, ...far, fix: !far.behind ? null : own ? 'skl save --apply' : `skl pack publish ${pack} --apply` };
+  });
+}
 
 // After a step back: the marks that went, and the packs whose public copy now differs from the library.
 export function remains({ changes }) {
@@ -90,20 +105,25 @@ export function identity() {
   return { name, email };
 }
 
+// A README that is gone from the library must not disappear from the repository, nor be replaced there with a new one.
+function readmeStays(pack, to) {
+  const now = packDir(pack);
+  if (now && fs.existsSync(path.join(now, 'README.md'))) return;
+  const lost = packFolders().filter(p => !config.packs[p]);
+  fail(
+    L(`The pack was published with a README, and now ${PACKS}/${pack}/README.md is missing. A new one will not be written over yours`, `Пак публиковался с README, а теперь файла ${PACKS}/${pack}/README.md нет. Писать новый поверх твоего программа не будет`) +
+      (lost.length ? L(`. A folder without a pack: ${lost.map(p => `${PACKS}/${p}`).join(', ')}. If it is this one, rename it to ${PACKS}/${pack}`, `. Папка без пака: ${lost.map(p => `${PACKS}/${p}`).join(', ')}. Если это она, переименуй её в ${PACKS}/${pack}`) : L(`. Bring it back from the Git of the library or copy it from ${page(to)}`, `. Верни его из Git библиотеки или скопируй из ${page(to)}`)),
+    'no-readme',
+  );
+}
+
 // The first publication puts a README in two languages and a license into packs/<pack>, where the person will edit them.
 // Returns the new files. They are staged apart from the decision: undo takes the mark back and leaves the texts.
 export function firstFiles(pack, to, { license, author }) {
   const now = packDir(pack);
   const known = Boolean(config.packs[pack].publish || recordOf(to));
   const has = file => now && fs.existsSync(path.join(now, file));
-  if (known && !has('README.md')) {
-    const lost = packFolders().filter(p => !config.packs[p]);
-    fail(
-      L(`The pack was published with a README, and now ${PACKS}/${pack}/README.md is missing. A new one will not be written over yours`, `Пак публиковался с README, а теперь файла ${PACKS}/${pack}/README.md нет. Писать новый поверх твоего программа не будет`) +
-        (lost.length ? L(`. A folder without a pack: ${lost.map(p => `${PACKS}/${p}`).join(', ')}. If it is this one, rename it to ${PACKS}/${pack}`, `. Папка без пака: ${lost.map(p => `${PACKS}/${p}`).join(', ')}. Если это она, переименуй её в ${PACKS}/${pack}`) : L(`. Bring it back from the Git of the library or copy it from ${page(to)}`, `. Верни его из Git библиотеки или скопируй из ${page(to)}`)),
-      'no-readme',
-    );
-  }
+  if (known) readmeStays(pack, to);
   const add = new Map();
   if (!known) for (const [file, lang] of Object.entries(READMES)) if (!has(file)) add.set(file, stub(lang, { name: pack, when: config.packs[pack].when ?? '' }));
   const licensed = now ? licensesIn(now).map(f => path.basename(f)) : [];
@@ -177,6 +197,16 @@ function unpack(repo, commit, to) {
 
 // --- Prepare
 
+// The next commit of a pack that has been published already, for whoever sends without asking about the address.
+export function due(pack) {
+  const to = destination(pack);
+  readmeStays(pack, to);
+  const job = prepare(pack, to);
+  // Whether a new one is open or closed is for the person to say.
+  if (job.create) fail(L(`There is no repository ${to}. To create it: skl pack publish ${pack}`, `Репозитория ${to} нет. Создать: skl pack publish ${pack}`), 'no-repository');
+  return job;
+}
+
 // The next commit of the pack. consent: the person has read the findings and lets them out.
 // The answer is plain data; git is what send() needs.
 export function prepare(pack, to, { hidden = false, consent = false, author = identity() } = {}) {
@@ -203,7 +233,8 @@ export function prepare(pack, to, { hidden = false, consent = false, author = id
   const changes = [...new Set([...theirs.keys(), ...ours.keys()])].filter(f => theirs.get(f) !== ours.get(f)).sort().map(file => ({ file, change: !theirs.has(file) ? 'added' : !ours.has(file) ? 'removed' : 'changed' }));
 
   // Our last commit in this history: the one that was on its way, or the one before it.
-  const base = [was?.next?.commit, was?.commit].find(c => c && repo.head && repo.ask(['merge-base', '--is-ancestor', c, repo.head]) !== null) ?? null;
+  const mine = [was?.next, was].filter(r => r?.commit).sort((a, b) => b.number - a.number).map(r => r.commit);
+  const base = mine.find(c => repo.head && repo.ask(['merge-base', '--is-ancestor', c, repo.head]) !== null) ?? null;
   const sent = tree(repo, base);
   const strange = [...new Set([...theirs.keys(), ...sent.keys()])].filter(f => theirs.get(f) !== sent.get(f) && theirs.get(f) !== ours.get(f)).sort();
   let foreign = null;
@@ -235,7 +266,7 @@ export function prepare(pack, to, { hidden = false, consent = false, author = id
     stops,
     notes,
     blocked: Boolean(stops.length || open.length),
-    git: { repo, commit, gh: known.gh, record: { pack, commit, ...prints(pack) } },
+    git: { repo, commit, gh: known.gh, record: { pack, commit, number: Number(repo.run(['rev-list', '--count', commit])), ...prints(pack) } },
   };
 }
 
@@ -310,7 +341,7 @@ export function send({ to, pack, create: absent, visibility, branch, message, gi
     git([...credentials(to, gh), 'push', '-q', 'origin', `${commit}:refs/heads/${branch}`], repo.dir, 600000);
   } catch (e) {
     const race = /\[rejected\]|non-fast-forward|fetch first|cannot lock ref/.test(String(e.stderr));
-    const again = `skl pack publish ${pack} --apply`;
+    const again = `skl pack publish ${pack}${absent && visibility === 'private' ? ' --private' : ''} --apply`;
     fail(
       race
         ? L(`Somebody has written to ${to} at the same time. Nothing there is replaced. Look again: skl pack publish ${pack}`, `В ${to} одновременно записал кто-то другой. Там ничего не заменено. Посмотри снова: skl pack publish ${pack}`)

@@ -97,7 +97,11 @@ export function build(pack, { to, author }) {
     fs.writeFileSync(at, fill(text, lang, { to, license, skills }));
   }
 
-  lookAll({ dir, places, texts, mine, pack, skills, find }, personal({ to, author, names: [pack, ...names], sources: skills.map(s => s.source).filter(Boolean) }));
+  const who = personal({ to, author, names: [pack, ...names], sources: skills.map(s => s.source).filter(Boolean) });
+  lookAll({ dir, places, texts, mine, pack, skills, find }, who);
+  const { projects, user } = who.skipped;
+  if (projects.length) notes.push(L(`Names of projects too common to look for as words: ${projects.join(', ')}. Only their folders and repositories were looked for. If a word must not become public, add it to "private" in skills.json: "private": ["${projects[0]}"]`, `Имена проектов, слишком обычные, чтобы искать их как слова: ${projects.join(', ')}. Искались только их папки и репозитории. Если слово не должно стать публичным, добавь его в "private" файла skills.json: "private": ["${projects[0]}"]`));
+  if (user) notes.push(L(`The user name of this computer, ${user}, is too common to look for. If you go by another name that must not become public, add it to "private" in skills.json: "private": ["name"]`, `Имя пользователя этого компьютера, ${user}, слишком обычное, чтобы его искать. Если есть другое имя, которое не должно стать публичным, добавь его в "private" файла skills.json: "private": ["имя"]`));
   return { dir, places, skills, stops, findings, notes };
 }
 

@@ -2,7 +2,7 @@
 import test from 'node:test';
 import http from 'node:http';
 import { spawn } from 'node:child_process';
-import { assert, commit, exists, fs, git, path, read, SKL, skill, world, write } from './world.mjs';
+import { assert, commit, exists, fs, git, path, read, SKL, skill, team, world, write } from './world.mjs';
 
 const { equal, deepEqual, match, ok } = assert;
 const KEY = 'test-key';
@@ -384,4 +384,18 @@ test('an open panel notices that the command turned the library off, and that it
   await ask('state');
   fs.renameSync(w.lib, `${w.lib}-moved`);
   equal((await ask('state', {}, 422)).reason, 'no-library');
+});
+
+test('a save from the panel sends the published packs too and says what happened to each', async t => {
+  const w = team(t, { library: 'own' });
+  const r = w.remote();
+  w.pub('--to', r.to, '--apply');
+  w.wiki('v2');
+  const { ask } = await panel(t, w);
+  const { packs, dirty } = await ask('save');
+  deepEqual([dirty, packs.map(p => [p.pack, p.result])], [[], [['team', 'sent']]]);
+  deepEqual(r.log(), ['Update wiki', 'Publish team']);
+  w.wiki('write to alice@corp.io');
+  const [stopped] = (await ask('save')).packs;
+  deepEqual([stopped.result, stopped.job.findings.map(f => [f.rule, f.line])], ['stopped', [['mail', 5]]]);
 });

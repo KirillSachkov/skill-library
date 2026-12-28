@@ -55,7 +55,7 @@ const COMMANDS = {
   update: { run: update, options: { ...ON, back: true, skip: true }, use: '[source|skill]', about: () => L('news from authors and from common skills', 'новое у авторов и в общих скиллах') },
   pack: { run: pack, options: { ...ON, when: 'text', accept: true, remove: true, unpack: true, to: 'owner/repo', private: true, license: 'MIT|file', off: true }, use: 'new|add|drop|edit|rename|delete|publish <pack> [skill]...', about: () => L('sets of skills; publish gives a pack a repository for everybody', 'наборы скиллов; publish – публичный репозиторий пака') },
   pull: { run: library.pull, options: {}, use: '', about: () => L('fetch the library, if it has its own repository', 'забрать библиотеку, если у неё свой репозиторий') },
-  save: { run: library.save, options: { ...ON, message: 'text' }, use: '', about: () => L('commit and push the library', 'сохранить библиотеку в Git') },
+  save: { run: library.save, options: { ...ON, message: 'text' }, use: '', about: () => L('commit and push the library, then send the published packs that changed', 'сохранить библиотеку в Git и отправить изменившиеся публичные паки') },
   log: { run: library.log, options: {}, use: '[count]', about: () => L('what was done', 'что делалось') },
   undo: { run: library.undo, options: ON, use: '[number]', about: () => L('undo an operation', 'вернуть операцию') },
 };

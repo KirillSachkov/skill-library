@@ -116,6 +116,7 @@ const literal = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const whole = text => new RegExp(`(?<![\\p{L}\\p{N}])${literal(text)}(?![\\p{L}\\p{N}])`, 'giu');
 
 // What to look for in the files of one pack. names: the pack and its skills, sources: authors of the skills in it.
+// skipped: names too common to be looked for as words.
 export function personal({ to, author, names, sources }) {
   const open = [to, ...sources].flatMap(s => [s, page(s), slug(s)].filter(Boolean)).sort((a, b) => b.length - a.length);
   const words = new Set([...(slug(to) ?? '').split('/'), ...names].map(n => n.toLowerCase()));
@@ -134,18 +135,27 @@ export function personal({ to, author, names, sources }) {
   const user = process.env.USER || process.env.USERNAME || os.userInfo().username;
   // The name on the commit is public anyway.
   const known = `${author.name} ${author.email}`.toLowerCase().split(/[^\p{L}\p{N}_-]+/u);
-  if (user.length > 2 && !COMMON_USER.test(user) && !words.has(user.toLowerCase()) && !known.includes(user.toLowerCase())) add('user', false, whole(user), m => m[0]);
+  // What is passed over is said aloud: silence would read as "nothing found".
+  const skipped = { user: null, projects: [] };
+  const mine = (config.private ?? []).map(w => w.trim().toLowerCase()).filter(Boolean);
+  if (!words.has(user.toLowerCase()) && !known.includes(user.toLowerCase())) {
+    if (user.length > 2 && !COMMON_USER.test(user)) add('user', false, whole(user), m => m[0]);
+    else if (!mine.length) skipped.user = user;
+  }
 
   for (const [name, project] of Object.entries(config.projects)) {
     const said = () => name;
-    if (name.length > 2 && !COMMON_PROJECT.test(name) && !words.has(name.toLowerCase())) add('project', true, whole(name), said);
+    if (!words.has(name.toLowerCase())) {
+      if (name.length > 2 && !COMMON_PROJECT.test(name)) add('project', true, whole(name), said);
+      else if (!mine.some(w => name.toLowerCase().includes(w))) skipped.projects.push(name);
+    }
     const remote = project.remote && (slug(project.remote.replace(/^git@([^:]+):/, 'https://$1/')) ?? project.remote);
     if (remote && !open.some(o => o.toLowerCase() === remote.toLowerCase())) add('project', true, whole(remote), said);
     const root = rootOf(name);
     for (const folder of root ? new Set([root, short(root), root.replaceAll('\\', '/')]) : []) if (/[\\/].*[\\/]/.test(folder)) add('project', true, whole(folder), said);
   }
   for (const word of config.private ?? []) if (word.trim()) add('word', true, new RegExp(literal(word.trim()), 'giu'), () => word.trim());
-  return { find, open: open.map(o => new RegExp(literal(o), 'giu')), names: names.map(whole) };
+  return { find, open: open.map(o => new RegExp(literal(o), 'giu')), names: names.map(whole), skipped };
 }
 
 // Places in a text: [{ rule, line, text, raw, what }], one for a thing in a line. raw is for a fingerprint, it is not shown.
