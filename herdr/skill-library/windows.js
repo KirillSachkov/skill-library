@@ -1,10 +1,10 @@
 // The windows the tab opens: one skill, one pack, news of an author, two texts to finish, skills from a repository.
 // Each draws its own frame. What changes something goes to the tab as a job (store.js), so it outlives the window.
-import { div } from 'gpui-kit';
+import { div, image } from 'gpui-kit';
 import { h_flex, v_flex, Input, InputState, TextView } from 'gpui-base';
 import { checking, closeOverlay, home, settings, shared, theme, window } from 'herdr';
-import { bones, button, dot, FONT, hue, icon, iconButton, knob, lane, pill, quiet, row, seal, spinner, tab } from './parts.js';
-import { answers, askMerge, call, comes, consequences, differs, folderIn, GLOBAL, globalOf, into, news, newsText, outOf, placeOf, planPage, publicOf, skillOf, standsIn, stuck, titleOf, useOf } from './shelf.js';
+import { bones, button, dot, FONT, hue, icon, iconButton, knob, lane, pill, quiet, row, seal, segments, spinner, tab } from './parts.js';
+import { answers, askMerge, call, comes, consequences, differs, folderIn, GLOBAL, globalOf, into, news, newsText, outOf, placeOf, planPage, publicOf, schemeOf, skillOf, standsIn, stuck, titleOf, useOf } from './shelf.js';
 import { act, ask, busy, openFile, openLink, openPanel, store, switchOn, tell, watch, wished, work } from './store.js';
 import { sendButton, takeNews, turn } from './panel.js';
 import { count, L } from './words.js';
@@ -12,6 +12,8 @@ import { count, L } from './words.js';
 // How long an answer that takes a text away waits for its second press, and lines of a comparison shown at most.
 const SURE = 4000;
 const LINES = 500;
+// How wide the scheme of a pack stands in its window.
+const SCHEME = 400;
 const skillsText = n => L(count(n, ['skill', 'skills'], ['', '', '']), count(n, ['', ''], ['скилл', 'скилла', 'скиллов']));
 
 export class Card {
@@ -275,7 +277,7 @@ export class Card {
   pack(t, s) {
     const x = s.packs.find(q => q.id === this.p.id);
     if (!x) return { title: this.p.id, body: [this.page(quiet(t, L('There is no such pack any more', 'Такого пака больше нет')))] };
-    const tabs = [['skills', L(`Skills ${x.skills.length}`, `Скиллы ${x.skills.length}`)], ['places', L('Where it stands', 'Где стоит')], ['open', L('Repository', 'Репозиторий')]];
+    const tabs = [['skills', L(`Skills ${x.skills.length}`, `Скиллы ${x.skills.length}`)], ['order', L('Order of work', 'Порядок работы')], ['places', L('Where it stands', 'Где стоит')], ['open', L('Repository', 'Репозиторий')]];
     this.pane = this.pane ?? 'skills';
     const open = publicOf(x);
     const fresh = x.from && news(s).find(u => u.id === x.from);
@@ -284,7 +286,7 @@ export class Card {
     const top = globalOf(s);
     return {
       mark: icon('layers', 18, t.muted), title: x.id, sub: [L('Pack', 'Пак'), x.when].filter(Boolean).join(' · '), tags: open ? [seal(t, open)] : [], tabs,
-      body: this.pane === 'open' ? [this.page(this.repository(t, x, page))] : this.pane === 'places' ? [this.page(quiet(t, L('A pack goes to a project whole. Before anything changes you see what will come and go', 'Пак ставится в проект целиком. Сначала увидишь, что появится и что уйдёт')), this.places(t, s, x.id, `pack:${x.id}`, at => {
+      body: this.pane === 'order' ? [this.page(this.scheme(t, x))] : this.pane === 'open' ? [this.page(this.repository(t, x, page))] : this.pane === 'places' ? [this.page(quiet(t, L('A pack goes to a project whole. Before anything changes you see what will come and go', 'Пак ставится в проект целиком. Сначала увидишь, что появится и что уйдёт')), this.places(t, s, x.id, `pack:${x.id}`, at => {
         const on = at.packs.includes(x.id);
         const above = !on && at.id !== GLOBAL && !at.flat && top.packs.includes(x.id);
         return { on, fixed: above, about: above ? L('stands globally', 'стоит глобально') : null };
@@ -299,6 +301,26 @@ export class Card {
         : fresh ? [button(t, 'skl-w-news', L('What is new', 'Что нового'), () => this.into({ role: 'news', id: fresh.id }), { kind: 'main' })]
           : !x.publish && !x.from ? [button(t, 'skl-w-publish', L('Publish', 'Опубликовать'), () => openPanel(planPage(x.id)))] : [],
     };
+  }
+  // The same picture as in the panel and in README of the pack.
+  scheme(t, x) {
+    if (!store.flows.has(x.id)) {
+      store.flows.set(x.id, null);
+      this.cx.spawn(async cx => {
+        store.flows.set(x.id, await ask('flow', { id: x.id }).catch(e => ({ error: e.message })));
+        cx.notify();
+      });
+    }
+    const flow = store.flows.get(x.id);
+    if (!flow) return h_flex().w_full().justify_center().py(30).child(spinner(18));
+    if (flow.error) return quiet(t, flow.error);
+    const { route, routes, picture, problems, order } = schemeOf(flow, this.route, t.popover, SCHEME);
+    return [
+      problems.length ? v_flex().w_full().gap(6).child(div().font_medium().child(L('There is a mistake in the description, so it is not drawn', 'В описании ошибка, поэтому схема не нарисована'))).children(problems.map(p => quiet(t, p))) : null,
+      routes.length ? h_flex().w_full().justify_center().child(segments(t, 'skl-route', routes, route, id => (this.route = id))) : null,
+      picture ? h_flex().w_full().justify_center().child(image(picture.path).w(picture.w).h(picture.h).flex_none()) : null,
+      order ? null : quiet(t, L(`To see the order of work, say to your agent: “draw a scheme of the pack ${x.id}”`, `Чтобы увидеть порядок работы, скажи агенту: «нарисуй схему пака ${x.id}»`)),
+    ];
   }
   // Why the pack did not go, over the tab that says it, too.
   stopped(t, x) {

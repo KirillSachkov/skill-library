@@ -192,6 +192,31 @@ export function world(t, { library = 'inside', root } = {}) {
 }
 export const MIT = mit(2020, 'Ann Author');
 
+// The order of the pack "team": ten steps, two routes, conditions, ways back and one way past. test stays out of it.
+const said = (en, ru) => ({ en, ru });
+export const FLOW = {
+  format: 1,
+  routes: [
+    { id: 'full', name: said('Full', 'Полный'), about: said('everything that is not small', 'всё, что не маленькая правка') },
+    { id: 'small', name: said('Small', 'Малый'), about: said('one place, without a new rule for people', 'одно место, без нового правила для людей') },
+  ],
+  steps: [
+    { id: 'talk', name: said('Agree on what will change', 'Договориться, что изменится'), who: 'person', if: said('it is not decided yet', 'это ещё не решено') },
+    { id: 'task', name: said('Write the task down', 'Записать задачу'), who: 'agent', skills: ['wiki'] },
+    { id: 'build', name: said('Write a test, then the code', 'Написать тест, потом код'), who: 'agent', skills: ['build'] },
+    { id: 'look', name: said('Walk the changed path once', 'Пройти изменённый путь один раз'), who: 'agent' },
+    { id: 'review', name: said('Read the code with fresh eyes', 'Прочитать код свежим взглядом'), who: 'subagent', skills: ['wiki', 'build'], routes: ['full'], back: { to: 'build', when: said('a mistake is found', 'нашлась ошибка') } },
+    { id: 'checks', name: said('Wait for green checks', 'Дождаться зелёных проверок'), who: 'agent', next: { to: 'word', when: said('only a text has changed', 'менялся только текст') }, back: { to: 'build', when: said('a check is red', 'проверка красная') } },
+    { id: 'verify', name: said('Try it in the running program', 'Попробовать в работающей программе'), who: 'subagent', skills: ['wiki'], if: said('the change reaches the program', 'изменение доходит до программы'), back: { to: 'build', when: said('something does not work', 'что-то не работает') } },
+    { id: 'gate', name: said('Decide whether you are needed', 'Решить, нужен ли ты'), who: 'subagent', routes: ['full'] },
+    { id: 'word', name: said('Say “merge it”', 'Сказать «вливай»'), who: 'person', back: { to: 'task', when: said('you want it another way', 'нужно иначе') } },
+    { id: 'release', name: said('Release and look where people use it', 'Выпустить и посмотреть там, где этим пользуются'), who: 'agent', skills: ['wiki'] },
+  ],
+};
+// A flow as a person writes it: a step in a line.
+export const flowText = flow => `{\n  "format": ${flow.format},\n  "routes": [\n${(flow.routes ?? []).map(r => `    ${JSON.stringify(r)}`).join(',\n')}\n  ],\n  "steps": [\n${flow.steps.map(s => `    ${JSON.stringify(s)}`).join(',\n')}\n  ]\n}\n`;
+
+
 // The pack "team": wiki is the person's own, build belongs to the author and needs test.
 // The author has a public address: a skill from a folder of this computer is not let into a published pack.
 export function team(t, options) {
@@ -210,6 +235,7 @@ export function team(t, options) {
   write(path.join(w.lib, 'skills.lock.json'), JSON.stringify(lock));
   w.settings.packs.team = { when: 'a team writes code', skills: ['wiki', 'build', 'test'] };
   w.save();
+  w.flow = (flow = FLOW) => write(path.join(w.lib, 'packs/team/flow.json'), typeof flow === 'string' ? flow : flowText(flow));
   w.pub = (...args) => w.skl(['pack', 'publish', 'team', ...args]);
   w.stop = (...args) => w.skl(['pack', 'publish', 'team', ...args], 1);
   w.wiki = text => skill(path.join(w.lib, 'skills/wiki'), text);

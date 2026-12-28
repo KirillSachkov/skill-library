@@ -12,9 +12,11 @@ import { PAST } from '../inspect.mjs';
 import { checkAgents, leave, nearby, refreshOwnSkill } from '../device.mjs';
 import { fail } from '../errors.mjs';
 import { files, onPath, real, temporaryDir } from '../files.mjs';
+import { flowFile, flowOf, problemText } from '../flow.mjs';
+import { drawFlow } from '../flow-picture.mjs';
 import { readers as groups } from '../folders.mjs';
 import { decide, exclusive, record, undo } from '../journal.mjs';
-import { count, L, setLang } from '../lang.mjs';
+import { count, L, lang, setLang } from '../lang.mjs';
 import * as repo from '../library-git.mjs';
 import { ruleText } from '../pack-build.mjs';
 import { isPack, nameIn, PACK, packItem, parse, targetId, validate } from '../packs.mjs';
@@ -69,6 +71,18 @@ const ACTIONS = {
   skill({ id }) {
     const dir = ownDir(skill(id));
     return { id, text: read(dir).replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, ''), files: files(dir), path: cfg.short(dir) };
+  },
+  // How the skills of a pack work together: a picture for every route, '' – for all of them together.
+  flow({ id }) {
+    const flow = flowOf(pack(id));
+    const draw = route => Object.fromEntries(['light', 'dark'].map(theme => [theme, drawFlow(flow, { lang: lang(), theme, route: route || null })]));
+    return {
+      order: flow.order,
+      file: cfg.short(flowFile(id)),
+      problems: flow.problems.map(problemText),
+      routes: flow.routes.map(r => ({ id: r.id, name: r.name[lang()] })),
+      pictures: flow.problems.length ? null : Object.fromEntries(['', ...flow.routes.map(r => r.id)].map(route => [route, draw(route)])),
+    };
   },
   // What a place has changed in a skill, compared with the library.
   diff({ target: id, name }) {

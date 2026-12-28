@@ -6,11 +6,13 @@ import { fakeGithub, fs, path, PACKAGE, SKL, team, write } from './world.mjs';
 
 const at = path.resolve(process.argv[2] ?? path.join(PACKAGE, '.evidence', 'stand'));
 const MARK = '.skl-stand';
-if (fs.existsSync(at) && fs.readdirSync(at).length && !fs.existsSync(path.join(at, MARK))) throw new Error(`${at} is not a stand, choose another folder`);
+if (fs.existsSync(at) && (!fs.statSync(at).isDirectory() || fs.readdirSync(at).length) && !fs.existsSync(path.join(at, MARK))) throw new Error(`${at} is not a stand, choose another folder`);
 fs.rmSync(at, { recursive: true, force: true });
 write(path.join(at, MARK), 'Made by tests/stand.mjs, which deletes this folder to make it anew.\n');
 const w = team({ after() {} }, { library: 'own', root: at });
 fakeGithub(w);
+// team shows an order of work, dev only the links between its skills.
+w.flow();
 // The stand-in is a script of the older kind, and the package around the stand says otherwise.
 write(path.join(w.root, 'bin/package.json'), '{ "type": "commonjs" }\n');
 const git = path.join(w.root, 'gitconfig');

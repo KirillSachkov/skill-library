@@ -44,6 +44,8 @@ export type Taken = { clash: Clash[]; pack: { name: string; joined: string[]; ad
 export type Clash = { key: string; files: string[]; path: string; place: string | null };
 // Null publish: the pack stands only in this library. from: somebody's repository the pack was taken from.
 export type Pack = { id: string; when: string; skills: string[]; from: string | null; page: string | null; publish: Public | null };
+// How its skills work together. order: false – nobody has described it, the picture shows links. pictures: by the route, '' – all of them; null with a mistake in the description.
+export type Flow = { order: boolean; file: string; problems: string[]; routes: { id: string; name: string }[]; pictures: Record<string, { light: string; dark: string }> | null };
 // The public copy of a pack against the library. broken: the last sending broke off, nobody knows what has arrived. text: the difference in words.
 export type Lag = { to: string; page: string; sent: boolean; broken: boolean; behind: boolean; text: string; added: string[]; changed: string[]; removed: string[]; files: boolean; about: boolean };
 export type Public = Lag & { fix: string | null };

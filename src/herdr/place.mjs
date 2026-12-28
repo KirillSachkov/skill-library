@@ -2,15 +2,18 @@
 // and stands in the right panel of herdr-kit. The mod is copied to Herdr, the tab is written in the layout, its keys in keys.json.
 import fs from 'node:fs';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import * as cfg from '../config.mjs';
 import { PACKAGE } from '../device.mjs';
-import { files, onPath, writeJson, writeWhole } from '../files.mjs';
+import { files, onPath, stat, writeJson, writeWhole } from '../files.mjs';
 import { lang } from '../lang.mjs';
 
 export const MOD = 'skill-library';
 const FROM = path.join(PACKAGE, 'herdr', MOD);
 const app = () => process.env.HERDR_APP_HOME || path.join(cfg.USER, '.config', 'herdr-app');
 const MOD_AT = () => path.join(app(), 'mods', MOD);
+// Herdr draws only what lies in its own folder. Not beside the mod: it is loaded anew after each change in there.
+const PICTURES = 'cache/skill-library';
 const LAYOUT = () => path.join(app(), 'layouts', 'kit.json');
 const KEYS = () => path.join(app(), 'keys.json');
 const json = file => (fs.existsSync(file) ? cfg.readJson(file) : null);
@@ -72,6 +75,17 @@ export function put() {
   if (JSON.stringify(keys) !== before) writeJson(KEYS(), keys);
 }
 
+const DAYS = 14;
+// svgs: the texts. Returns for each its path from the folder of Herdr; the name is made of the text, so a new picture is never taken for the old one.
+export function pictures(svgs) {
+  const dir = path.join(app(), PICTURES);
+  const made = svgs.map(svg => `${createHash('sha1').update(svg).digest('hex').slice(0, 16)}.svg`);
+  const known = fs.existsSync(dir) ? fs.readdirSync(dir) : [];
+  made.forEach((name, i) => known.includes(name) || writeWhole(path.join(dir, name), svgs[i]));
+  for (const name of known) if (!made.includes(name) && Date.now() - (stat(path.join(dir, name))?.mtimeMs ?? 0) > DAYS * 864e5) fs.rmSync(path.join(dir, name), { force: true });
+  return made.map(name => `${PICTURES}/${name}`);
+}
+
 export function take() {
   const layout = json(LAYOUT());
   const panel = find(layout, 'panel-body');
@@ -90,6 +104,7 @@ export function take() {
     if (JSON.stringify(keys) !== before) writeJson(KEYS(), keys);
   }
   fs.rmSync(MOD_AT(), { recursive: true, force: true });
+  fs.rmSync(path.join(app(), PICTURES), { recursive: true, force: true });
 }
 // After an update of the program the tab gets the version that goes with it.
 export const refresh = () => herdr() === 'old' && (put(), true);

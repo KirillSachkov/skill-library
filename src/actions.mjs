@@ -6,6 +6,7 @@ import { noteAuthor } from './authors.mjs';
 import { AGENTS, config, device, LIB, linked, lock, rootOf, short, USER } from './config.mjs';
 import { fail } from './errors.mjs';
 import { bare, brokenLink, copyOne, files, hash, inside, move, real, skillAt, stat, temporaryDir } from './files.mjs';
+import { follow } from './flow.mjs';
 import { bring, joined, packFrom, repository } from './foreign.mjs';
 import { asideFolders, copiesIn, dirsOf, folderName, mainFolder } from './folders.mjs';
 import { inspect, PAST } from './inspect.mjs';
@@ -193,6 +194,7 @@ export function packDrop(name, items) {
   const left = skills.filter(key => !goes(key));
   if (left.length === skills.length) fail(L(`${items.join(', ')}: not in the pack`, `${items.join(', ')}: нет в паке`));
   config.packs[name].skills = left;
+  follow(name, skills);
 }
 export function packRename(from, to) {
   pack(from);
@@ -545,7 +547,11 @@ export function rename(from, to) {
   }
   const swap = i => pairs.get(i) ?? (isMinus(i) && pairs.has(i.slice(1)) ? `-${pairs.get(i.slice(1))}` : i);
   const keysOf = list => bare(Object.fromEntries(Object.entries(list).map(([k, v]) => [swap(k), v])));
-  for (const p of Object.values(config.packs)) p.skills = p.skills.map(swap);
+  for (const [id, p] of Object.entries(config.packs)) {
+    const before = p.skills;
+    p.skills = before.map(swap);
+    follow(id, before, new Map([[nameIn(from), to]]));
+  }
   if (config.needs) config.needs = bare(Object.fromEntries(Object.entries(config.needs).map(([k, v]) => [swap(k), v.map(swap)])));
   if (config.only) config.only = keysOf(config.only);
   for (const group of ['authors', 'doubts']) if (lock[group]) lock[group] = keysOf(lock[group]);
@@ -588,7 +594,11 @@ export function removeSkill(key) {
   };
   const kept = draft(key, sourceDir(key));
   for (const id of ids()) setRow(id, row(id).filter(i => i !== key));
-  for (const p of Object.values(config.packs)) p.skills = p.skills.filter(r => r !== key);
+  for (const [id, p] of Object.entries(config.packs)) {
+    const before = p.skills;
+    p.skills = before.filter(r => r !== key);
+    follow(id, before);
+  }
   if (config.needs) {
     delete config.needs[key];
     for (const [k, list] of Object.entries(config.needs)) {

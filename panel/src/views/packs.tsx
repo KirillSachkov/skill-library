@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { PackDialog, Pick } from '../dialogs';
+import { FlowSection, useFlow } from '../flow';
 import { L, projects, skills as skillsText } from '../i18n';
 import { isGlobal, news, packPlaces, sourceName } from '../model';
 import { PublicTag, PublishDialog, useSend } from '../publish';
@@ -37,6 +38,7 @@ export function Packs() {
 function PackPage({ p }: { p: Pack }) {
   const { s, path, go, act, open } = useStore();
   const at = packPlaces(s, p.id);
+  const { flow, error } = useFlow(p);
   const publish = () => open(<PublishDialog p={p} />);
   // The address …/publish comes from the tab in Herdr and from a saving that was stopped: it opens the plan at once.
   useEffect(() => {
@@ -57,28 +59,40 @@ function PackPage({ p }: { p: Pack }) {
       <p>{L('The program stops sending the pack. The repository stays with everything that was sent, and those who can open it still see it:', 'Программа перестанет отправлять пак. Репозиторий останется со всем, что в него ушло, и открыт он будет тем же людям:')} <Address page={p.publish!.page} /></p>
       <p>{L('Not needed – delete it yourself on its page.', 'Не нужен – удали его сам на его странице.')}</p>
     </Confirm>);
+  const linked = flow?.order === false;
+  const scheme = <FlowSection p={p} flow={flow} error={error} />;
+  const skillList = (
+    <Section title={skillsText(p.skills.length)}>
+      <div className="box">
+        {p.skills.map(ref => {
+          const x = s.skills.find(y => y.id === ref);
+          const out = <IconBtn icon="x" label={L(`Take ${ref} out of the pack`, `Убрать ${ref} из пака`)} onClick={() => act('packSkills', { id: p.id, drop: [ref] }, L('Written', 'Записано'))} />;
+          return x ? <SkillRow key={ref} x={x} side={<>{isGlobal(s, ref) && !everywhere && <span className="dim wide-only">{L('already global', 'уже глобально')}</span>}{out}</>} /> : <div className="row" key={ref}><b className="mono grow">{ref}</b>{out}</div>;
+        })}
+      </div>
+    </Section>
+  );
   return (
     <Page title={p.id} about={p.when} back={{ label: L('Packs', 'Паки'), onClick: () => go('packs') }}
       actions={<><Btn kind="primary" icon="plus" onClick={add}>{L('Add skills', 'Добавить скиллы')}</Btn><Menu label={L('Actions', 'Действия')} items={[{ icon: 'edit', text: L('Name and purpose', 'Имя и назначение'), run: () => open(<PackDialog pack={p} />) }, p.publish ? { icon: 'globe', text: L('Stop publishing', 'Снять с публикации'), run: stop } : { icon: 'globe', text: L('Publish', 'Опубликовать'), run: publish }, null, { icon: 'trash', text: L('Delete', 'Удалить'), danger: true, run: remove }]} /></>}>
       <Origin p={p} publish={publish} />
-      <div className="split">
-        <Section title={skillsText(p.skills.length)}>
-          <div className="box">
-            {p.skills.map(ref => {
-              const x = s.skills.find(y => y.id === ref);
-              const out = <IconBtn icon="x" label={L(`Take ${ref} out of the pack`, `Убрать ${ref} из пака`)} onClick={() => act('packSkills', { id: p.id, drop: [ref] }, L('Written', 'Записано'))} />;
-              return x ? <SkillRow key={ref} x={x} side={<>{isGlobal(s, ref) && !everywhere && <span className="dim wide-only">{L('already global', 'уже глобально')}</span>}{out}</>} /> : <div className="row" key={ref}><b className="mono grow">{ref}</b>{out}</div>;
-            })}
-          </div>
-        </Section>
-        <Section title={L('Where it stands', 'Где стоит')}>
-          <div className="box tight">
-            {s.targets.map(t => {
-              const above = everywhere && t.id !== 'global' && !t.flat;
-              return <label className="row" key={t.id}><b className="grow clip">{t.title}</b><Switch on={above || t.packs.includes(p.id)} disabled={above && !t.packs.includes(p.id)} label={`${p.id} – ${t.title}`} onChange={on => act('toggle', { target: t.id, item: `pack:${p.id}`, on }, L(`“${p.id}” – written`, `«${p.id}» – записано`))} /></label>;
-            })}
-          </div>
-        </Section>
+      <div className="split list-first">
+        <div className="stack">
+          {/* An order is what the pack is about, links only add to the list. */}
+          {!linked && scheme}
+          {skillList}
+          {linked && scheme}
+        </div>
+        <aside className="stack">
+          <Section title={L('Where it stands', 'Где стоит')}>
+            <div className="box tight">
+              {s.targets.map(t => {
+                const above = everywhere && t.id !== 'global' && !t.flat;
+                return <label className="row" key={t.id}><b className="grow clip">{t.title}</b><Switch on={above || t.packs.includes(p.id)} disabled={above && !t.packs.includes(p.id)} label={`${p.id} – ${t.title}`} onChange={on => act('toggle', { target: t.id, item: `pack:${p.id}`, on }, L(`“${p.id}” – written`, `«${p.id}» – записано`))} /></label>;
+              })}
+            </div>
+          </Section>
+        </aside>
       </div>
     </Page>
   );

@@ -9,6 +9,7 @@ import * as skills from '../commands/skills.mjs';
 import * as cfg from '../config.mjs';
 import { packageVersion, PACKAGE } from '../device.mjs';
 import { files, names, skillAt, stat, writeWhole } from '../files.mjs';
+import { WIDTH } from '../flow-picture.mjs';
 import { mainFolder } from '../folders.mjs';
 import { lang } from '../lang.mjs';
 import { plan, print } from '../plan.mjs';
@@ -16,6 +17,7 @@ import { visible } from '../safe.mjs';
 import { RULES } from '../scan.mjs';
 import { description, read } from '../skill-file.mjs';
 import { answer, run } from '../panel/worker.mjs';
+import { pictures } from './place.mjs';
 
 // The folders agents read in one place, the common one first.
 const foldersOf = (root, level) => [...new Set([mainFolder(root), ...ALL.map(id => folderOf(id, level)).filter(Boolean).map(rel => path.join(root, rel))])];
@@ -128,6 +130,13 @@ const ASKS = {
     return { text: body.slice(0, 60000), files: files(dir).filter(f => f !== 'SKILL.md') };
   },
   diff: data => run('diff', data),
+  // The scheme of a pack: the pictures of the panel, each as a file that the window can draw.
+  flow({ id }) {
+    const { pictures: drawn, ...flow } = run('flow', { id });
+    const all = Object.entries(drawn ?? {}).flatMap(([route, by]) => Object.entries(by).map(([look, svg]) => ({ route, look, svg })));
+    const paths = pictures(all.map(x => x.svg));
+    return { ...flow, pictures: all.map(({ route, look, svg }, i) => ({ route, look, path: paths[i], height: Number(svg.match(/ height="(\d+)"/)[1]) })), width: WIDTH };
+  },
   act: ({ action, with: data }) => run(action, data),
   // A switch: the list is written and the skills take or leave their places at once.
   async turn({ target, item, on }) {

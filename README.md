@@ -64,6 +64,7 @@ Skills are created, found and installed by the agent: it reads someone's skill b
 - “Add this project to the library with the `code` pack.”
 - “Collect these three into a pack and connect it to two projects.”
 - “Make this pack public.”
+- “Draw a scheme of this pack.”
 - “Install the pack from this link: …”
 - “Which skills do I not use?”
 - “Check my skills for new versions.”
@@ -100,6 +101,17 @@ skl undo                                         # take the last decision back
 
 `skl help` lists everything. `--json` gives an answer for programs.
 
+## The scheme of a pack
+
+A pack where one skill leads the others can show its order of work: the steps, who does each, which skill it calls, the conditions, the ways back, and the routes for tasks of different size. Say to your agent “draw a scheme of the pack `code`”: it reads the skills and writes the order down in `packs/code/flow.json` of the library, and the program draws it. The same picture stands in the panel, where a press on a skill opens its text, in the tab of Herdr and in the README of a public pack, for light and dark themes; an example is [dev-skills](https://github.com/KirillSachkov/dev-skills).
+
+```sh
+skl pack flow code                               # the order in words, or what is wrong in it and in which line
+skl pack flow code --svg code.svg                # the picture; --dark, --route <id>
+```
+
+A rename or a removal of a skill changes the order with it. Without a description you see which skills call each other, and that this is not an order.
+
 ## Public packs
 
 A pack can get a public repository of its own: its skills, a README and the licenses. Others install it with one command, also without `skl`, and receive what you change later.
@@ -111,7 +123,7 @@ skl pack publish code --to you/code-pack
 skl pack publish code --to you/code-pack --apply
 ```
 
-The repository is created by [GitHub CLI](https://cli.github.com) when you have it and are logged in; otherwise create an empty one yourself. With `--private` the new one is closed, so that you can look first. A README in two languages and a license, MIT or your `--license <file>`, appear in `packs/code/` of the library: write there what the pack is for. The program keeps the parts between its marks up to date: the skills, how to install and update, the authors.
+The repository is created by [GitHub CLI](https://cli.github.com) when you have it and are logged in; otherwise create an empty one yourself. With `--private` the new one is closed, so that you can look first. A README in two languages and a license, MIT or your `--license <file>`, appear in `packs/code/` of the library: write there what the pack is for. The program keeps the parts between its marks up to date: the scheme, the skills, how to install and update, the authors.
 
 **What is checked** before every sending: keys and passwords, home folders, e-mail addresses, your user name, your projects, the words you list in `skills.json` as `"private": ["…"]`, everything `skl check` looks for, whether a skill may be somebody else's, and whether the licenses of other authors let you pass their skills on. The program does not look inside PDF, Office files, archives and other binary files: the plan names them. `.env` files and what Git ignores stay with you. A finding stops the pack. Correct the text, or read the place and repeat with `--accept`: it lets out what the last plan has shown and nothing newer.
 
@@ -157,7 +169,7 @@ your library (a folder in Git)
 
 | Place | What it holds | Who changes it |
 | --- | --- | --- |
-| `~/skill-library` | all skills in `skills/`, READMEs of public packs in `packs/`, the list of what stands where, versions. Keep it in a private repository | you, your agent and `skl` |
+| `~/skill-library` | all skills in `skills/`, schemes and READMEs of packs in `packs/`, the list of what stands where, versions. Keep it in a private repository | you, your agent and `skl` |
 | `~/.agents/skills`, `~/.claude/skills` and the like | skills for all projects | `skl` |
 | `<project>/.agents/skills`, `.claude/skills` | the copies this project uses, saved in its Git | `skl`, and you or your agent when you edit there |
 | `~/.config/skill-library` | settings of this computer: agents, project folders; the journal and the trash | `skl` |
