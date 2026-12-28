@@ -54,7 +54,7 @@ function write(about, mutate) {
 // The answer about one skill is carried out at once, in every place it concerns.
 const carry = (name, only) => sync(undefined, { apply: true, by, quiet: true, concerns: (t, n) => n === name && (!only || t.id === only) });
 // The plan of a pack as plain data, with what was found in words. git is for the sending only.
-const planOf = ({ git, ...job }) => ({ ...job, readers: pub.visibilityOf(job), findings: job.findings.map(f => ({ ...f, title: ruleText(f.rule) })) });
+const planOf = ({ git, ...job }) => ({ ...job, readers: pub.visibilityOf(job), signed: pub.signedFor(job), findings: job.findings.map(f => ({ ...f, title: ruleText(f.rule) })) });
 const outcome = p => ({ ...p, job: p.job && planOf(p.job) });
 const publishedPack = id => (cfg.config.packs[pack(id)].publish ? id : fail(L(`The pack ${id} is not published`, `Пак ${id} не опубликован`)));
 const openOf = key => clashes().filter(c => c.key === key).map(aboutClash)[0] ?? null;

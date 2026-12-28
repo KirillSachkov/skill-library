@@ -29,7 +29,7 @@ function say(job, on) {
   if (!job.blocked && !job.changes.length) return console.log(L('The repository already holds this, nothing to send', 'В репозитории уже лежит то же самое, отправлять нечего'));
 
   console.log(pub.visibilityOf(job));
-  console.log(L(`The commit is signed by ${job.author.name} <${job.author.email}>: this name and address become public too`, `Коммит подписан: ${job.author.name} <${job.author.email}>. Это имя и адрес тоже станут публичными`));
+  console.log(`${L('The commit is signed by', 'Коммит подписан:')} ${job.author.name} <${job.author.email}>. ${pub.signedFor(job)}`);
   if (job.created.length) console.log(L(`The library gets: ${job.created.join(', ')}. To say more in README, edit it there`, `В библиотеке появится: ${job.created.join(', ')}. Рассказать в README больше можно там же`));
   sayReplaced(job, on);
   console.log(`\n${L('Skills', 'Скиллы')}: ${job.skills.length}`);

@@ -92,7 +92,11 @@ test('gh creates the repository, public or private, and only with --apply', posi
   match(w.skl(['pack', 'publish', 'team', '--private'], 2), /exists and is public/);
 
   w.skl(['pack', 'new', 'quiet', 'wiki', '--when', 'x', '--apply']);
-  match(w.skl(['pack', 'publish', 'quiet', '--to', 'me/quiet', '--private']), /will be created: private/);
+  // A closed repository makes nothing public, and the plan does not say so.
+  const quiet = w.skl(['pack', 'publish', 'quiet', '--to', 'me/quiet', '--private']);
+  match(quiet, /will be created: private/);
+  match(quiet, /<t@example\.com>\. Whoever can open the repository sees this name/);
+  ok(!/address become public/.test(quiet));
   w.skl(['pack', 'publish', 'quiet', '--to', 'me/quiet', '--private', '--apply']);
   equal(read(path.join(hub.dir('me/quiet'), 'visibility')), 'PRIVATE');
 });

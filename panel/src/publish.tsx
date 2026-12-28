@@ -142,12 +142,12 @@ export function PublishDialog({ p }: { p: Pack }) {
       {refusal}
       <dl className="facts">
         <div><dt>{L('Repository', 'Репозиторий')}</dt><dd>{plan.create ? <span className="mono breaks">{sourceName(plan.page)}</span> : <Address page={plan.page} />}<div className="reader">{plan.readers}</div></dd></div>
-        <div><dt>{L('Signed by', 'Подпись')}</dt><dd className="breaks">{plan.author.name} &lt;{plan.author.email}&gt;<div className="dim plain">{L('This name and address become public too', 'Это имя и адрес тоже станут публичными')}</div></dd></div>
+        <div><dt>{L('Signed by', 'Подпись')}</dt><dd className="breaks">{plan.author.name} &lt;{plan.author.email}&gt;<div className="dim plain">{plan.signed}</div></dd></div>
         {plan.created.length > 0 && <div><dt>{L('New files', 'Новые файлы')}</dt><dd><span className="mono breaks">{plan.created.join(', ')}</span><div className="dim plain">{L('The program writes them to the library, edit them there', 'Программа положит их в библиотеку, правь их там')}</div></dd></div>}
       </dl>
       {nothing && <p>{L('The repository already holds this, nothing to send', 'В репозитории уже лежит то же самое, отправлять нечего')}</p>}
       {plan.stops.length > 0 && <Part title={L('What stops it', 'Что мешает')}>{plan.stops.map(x => <StopRow key={x.code + x.text} s={x} />)}{plan.foreign && <Foreign foreign={plan.foreign} />}</Part>}
-      {open.length > 0 && <Part title={L('Look at these places', 'Посмотри эти места')} about={L('Correct the text in the library, or tick what may become public. The tick holds until the line changes', 'Исправь текст в библиотеке или отметь то, чему можно стать публичным. Отметка действует, пока строка не изменится')}>{open.map(f => <FindingLine key={f.key} f={f} on={chosen.has(f.key)} onChange={() => flip(f.key)} />)}</Part>}
+      {open.length > 0 && <Part title={L('Look at these places', 'Посмотри эти места')} about={L('Correct the text in the library, or tick what may go out. The tick holds until the line changes', 'Исправь текст в библиотеке или отметь то, что можно выпустить. Отметка действует, пока строка не изменится')}>{open.map(f => <FindingLine key={f.key} f={f} on={chosen.has(f.key)} onChange={() => flip(f.key)} />)}</Part>}
       <Part title={skillsText(plan.skills.length)}>{plan.skills.map(x => <div className="row" key={x.name}><span className="grow"><b className="mono clip">{x.name}</b>{x.key !== x.name && <span className="dim clip">{L(`text of ${x.key}`, `текст ${x.key}`)}</span>}</span><span className="dim clip">{x.source ? sourceName(x.source) : x.doubt ? L(`yours or by ${sourceName(x.doubt)}`, `твой или от ${sourceName(x.doubt)}`) : L('yours', 'твой')}</span><span className="tag">{x.license === 'custom' ? L('own license', 'своя лицензия') : x.license ?? L('no license', 'без лицензии')}</span></div>)}</Part>
       <Files plan={plan} />
       {plan.notes.map(n => <p key={n} className="dim breaks">{n}</p>)}
