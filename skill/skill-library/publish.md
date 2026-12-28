@@ -4,7 +4,7 @@ The skills of a pack go to a repository of its own that everybody can read, and 
 
 1. **The pack.** `skl pack` lists the packs and the addresses of the published ones. “This pack” is the one the talk is about, or the only one. A pack that has an address is only sent again: go to step 5 without `--to`.
 2. **The address.** The user's words, or your proposal: `<login>/<pack>`, the login from `gh api user --jq .login`. Ask for it now only when there is no login; otherwise it waits for the question at the end: up to the consent nothing leaves this computer.
-3. **Read the skills of the pack**, every file. The check in the plan knows keys, paths, addresses and the names of projects; what is private in this user's life only you can notice: names of people and clients, inner addresses, prices, agreements. Keep the list for step 5. The plan names words it did not look for: look for them here too.
+3. **Read the skills of the pack**, every file. The check in the plan knows keys, paths, addresses and the names of projects; what is private in this user's life only you can notice: names of people and clients, inner addresses, prices, agreements. Keep the list for step 5. The plan names words it did not look for, and files it cannot look into, as PDF and archives: look at them here too.
 4. **README.** Write `packs/<pack>/README.md` in English and `packs/<pack>/README.ru.md` in Russian in the library folder, saying the same; the Russian one has Russian headings, `[English](README.md) · Русский`, and says «ты» as the program's parts do. The request to publish covers these two files; when the user decides against it, delete them. The reader sees the pack for the first time: what it helps to do, when to take it, and two or three requests to say to the agent word for word. Between the marks the program writes by itself, so leave them empty and keep all four:
 
    ```markdown
@@ -40,8 +40,10 @@ The skills of a pack go to a repository of its own that everybody can read, and 
    ```
 
 5. **Plan.** `skl pack publish <pack> --to <owner/repo>`. When it is stopped, it names every reason:
-   - A finding is a place in a file that should not become public. Show the user each one, with its file and line, and what you propose: correct the text for everybody; keep it at home and give the public another text (below); or let it out as it is. A line that is useful to the user at home calls for another text. `--accept` lets out all of them, so it follows only the user's word about these very places. A real key is taken out of the text, and the user is told to replace it.
+   - A finding is a place in a file that should not become public. Show the user each one, with its file and line, and what you propose: correct the text for everybody; keep it at home and give the public another text (below); or let it out as it is. A line that is useful to the user at home calls for another text. `--accept` lets out everything the last plan has shown, so it follows only the user's word about these very places; what is new since then stops the sending again. A real key is taken out of the text, and the user is told to replace it.
    - A skill that another one needs, or one whose author gives no license to pass it on: `skl pack add` and `skl pack drop` change what becomes public, so the user chooses.
+   - A skill that somebody else has written, or may have: take it from the author, `skl get <address>`, or let it out when the user knows that it may be passed on.
+   - A skill whose public text is gone: the common text would go in its place. `skl variant <skill> public` makes a text for everybody again.
    - There is no repository and the program cannot create it: give the user the link from the answer.
 
    What you have noticed in step 3 is shown beside the findings, with the same three ways out.

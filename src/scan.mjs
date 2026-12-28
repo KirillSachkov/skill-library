@@ -5,6 +5,7 @@ import path from 'node:path';
 import { lock } from './config.mjs';
 import { digest, files, inside, real, stat } from './files.mjs';
 import { L } from './lang.mjs';
+import { visible } from './safe.mjs';
 
 // stop – not installed without the person's consent, look – shown.
 export const RULES = {
@@ -33,10 +34,6 @@ const LINES = {
 };
 const MEDIA = /\.(png|jpe?g|gif|webp|avif|ico|bmp|pdf|docx?|xlsx?|pptx?|mp[34]|wav|mov|webm|ttf|otf|woff2?|zip)$/i;
 const PROGRAM = [Buffer.from('7f454c46', 'hex'), Buffer.from('cffaedfe', 'hex'), Buffer.from('cafebabe', 'hex'), Buffer.from('MZ'), Buffer.from('#!')];
-
-// A line of a finding is evidence: what turns the text around, hides in it or commands the terminal comes out as a code, [U+202E].
-// The joiners of emoji and of some scripts stay.
-export const visible = text => text.replace(/(?![\t\u200C\u200D])[\p{Cc}\p{Cf}]/gu, c => `[U+${c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}]`);
 
 // Links that Git wrote as text are passed as leftover: they lead outside the repository.
 // every: all lines of a rule. Before installing the first one in a file is enough, the file is read anyway.

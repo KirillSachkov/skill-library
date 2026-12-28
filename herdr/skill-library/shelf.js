@@ -166,8 +166,8 @@ export function search(lines, text) {
 // What authors have changed and the person has not taken yet.
 export const news = s => s.updates.filter(u => u.skills.length || u.pack);
 export function newsText({ skills, pack }) {
-  const left = new Set(pack?.gone.map(x => x.name));
-  const changed = skills.filter(x => !left.has(x.name)).length;
+  // A skill may leave the pack of the author and still change in his repository.
+  const changed = skills.filter(x => !(x.gone && x.left)).length;
   const list = x => x.map(y => y.name).join(', ');
   return [
     changed && L(`changed: ${count(changed, ['skill', 'skills'], ['', '', ''])}`, `изменилось: ${count(changed, ['', ''], ['скилл', 'скилла', 'скиллов'])}`),
@@ -265,14 +265,6 @@ export function consequences(s, places) {
 
 // --- A pack for everybody
 
-// What the public repository lacks: + notes, ~ tdd, its own files. The same words as in panel/src/publish.tsx.
-export const lagText = far =>
-  [
-    ...[['+', far.added], ['~', far.changed], ['–', far.removed]].flatMap(([sign, list]) => list.map(n => `${sign} ${n}`)),
-    ...(far.files ? [L('its own files', 'свои файлы')] : []),
-    // Another list of skills is another description too, and that is said already.
-    ...(far.about && !far.added.length && !far.removed.length ? [L('its description', 'описание')] : []),
-  ].join(', ') || (far.broken ? L('the last sending broke off', 'прошлая отправка оборвалась') : '');
 // The mark of a pack; null: it stands only in this library.
 export const publicOf = ({ publish: far, from }) =>
   far ? { word: !far.sent ? L('not sent', 'не отправлен') : far.behind ? L('behind', 'отстаёт') : L('published', 'опубликован'), waits: far.behind } : from ? { word: L(`by ${from}`, `от ${from}`), waits: false } : null;
@@ -290,7 +282,7 @@ export function sentText({ pack, result, job, error }) {
 }
 export function savedText({ packs: list = [], unrecorded }) {
   const which = test => list.filter(test).map(x => x.pack);
-  const [sent, stays] = [which(x => x.result === 'sent'), which(x => ['stopped', 'failed'].includes(x.result))];
+  const [sent, stays] = [which(x => x.result === 'sent'), which(x => x.held)];
   if (unrecorded && !stays.length) return { bad: true, text: unrecorded };
   if (!sent.length && !stays.length) return { text: L('The library is saved', 'Библиотека сохранена') };
   // The line is narrow, so what did not go comes first.

@@ -515,6 +515,17 @@ test('before a save the panel shows what goes, and one pack that is behind is se
   await ask('packUpdate', { id: 'dev' }, 422);
 });
 
+test('a step back tells what stays in the repository', async t => {
+  const w = team(t);
+  const r = w.remote();
+  w.pub('--to', r.to, '--apply');
+  const { ask } = await panel(t, w);
+  const [{ id }] = (await ask('state')).log;
+  const { remains } = await ask('undo', { id });
+  equal(remains.length, 1);
+  match(remains[0], /stays there for everybody/);
+});
+
 test('news of somebody’s pack: each new skill is chosen on its own, a vanished one is named', async t => {
   const a = team(t);
   const r = a.remote();
@@ -525,7 +536,7 @@ test('news of somebody’s pack: each new skill is chosen on its own, a vanished
   a.settings = a.json();
   a.settings.packs.team.skills = ['build', 'test', 'notes', 'trap', 'extra'];
   a.save();
-  a.pub('--accept', '--apply');
+  a.agree(['pack', 'publish', 'team']);
   const { ask } = await panel(t, w);
   await ask('updates');
   const [u] = (await ask('state')).updates;

@@ -15,27 +15,44 @@ export function publish(name, on) {
   return { code: job.blocked ? 1 : 0, data: { ...job, commit: job.sent ? git.commit : null }, say: () => say(job, on) };
 }
 
+const SIGN = { added: '+', removed: '–', changed: '~' };
+const licenseOf = s => s.license ?? L('license not stated', 'лицензия не указана');
 function say(job, on) {
   console.log(`${L(`Pack ${job.pack}`, `Пак ${job.pack}`)} → ${job.page}`);
-  if (job.sent) return console.log(`${job.message.split('\n')[0]}\n${L('Sent', 'Отправлено')}: ${job.changes.length}. ${pub.visibilityOf({ visibility: job.visibility })}`);
+  const gone = on.accept ? job.findings.filter(f => f.accepted) : [];
+  if (job.sent) {
+    console.log(`${job.message.split('\n')[0]}\n${L('Sent', 'Отправлено')}: ${job.changes.length}. ${pub.visibilityOf({ visibility: job.visibility })}`);
+    sayReplaced(job, on);
+    return sayFindings(L('Went out with your consent', 'Ушло с твоего согласия'), gone);
+  }
+  if (!job.blocked && !job.changes.length) sayReplaced(job, on);
   if (!job.blocked && !job.changes.length) return console.log(L('The repository already holds this, nothing to send', 'В репозитории уже лежит то же самое, отправлять нечего'));
 
   console.log(pub.visibilityOf(job));
   console.log(L(`The commit is signed by ${job.author.name} <${job.author.email}>: this name and address become public too`, `Коммит подписан: ${job.author.name} <${job.author.email}>. Это имя и адрес тоже станут публичными`));
   if (job.created.length) console.log(L(`The library gets: ${job.created.join(', ')}. To say more in README, edit it there`, `В библиотеке появится: ${job.created.join(', ')}. Рассказать в README больше можно там же`));
+  sayReplaced(job, on);
   console.log(`\n${L('Skills', 'Скиллы')}: ${job.skills.length}`);
-  table(job.skills.map(s => [s.name, s.key === s.name ? '' : `skills/${s.key}`, s.source ?? L('yours', 'твой'), s.license]));
+  table(job.skills.map(s => [s.name, s.key === s.name ? '' : `skills/${s.key}`, s.source ?? (s.doubt ? L(`yours or by ${s.doubt}`, `твой или от ${s.doubt}`) : L('yours', 'твой')), licenseOf(s)]));
   // The first time every file is new. Later only what changes is worth reading.
   console.log(`\n${L('Files', 'Файлы')}: ${job.files.length}${job.empty ? '' : L(`, change: ${job.changes.length}`, `, меняется: ${job.changes.length}`)}`);
-  for (const { file, change } of job.changes) console.log(`  ${{ added: '+', removed: '–', changed: '~' }[change]} ${file}`);
+  for (const { file, change } of job.changes) console.log(`  ${SIGN[change]} ${file}`);
   for (const note of job.notes) console.log(`\n${note}`);
 
   const open = job.findings.filter(f => !f.accepted);
-  sayFindings(L('Will go out with your consent', 'Уйдёт с твоего согласия'), on.accept ? job.findings.filter(f => f.accepted) : []);
+  sayFindings(L('Will go out with your consent', 'Уйдёт с твоего согласия'), gone);
   if (job.stops.length || open.length) console.log(`\n${L('Nothing is written or sent until this is settled', 'Пока это не решено, ничего не запишется и не уйдёт')}`);
   sayStops(job);
-  if (open.length) console.log(L('Correct the text, or let it out as it is: the same command with --accept. The consent holds until the line changes', 'Исправь текст или выпусти как есть: та же команда с --accept. Согласие действует, пока строка не изменится'));
+  if (open.length && on.accept && on.apply) console.log(L('The last plan did not show this, so --accept does not let it out. Read it. To let it out, repeat the same command', 'В прошлом плане этого не было, поэтому --accept его не выпускает. Прочитай. Чтобы выпустить, повтори ту же команду'));
+  else if (open.length) console.log(L('Correct the text, or let it out as it is: the same command with --accept. The consent holds until the line changes', 'Исправь текст или выпусти как есть: та же команда с --accept. Согласие действует, пока строка не изменится'));
   if (!job.blocked) console.log(`\n${msg.thisIsPlan()}`);
+}
+
+// The license is the person's own text: that it gives way is said also when nothing goes to the repository.
+function sayReplaced({ replaced, blocked }, { apply }) {
+  if (!replaced.length) return;
+  const files = replaced.join(', ');
+  console.log(apply && !blocked ? L(`The new license stands in place of ${files}. To bring the former one back: skl undo --apply`, `Новая лицензия встала вместо ${files}. Вернуть прежнюю: skl undo --apply`) : L(`The new license will replace ${files}. The former one can be brought back: skl undo`, `Новая лицензия заменит ${files}. Прежнюю можно вернуть: skl undo`));
 }
 
 function sayStops(job) {
@@ -44,22 +61,13 @@ function sayStops(job) {
   sayFindings(L('Look at these places', 'Посмотри эти места'), job.findings.filter(f => !f.accepted));
 }
 
-// How far the public copy is behind, from the records alone: ~ wiki, + notes
-const changed = far =>
-  [
-    ...[['+', far.added], ['~', far.changed], ['–', far.removed]].flatMap(([sign, names]) => names.map(n => `${sign} ${n}`)),
-    ...(far.files ? [L('its own files', 'свои файлы')] : []),
-    // Another list of skills is another description too, and that is said already.
-    ...(far.about && !far.added.length && !far.removed.length ? [L('its description', 'описание')] : []),
-  ].join(', ') || L('the last sending broke off', 'прошлая отправка оборвалась');
-
-const stateOf = far => (!far.sent ? L('not sent yet', 'ещё не отправлен') : far.behind ? `${L('behind', 'отстаёт')}: ${changed(far)}` : L('up to date', 'свежий'));
+const stateOf = far => (!far.sent ? L('not sent yet', 'ещё не отправлен') : far.behind ? `${L('behind', 'отстаёт')}: ${far.text}` : L('up to date', 'свежий'));
 
 // Every published pack in one line: its address, how far it is behind and what sends the rest.
 export const standingLine = far => `${far.pack} → ${far.page} – ${stateOf(far)}`;
 export function sayStanding(packs) {
   if (!packs.length) return;
-  console.log(`\n${L('Published packs', 'Публичные паки')}`);
+  console.log(`\n${L('Published packs', 'Опубликованные паки')}`);
   table(packs.map(far => [far.pack, far.page, stateOf(far)]));
   sayFixes(packs);
 }
@@ -69,9 +77,8 @@ export const sayFixes = packs => [...new Set(packs.map(p => p.fix).filter(Boolea
 export function sayPacks(packs, title) {
   if (!packs.length) return;
   console.log(`\n${title}:`);
-  const waits = p => ['stopped', 'failed'].includes(p.result);
-  for (const { pack, page, lag, result, job, error } of [...packs.filter(p => !waits(p)), ...packs.filter(waits)]) {
-    console.log(`${waits({ result }) ? '\n' : ''}  ${pack} → ${page}  ${result === 'sent' ? job.message.split('\n')[0] : changed(lag)}`);
+  for (const { pack, page, lag, held, result, job, error } of [...packs.filter(p => !p.held), ...packs.filter(p => p.held)]) {
+    console.log(`${held ? '\n' : ''}  ${pack} → ${page}  ${result === 'sent' ? job.message.split('\n')[0] : lag.text}`);
     if (result === 'same') console.log(`  ${L('The repository already holds this, nothing to send', 'В репозитории уже лежит то же самое, отправлять нечего')}`);
     if (result === 'failed') console.log(`  ${L('Not sent', 'Не отправлен')}: ${error}`);
     if (result !== 'stopped') continue;
@@ -80,7 +87,7 @@ export function sayPacks(packs, title) {
     if (job.findings.some(f => !f.accepted)) console.log(L(`  Correct the text in the library, or let it out as it is: skl pack publish ${pack} --accept`, `  Исправь текст в библиотеке или выпусти как есть: skl pack publish ${pack} --accept`));
     else console.log(L(`  To look at everything: skl pack publish ${pack}`, `  Посмотреть всё: skl pack publish ${pack}`));
   }
-  if (packs.some(waits)) console.log(L('\nThe library is saved in any case, and the next skl save --apply tries these packs again', '\nБиблиотека сохраняется в любом случае, а эти паки попробует отправить следующий skl save --apply'));
+  if (packs.some(p => p.held)) console.log(L('\nThe library is saved in any case, and the next skl save --apply tries these packs again', '\nБиблиотека сохраняется в любом случае, а эти паки попробует отправить следующий skl save --apply'));
 }
 
 // One thing in many places is one question.
@@ -101,7 +108,7 @@ const where = f => `${f.at}${f.line ? `:${f.line}` : ''}`;
 
 function sayForeign({ foreign, pack }) {
   console.log(L(`  Its files are in ${foreign.folder}`, `  Его файлы лежат в ${foreign.folder}`));
-  table(foreign.files.map(f => [`  ${f.file}`, `→ ${f.at ?? L('the program writes this file itself', 'этот файл программа собирает сама')}`]));
+  table(foreign.files.map(f => [`  ${SIGN[f.change]} ${f.file}`, `→ ${f.at ?? L('the program writes this file itself', 'этот файл программа собирает сама')}`]));
   console.log(L(
     `  Needed – take the text into the library, to the place named on the right, and repeat. Not needed – revert the commit in the repository.\n  If you sent it yourself from another computer, bring the library here first: skl pull. Then: skl pack publish ${pack}`,
     `  Правка нужна – возьми текст в библиотеку, в место справа, и повтори. Не нужна – отмени коммит в самом репозитории.\n  Если это отправил ты с другого компьютера, сначала забери библиотеку: skl pull. Затем: skl pack publish ${pack}`,

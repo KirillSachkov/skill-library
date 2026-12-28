@@ -4,6 +4,7 @@ import { config, lock, rootOf, USER } from './config.mjs';
 import { fail } from './errors.mjs';
 import { real } from './files.mjs';
 import { L } from './lang.mjs';
+import { refusePassword } from './safe.mjs';
 import { msg } from './texts.mjs';
 
 // An entry of a row: "pack:code", a skill of the library, or either of them with a minus.
@@ -23,7 +24,13 @@ export const nameIn = key => parse(key).name;
 // --- A skill in its author's repository: owner/repo@name
 
 export const isAddress = text => /[/:]/.test(text) && text.includes('@') && !isPack(text);
+// By the person or in skills.json, where a password is refused. An address in the lock may be older than that rule:
+// it goes on working, and everything that prints hides the password.
 export function address(text) {
+  refusePassword(text);
+  return recordedAddress(text);
+}
+export function recordedAddress(text) {
   const at = text.lastIndexOf('@');
   const [source, name] = [text.slice(0, at), text.slice(at + 1)];
   if (!/^[a-z0-9][a-z0-9._-]*$/i.test(name) || !/^([\w.-]+\/[\w.-]+|(https|ssh|file):\/\/\S+)$/.test(source)) fail(msg.notASource(text));
@@ -80,7 +87,7 @@ export function validate() {
     bad('"private" must be a list of words', 'private должен быть списком слов');
   rows().forEach(expand);
   Object.keys(lock.sources).forEach(checkSource);
-  for (const { from } of Object.values(lock.origins)) from.includes('/') ? address(from) : parse(from);
+  for (const { from } of Object.values(lock.origins)) from.includes('/') ? recordedAddress(from) : parse(from);
   [...Object.entries(config.needs ?? {}).flatMap(([k, v]) => [k, ...v]), ...Object.keys(config.only ?? {})].forEach(parse);
   for (const [ref, list] of Object.entries(config.only ?? {}))
     if (!Array.isArray(list) || !list.length || !list.every(id => typeof id === 'string'))

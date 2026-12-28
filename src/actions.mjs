@@ -4,16 +4,17 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { AGENTS, config, device, LIB, linked, lock, rootOf, short, USER } from './config.mjs';
 import { fail } from './errors.mjs';
-import { brokenLink, files, hash, inside, move, real, skillAt, stat, temporaryDir } from './files.mjs';
+import { bare, brokenLink, files, hash, inside, move, real, skillAt, stat, temporaryDir } from './files.mjs';
 import { bring, joined, packFrom, repository } from './foreign.mjs';
 import { asideFolders, asideSkills, dirsOf, folderName, linkFolders, mainFolder } from './folders.mjs';
 import { inspect, PAST } from './inspect.mjs';
 import { L } from './lang.mjs';
 import * as marks from './marks.mjs';
 import { EDITS, expand, isAddress, isMinus, isPack, nameIn, packItem, parse, targetId, targets, where } from './packs.mjs';
+import { holdsPassword } from './safe.mjs';
 import { declaredName, description as says, details, rename as renameFile, setManual } from './skill-file.mjs';
 import { git, remoteOf } from './sources.mjs';
-import { clashes, closeClash, current, draft, freeKey, has, keys, marksLeft, merge, openClash, OWN, ownDir, packDir, PACKS, PUBLIC, remember, sourceDir, stage, stagePack, version } from './store.mjs';
+import { clashes, closeClash, current, draft, freeKey, has, keys, marksLeft, merge, openClash, OWN, ownDir, packDir, PACKS, publicKey, remember, sourceDir, stage, stagePack, version } from './store.mjs';
 import { msg } from './texts.mjs';
 import * as trash from './trash.mjs';
 
@@ -86,7 +87,8 @@ export function dropItem(id, item) {
 
 export function githubName(remote) {
   const m = remote?.trim().match(/github\.com[:/]([\w.-]+\/[\w.-]+?)(\.git)?\/?$/i);
-  return m ? m[1] : remote?.trim() || undefined;
+  // The clone may carry a password in its address. The library only has to recognize the repository.
+  return m ? m[1] : remote?.trim().replace(/^(\w+:\/\/)([^/]*)@/, (all, scheme) => (holdsPassword(all) ? scheme : all)) || undefined;
 }
 
 // Also remembers the folder on this computer. flat: the folder itself holds the skills of an agent that lives elsewhere.
@@ -191,7 +193,7 @@ export function packDrop(name, items) {
 export function packRename(from, to) {
   pack(from);
   if (config.packs[to]) fail(L(`Pack ${to} exists`, `Пак ${to} уже есть`));
-  config.packs = Object.fromEntries(Object.entries(config.packs).map(([k, v]) => [k === from ? to : k, v]));
+  config.packs = bare(Object.fromEntries(Object.entries(config.packs).map(([k, v]) => [k === from ? to : k, v])));
   for (const id of ids()) setRow(id, row(id).map(i => (i === packItem(from) ? packItem(to) : i)));
   if (!packDir(from)) return;
   if (packDir(to)) fail(L(`${PACKS}/${to} is taken by files of another pack`, `В ${PACKS}/${to} лежат файлы другого пака`));
@@ -233,7 +235,7 @@ export const byNameOnly = key => details(sourceDir(key)).manual.claude;
 export function setOnly(ref, list) {
   const next = { ...config.only, [ref]: [...new Set(list ?? [])].sort() };
   if (!list?.length) delete next[ref];
-  config.only = next;
+  config.only = bare(next);
 }
 
 // --- New skills
@@ -275,9 +277,9 @@ export function variant(key, id) {
   return mine;
 }
 
-// A version for everybody: public packs give it out in place of the skill, and here nothing changes.
+// A version for everybody: published packs give it out in place of the skill, and here nothing changes.
 export function publicVersion(key) {
-  const mine = `${nameIn(key)}@${PUBLIC}`;
+  const mine = publicKey(key);
   if (has(mine)) fail(L(`${OWN}/${mine} exists, edit it there`, `${OWN}/${mine} уже есть, правь его там`));
   stage(mine, draft(mine, sourceDir(key)));
   lock.origins[mine] = { from: key, base: current(key) };
@@ -383,6 +385,13 @@ export function knownSource(root, name) {
 
 // --- What a place has comes to the library
 
+// The lock of "npx skills" says who wrote the skill. The library takes the copy without following the author, and remembers him:
+// lock.authors, key → owner/repo@name. It is not an origin: nothing is updated from there, but a published pack does not call it the person's own.
+function noteAuthor(id, name, key) {
+  const source = !lock.origins[key] && knownSource(rootOf(id) ?? USER, name);
+  if (source) lock.authors = bare({ ...lock.authors, [key]: `${source}@${name}` });
+}
+
 const written = (target, name, key, dir) => {
   const value = hash(dir);
   remember(key, value);
@@ -396,7 +405,10 @@ const written = (target, name, key, dir) => {
 export function moveOut(id, name, to, folder) {
   const from = chosen('adopt', id, name, folder);
   if (has(name) && current(name) !== hash(real(from))) fail(L(`The library has another ${name}: skl settle ${id} ${name}`, `В библиотеке другой ${name}: skl settle ${id} ${name}`));
-  if (!has(name)) stage(name, draft(name, real(from)));
+  if (!has(name)) {
+    stage(name, draft(name, real(from)));
+    noteAuthor(id, name, name);
+  }
   to.forEach(t => addItem(t, name));
   const note = keepText(name, real(from));
   const away = everyCopy(id, name);
@@ -422,7 +434,9 @@ const taken = (target, name, key, dir) => {
 
 // The text of a row that inspect() offers to take: a new skill or an accepted edit.
 export function take(target, { name, take: { key, dir, mine } }) {
+  const fresh = !has(key);
   stage(key, draft(key, dir));
+  if (fresh) noteAuthor(target.id, name, key);
   if (!targets(target.id)[0].want.has(key)) addItem(target.id, key);
   return written(target, name, key, mine);
 }
@@ -434,7 +448,9 @@ export function adopt(id, name, folder) {
   if (inside(real(from), LIB) && !target.flat) fail(L(`${name} is already in the library`, `${name} уже в библиотеке`));
   const key = has(name) && current(name) !== hash(from) ? (id === 'global' ? fail(L(`The library has another ${name}: skl settle global ${name}`, `В библиотеке другой ${name}: skl settle global ${name}`)) : freeKey(name, id)) : name;
   const away = rest(id, name, from, true);
+  const fresh = !has(key);
   stage(key, draft(key, from));
+  if (fresh) noteAuthor(id, name, key);
   addItem(id, key);
   const note = taken(target, name, key, from);
   return { key, away, after: () => (note(), toTrash(id, name, away)) };
@@ -479,6 +495,7 @@ export function settle(id, name, keep, folder) {
     const key = has(name) || known().some(k => nameIn(k) === name) ? freeKey(name, id) : name;
     stage(key, draft(key, dir));
     if (mark && has(mark.key)) lock.origins[key] = { from: mark.key, base: mark.version };
+    noteAuthor(id, name, key);
     addItem(id, key);
     return settled(taken(target, name, key, dir));
   }
@@ -526,24 +543,31 @@ export function resolve({ key, dir, place, origin }) {
 
 // --- Rename, delete and restore
 
-// Returns the places in other skills that still name the old one.
+// mentions: the places in other skills that still name the old one. along: the text for everybody, name@public, under its new key.
+// It goes with the skill, otherwise the next sending would give out the common text in its place.
 export function rename(from, to) {
   const { name, label } = parse(from);
   const next = label ? `${to}@${label}` : to;
-  checkFree(next);
-  const dir = draft(next, sourceDir(from));
-  renameFile(dir, to);
-  stage(next, dir);
-  stage(from, null);
-  const swap = i => (i === from ? next : i === `-${from}` ? `-${next}` : i === `-${name}` && !label ? `-${to}` : i);
-  const keysOf = list => Object.fromEntries(Object.entries(list).map(([k, v]) => [swap(k), v]));
+  const pairs = new Map([[from, next]]);
+  const open = publicKey(from);
+  if (from !== open && has(open) && (!label || lock.origins[open]?.from === from)) pairs.set(open, publicKey(to));
+  [...pairs.values()].forEach(checkFree);
+  for (const [old, key] of pairs) {
+    const dir = draft(key, sourceDir(old));
+    renameFile(dir, to);
+    stage(key, dir);
+    stage(old, null);
+  }
+  const swap = i => pairs.get(i) ?? (isMinus(i) && pairs.has(i.slice(1)) ? `-${pairs.get(i.slice(1))}` : i);
+  const keysOf = list => bare(Object.fromEntries(Object.entries(list).map(([k, v]) => [swap(k), v])));
   for (const p of Object.values(config.packs)) p.skills = p.skills.map(swap);
-  if (config.needs) config.needs = Object.fromEntries(Object.entries(config.needs).map(([k, v]) => [swap(k), v.map(swap)]));
+  if (config.needs) config.needs = bare(Object.fromEntries(Object.entries(config.needs).map(([k, v]) => [swap(k), v.map(swap)])));
   if (config.only) config.only = keysOf(config.only);
-  lock.origins = Object.fromEntries(Object.entries(lock.origins).map(([k, o]) => [swap(k), { ...o, from: swap(o.from) }]));
+  if (lock.authors) lock.authors = keysOf(lock.authors);
+  lock.origins = bare(Object.fromEntries(Object.entries(lock.origins).map(([k, o]) => [swap(k), { ...o, from: swap(o.from) }])));
   for (const id of ids()) setRow(id, row(id).map(swap));
   const word = new RegExp(`(^|[^\\w-])${name}([^\\w-]|$)`);
-  return known().flatMap(key =>
+  const mentions = known().flatMap(key =>
     files(sourceDir(key)).flatMap(f => {
       const at = path.join(sourceDir(key), f);
       if (stat(at).isSymbolicLink()) return [];
@@ -551,6 +575,7 @@ export function rename(from, to) {
       return body.includes(0) ? [] : body.toString('utf8').split('\n').flatMap((l, i) => (word.test(l) ? [`${OWN}/${key}/${f}:${i + 1}`] : []));
     }),
   );
+  return { mentions, along: pairs.has(open) && from !== open ? pairs.get(open) : null };
 }
 
 export const neededBy = key =>
@@ -562,6 +587,7 @@ export function removeSkill(key) {
     name: nameIn(key),
     ref: key,
     origin,
+    author: lock.authors?.[key],
     rows: Object.fromEntries(ids().filter(id => row(id).includes(key)).map(id => [id, true])),
     packs: Object.keys(config.packs).filter(k => config.packs[k].skills.includes(key)),
     needs: config.needs?.[key],
@@ -580,6 +606,7 @@ export function removeSkill(key) {
   }
   setOnly(key, null);
   delete lock.origins[key];
+  if (lock.authors) delete lock.authors[key];
   // Versions of the deleted skill follow the one it came from itself.
   for (const [k, o] of Object.entries(lock.origins)) if (o.from === key) origin ? (lock.origins[k] = { ...origin }) : delete lock.origins[k];
   for (const id of ids()) dropIdle(id);
@@ -595,10 +622,11 @@ export function restoreSkill(which) {
   if (has(key)) fail(L(`skills/${key} exists`, `skills/${key} уже есть`));
   stage(key, draft(key, trash.folderOf(found)));
   if (found.origin) lock.origins[key] = found.origin;
+  if (found.author) lock.authors = bare({ ...lock.authors, [key]: found.author });
   for (const id of Object.keys(found.rows)) if (id === 'global' || config.projects[id]) addItem(id, key);
   for (const k of found.packs) if (config.packs[k]) config.packs[k].skills = [...new Set([...config.packs[k].skills, key])];
-  if (found.needs) config.needs = { ...config.needs, [key]: found.needs };
-  for (const k of found.neededBy) if (known().includes(k)) config.needs = { ...config.needs, [k]: [...new Set([...(config.needs?.[k] ?? []), key])] };
+  if (found.needs) config.needs = bare({ ...config.needs, [key]: found.needs });
+  for (const k of found.neededBy) if (known().includes(k)) config.needs = bare({ ...config.needs, [k]: [...new Set([...(config.needs?.[k] ?? []), key])] });
   if (found.only) setOnly(key, found.only);
   return { ...found, after: () => trash.drop(found.id) };
 }

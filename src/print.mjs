@@ -1,6 +1,8 @@
 // Common parts of the answers in the terminal.
+import { bare } from './files.mjs';
 import { count, L } from './lang.mjs';
-import { RULES, visible } from './scan.mjs';
+import { visible } from './safe.mjs';
+import { RULES } from './scan.mjs';
 import { states } from './texts.mjs';
 
 export function table(rows, indent = '  ') {
@@ -34,7 +36,7 @@ export function sayFindings(findings, indent = '  ') {
 
 // What look() of install.mjs has found: the skills of a repository or a folder, and the pack they make.
 // keys: the names the skills get in the library when a name is taken there.
-export function sayRepository({ source, commit, pack, flaw, skills, broken = [] }, keys = {}) {
+export function sayRepository({ source, commit, pack, flaw, skills, broken = [] }, keys = bare({})) {
   if (source) console.log(`${source}  ${commit.slice(0, 8)}  ${count(skills.length, ['skill', 'skills'], ['скилл', 'скилла', 'скиллов'])}`);
   if (pack) console.log(`${L(`Pack ${pack.name}`, `Пак ${pack.name}`)}${pack.when && `: ${pack.when}`}`);
   if (flaw) console.log(`  ${flaw}`);

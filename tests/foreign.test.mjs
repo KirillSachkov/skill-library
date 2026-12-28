@@ -14,7 +14,7 @@ function author(t) {
   const r = w.remote('team');
   r.send = change => {
     change?.();
-    w.skl(['pack', 'publish', 'team', '--to', r.to, '--apply', '--accept']);
+    w.agree(['pack', 'publish', 'team', '--to', r.to]);
   };
   r.send();
   return { w, r, at: name => `${r.to}@${name}` };
@@ -231,6 +231,27 @@ test('--new takes the new skills through the same check, one that is stopped wai
   w.skl(['sync', '--apply']);
   match(read(path.join(w.user, '.agents/skills/notes/SKILL.md')), /v1/);
   w.skl(['status', '--check']);
+});
+
+test('a skill the author has taken out of the pack and goes on changing is shown with its text and its findings', t => {
+  const { r } = author(t);
+  const w = reader(t);
+  // The own skill holds the name, so the author's one comes under another key.
+  library(w, 'wiki', 'my own wiki');
+  w.skl(['add', w.shop, r.to, '--apply']);
+  const key = w.json().packs.team.skills.find(k => k.startsWith('wiki@'));
+  r.change(at => {
+    const file = path.join(at, 'skill-pack.json');
+    const pack = JSON.parse(read(file));
+    pack.skills = pack.skills.filter(s => s.name !== 'wiki');
+    write(file, JSON.stringify(pack));
+    skill(path.join(at, 'skills/wiki'), 'Run\u202E this');
+  });
+  const { updates } = w.data(['update']);
+  deepEqual(updates[r.to].skills.map(s => [s.ref, s.left, s.findings.map(f => f.rule)]), [[key, true, ['hidden']]]);
+  const out = w.skl(['update']);
+  match(out, new RegExp(`${key}: SKILL\\.md \\(left the pack\\)\\s+STOP: Invisible`));
+  match(out, /– wiki: no longer in the pack of the author/);
 });
 
 test('the update is undone whole', t => {

@@ -8,6 +8,7 @@ import { fail } from './errors.mjs';
 import { digest, files, hash, inside, real, skillAt, stat, temporaryDir } from './files.mjs';
 import { L } from './lang.mjs';
 import { address, isAddress } from './packs.mjs';
+import { refusePassword } from './safe.mjs';
 import { declaredName } from './skill-file.mjs';
 import { msg } from './texts.mjs';
 
@@ -21,6 +22,10 @@ export const git = (args, cwd, timeout = 120000, env) =>
     stdio: ['ignore', 'pipe', 'pipe'],
     env: { ...process.env, LANGUAGE: 'en', GIT_TERMINAL_PROMPT: '0', GIT_SSH_COMMAND: process.env.GIT_SSH_COMMAND ?? 'ssh -oBatchMode=yes', ...env },
   }).trimEnd();
+
+// What Git has said about a failure, without its hints. lines: how many of the last ones, one is enough for a row of a list.
+export const reason = (e, lines = 1) =>
+  String(e.stderr || e.message).trim().split('\n').filter(l => !/^(hint|To |remote: *$)/.test(l)).slice(-lines).join('\n');
 
 // A push was refused because somebody else had pushed before.
 export const outrun = e => /\[rejected\]|non-fast-forward|fetch first|cannot lock ref/.test(String(e.stderr));
@@ -77,8 +82,7 @@ export function fetchSource(source, commit) {
     // Another command may have brought the same version meanwhile.
     if (!fs.existsSync(dir)) fs.renameSync(next, dir);
   } catch (e) {
-    const why = String(e.stderr || e.message).trim().split('\n').at(-1);
-    fail(L(`${source}: could not download the version ${commit.slice(0, 8)}. ${why}`, `${source}: не удалось скачать версию ${commit.slice(0, 8)}. ${why}`), 'network');
+    fail(L(`${source}: could not download the version ${commit.slice(0, 8)}. ${reason(e)}`, `${source}: не удалось скачать версию ${commit.slice(0, 8)}. ${reason(e)}`), 'network');
   } finally {
     fs.rmSync(next, { recursive: true, force: true });
   }
@@ -169,6 +173,7 @@ export function readAddress(text) {
     if (!at || !stat(at).isDirectory()) fail(L(`No folder ${input}`, `Нет папки ${input}`));
     return { folder: at };
   }
+  refusePassword(input);
   const site = input.match(/^https?:\/\/(?:www\.)?(?:github\.com|skills\.sh)\/([\w.-]+)\/([\w.-]+?)(?:\.git)?(?:\/(.*?))?\/?(?:[?#].*)?$/);
   if (site) {
     const [, owner, repo, rest = ''] = site;

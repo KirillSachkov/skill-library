@@ -1,11 +1,12 @@
-// A pack in a public repository of its own. The library is the only source: the repository is built from it whole.
+// A pack in a repository of its own, open to others. The library is the only source: the repository is built from it whole.
 //   lag     – what has changed since the last sending, from the library folder alone
 //   prepare – builds the next commit in a temporary folder, says what it holds and what stops it; sends nothing
 //   send    – pushes what was prepared
 //   publication – the whole step for one pack: the mark, its first files, the plan and, when it is agreed to, the sending
 // packs.<pack>.publish in skills.json is the person's decision. published.<address> in the lock is a fact, undo does not touch it:
-//   { pack, commit, number, skills, files, about, next }
+//   { pack, commit, number, skills, files, about, open, next }
 // number – how many commits the repository had with this one: its history is one line, so of two records the greater is the newer.
+// open – the skills that went out from their text for everybody.
 // next – the record that was on its way when the answer has not come.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -16,12 +17,13 @@ import { create, credentials, look, page, same, slug } from './github.mjs';
 import { decide, exclusive } from './journal.mjs';
 import { L } from './lang.mjs';
 import { state } from './library-git.mjs';
-import { licensesIn, mit } from './licenses.mjs';
+import { judge, licensesIn, mit } from './licenses.mjs';
 import { build, prints } from './pack-build.mjs';
 import { DESCRIPTION, readDescription, READMES, stub } from './pack-files.mjs';
 import { accept } from './scan.mjs';
-import { git, outrun, readAddress, url } from './sources.mjs';
-import { draft, OWN, packDir, packFolders, PACKS, stagePack } from './store.mjs';
+import { seen as shownLast, setSeen } from './seen.mjs';
+import { git, outrun, readAddress, reason, url } from './sources.mjs';
+import { draft, OWN, packDir, packFolders, PACKS, publicKey, stagePack } from './store.mjs';
 
 const recordOf = to => {
   const key = Object.keys(lock.published ?? {}).find(k => same(k, to));
@@ -31,11 +33,18 @@ const setRecord = (to, value) => {
   lock.published = Object.fromEntries(Object.entries(lock.published ?? {}).filter(([k]) => !same(k, to)));
   lock.published[to] = value;
 };
-const why = e => String(e.stderr || e.message).trim().split('\n').filter(l => !/^(hint|To |remote: *$)/.test(l)).slice(-3).join('\n');
 
 // --- How far the public copy is behind
 
-// null – the pack is not published. sent: false until the first commit has arrived.
+// The difference in words, the same in every window. Another list of skills is another description too, and that is said already.
+const words = d =>
+  [
+    ...[['+', d.added], ['~', d.changed], ['–', d.removed]].flatMap(([sign, names]) => names.map(n => `${sign} ${n}`)),
+    ...(d.files ? [L('its own files', 'свои файлы')] : []),
+    ...(d.about && !d.added.length && !d.removed.length ? [L('its description', 'описание')] : []),
+  ].join(', ');
+
+// null – the pack is not published. sent: false until the first commit has arrived. text: what is not there yet.
 export function lag(pack) {
   const to = config.packs[pack]?.publish;
   if (!to) return null;
@@ -48,7 +57,8 @@ export function lag(pack) {
   const changed = { ...skills, files: before.files !== now.files, about: before.about !== now.about };
   // After a sending that broke off nobody knows what the repository holds, until somebody looks.
   const broken = Boolean(was?.next);
-  return { to, page: page(to), sent: Boolean(was?.commit), broken, behind: broken || Object.values(changed).some(v => (Array.isArray(v) ? v.length : v)), ...changed };
+  const text = words(changed) || (broken ? L('the last sending broke off', 'прошлая отправка оборвалась') : '');
+  return { to, page: page(to), sent: Boolean(was?.commit), broken, text, behind: broken || Object.values(changed).some(v => (Array.isArray(v) ? v.length : v)), ...changed };
 }
 export const published = () => Object.keys(config.packs).filter(p => config.packs[p].publish);
 
@@ -71,8 +81,8 @@ export function remains({ changes }) {
   const touched = new Set(changes.map(c => c.key));
   for (const pack of published()) {
     const now = lag(pack);
-    const mine = [`pack/${pack}`, `config/packs/${pack}`, ...config.packs[pack].skills.flatMap(k => [`skill/${k}`, `skill/${k.split('@')[0]}@public`])];
-    if (now.sent && now.behind && mine.some(k => touched.has(k))) lines.push(L(`The pack ${pack} is public: what was sent stays in the history of ${now.page}. To send the text you have now: skl pack publish ${pack}`, `Пак ${pack} публичный: отправленное остаётся в истории ${now.page}. Отправить нынешний текст: skl pack publish ${pack}`));
+    const mine = [`pack/${pack}`, `config/packs/${pack}`, ...config.packs[pack].skills.flatMap(k => [`skill/${k}`, `skill/${publicKey(k)}`])];
+    if (now.sent && now.behind && mine.some(k => touched.has(k))) lines.push(L(`The pack ${pack} is published: what was sent stays in the history of ${now.page}. To send the text you have now: skl pack publish ${pack}`, `Пак ${pack} опубликован: отправленное остаётся в истории ${now.page}. Отправить нынешний текст: skl pack publish ${pack}`));
   }
   return lines;
 }
@@ -123,24 +133,39 @@ function readmeStays(pack, to) {
 // Returns the new files. They are staged apart from the decision: undo takes the mark back and leaves the texts.
 export function firstFiles(pack, to, { license, author }) {
   const now = packDir(pack);
-  const known = Boolean(config.packs[pack].publish || recordOf(to));
   const has = file => now && fs.existsSync(path.join(now, file));
-  if (known) readmeStays(pack, to);
   const add = new Map();
-  if (!known) for (const [file, lang] of Object.entries(READMES)) if (!has(file)) add.set(file, stub(lang, { name: pack, when: config.packs[pack].when ?? '' }));
-  const licensed = now ? licensesIn(now).map(f => path.basename(f)) : [];
-  if (license && license.toUpperCase() !== 'MIT') {
-    const file = path.resolve(license);
-    if (!fs.existsSync(file) || !fs.statSync(file).isFile()) fail(L(`--license takes MIT or a file with the text of a license, there is no file ${license}`, `--license принимает MIT или файл с текстом лицензии, файла ${license} нет`));
-    add.set('LICENSE', fs.readFileSync(file, 'utf8'));
-  } else if (license || !licensed.length) add.set('LICENSE', mit(new Date().getFullYear(), author.name));
+  if (config.packs[pack].publish || recordOf(to)) readmeStays(pack, to);
+  else for (const [file, lang] of Object.entries(READMES)) if (!has(file)) add.set(file, stub(lang, { name: pack, when: config.packs[pack].when ?? '' }));
+  if (!now || !licensesIn(now).length) add.set('LICENSE', licenseText(license, author));
+  return put(pack, now, add);
+}
+function licenseText(license, author) {
+  if (!license || license.toUpperCase() === 'MIT') return mit(new Date().getFullYear(), author.name);
+  const file = path.resolve(license);
+  if (!fs.existsSync(file) || !fs.statSync(file).isFile()) fail(L(`--license takes MIT or a file with the text of a license, there is no file ${license}`, `--license принимает MIT или файл с текстом лицензии, файла ${license} нет`));
+  return fs.readFileSync(file, 'utf8');
+}
+function put(pack, now, add, drop = []) {
   if (!add.size) return [];
   const next = now ? draft(pack, now) : path.join(temporaryDir('skl-'), pack);
   fs.mkdirSync(next, { recursive: true });
-  if (add.has('LICENSE')) licensed.forEach(f => fs.rmSync(path.join(next, f)));
+  for (const file of drop) fs.rmSync(path.join(next, file));
   for (const [file, text] of add) fs.writeFileSync(path.join(next, file), text);
   stagePack(pack, next);
   return [...add.keys()].map(f => `${PACKS}/${pack}/${f}`).sort();
+}
+// --license in place of the license the pack has. That one may be the person's own text, so this is a part of the decision and undo brings it back.
+// Returns the files that give way.
+function replaceLicense(pack, { license, author }) {
+  const now = packDir(pack);
+  const old = licensesIn(now);
+  const text = license && licenseText(license, author);
+  const same = license?.toUpperCase() === 'MIT' ? judge(old).kind === 'MIT' : old.length === 1 && fs.readFileSync(old[0], 'utf8') === text;
+  if (!license || same) return [];
+  const names = old.map(f => path.basename(f));
+  put(pack, now, new Map([['LICENSE', text]]), names);
+  return names.map(f => `${PACKS}/${pack}/${f}`);
 }
 
 // --- The repository as it is
@@ -159,7 +184,7 @@ function fetchRepository(to, { gh, exists }) {
     try {
       run(['-c', 'init.defaultBranch=main', 'clone', '-q', '--no-checkout', '--no-tags', url(to), dir], { cwd: path.dirname(dir), timeout: 600000 });
     } catch (e) {
-      if (!noAccess.test(String(e.stderr))) fail(L(`${to} did not answer: ${why(e)}`, `${to} не ответил: ${why(e)}`), 'network');
+      if (!noAccess.test(String(e.stderr))) fail(L(`${to} did not answer: ${reason(e, 3)}`, `${to} не ответил: ${reason(e, 3)}`), 'network');
       const [owner, name] = (slug(to) ?? '/').split('/');
       const how = slug(to)
         ? L(`Create an empty repository: https://github.com/new?owner=${owner}&name=${name} – without a README and a license – and repeat. Or let the program do it: install GitHub CLI (https://cli.github.com) and run gh auth login`, `Создай пустой репозиторий: https://github.com/new?owner=${owner}&name=${name} – без README и лицензии – и повтори. Или поручи это программе: поставь GitHub CLI (https://cli.github.com) и выполни gh auth login`)
@@ -177,7 +202,9 @@ function fetchRepository(to, { gh, exists }) {
       return null;
     }
   };
-  return { dir, run, ask, head: ask(['rev-parse', '-q', '--verify', 'HEAD']), branch: ask(['symbolic-ref', '-q', '--short', 'HEAD']) || 'main' };
+  // Commits may lie in other branches while the main one has none.
+  const branches = run(['for-each-ref', '--format=%(refname:lstrip=3)', 'refs/remotes/origin']).split('\n').filter(b => b && b !== 'HEAD');
+  return { dir, run, ask, branches, head: ask(['rev-parse', '-q', '--verify', 'HEAD']), branch: ask(['symbolic-ref', '-q', '--short', 'HEAD']) || 'main' };
 }
 
 const tree = (repo, commit) =>
@@ -209,20 +236,24 @@ export function due(pack) {
   return job;
 }
 
-// The next commit of the pack. consent: the person has read the findings and lets them out, all of them or those with these keys.
+// The next commit of the pack. consent: the keys of the findings the person has read and lets out.
 // Only a finding that is found again now can be let out.
 // The answer is plain data; git is what send() needs.
-export function prepare(pack, to, { hidden = false, consent = false, author = identity() } = {}) {
-  const known = look(to);
-  if (known.visibility && known.visibility !== 'private' && hidden)
-    fail(L(`${to} exists and is ${known.visibility}. --private is for a repository the program creates. Make it private on its page, or repeat without --private`, `${to} уже есть, он ${known.visibility === 'public' ? 'публичный' : known.visibility}. --private – для репозитория, который создаёт программа. Сделай его закрытым на его странице или повтори без --private`), 'not-private');
-  const repo = fetchRepository(to, known);
+export function prepare(pack, to, { hidden = false, consent = [], author = identity() } = {}) {
+  const there = look(to);
+  if (there.visibility && there.visibility !== 'private' && hidden)
+    fail(L(`${to} exists and is ${there.visibility}. --private is for a repository the program creates. Make it private on its page, or repeat without --private`, `${to} уже есть, он ${{ public: 'публичный', internal: 'внутренний' }[there.visibility] ?? there.visibility}. --private – для репозитория, который создаёт программа. Сделай его закрытым на его странице или повтори без --private`), 'not-private');
+  const repo = fetchRepository(to, there);
+  // The person asked for a closed one, and the program cannot promise it.
+  if (hidden && there.exists !== false && !there.visibility)
+    fail(L(`${to} exists, and the program cannot find out who can read it. Look at its page: if it is closed, repeat without --private. With GitHub CLI (https://cli.github.com, then gh auth login) the program sees it itself`, `${to} уже есть, но кто его видит, программа узнать не может. Посмотри на его странице: если он закрытый, повтори без --private. С GitHub CLI (https://cli.github.com, затем gh auth login) программа увидит это сама`), 'unknown-private');
   const was = recordOf(to);
   // The program writes to an empty repository, or where it has written before.
   if (repo.head && !was) notEmpty(to, repo);
+  if (!repo.head && repo.branches.length) otherBranches(to, repo);
 
-  const { dir, places, skills, stops, findings, notes } = build(pack, { to, author });
-  const agreed = findings.filter(f => !f.accepted && (Array.isArray(consent) ? consent.includes(f.key) : consent));
+  const { dir, places, skills, stops, findings, notes } = build(pack, { to, author, opened: [...(was?.open ?? []), ...(was?.next?.open ?? [])], sent: Object.keys({ ...was?.skills, ...was?.next?.skills }) });
+  const agreed = findings.filter(f => !f.accepted && consent.includes(f.key));
   if (agreed.length) {
     accept(to, agreed);
     for (const f of agreed) f.accepted = true;
@@ -252,17 +283,17 @@ export function prepare(pack, to, { hidden = false, consent = false, author = id
   const who = { GIT_AUTHOR_NAME: author.name, GIT_AUTHOR_EMAIL: author.email, GIT_COMMITTER_NAME: author.name, GIT_COMMITTER_EMAIL: author.email };
   const commit = message ? repo.run(['commit-tree', next, ...(repo.head ? ['-p', repo.head] : []), '-m', message], { env: who }) : repo.head;
   const open = findings.filter(f => !f.accepted);
-  const visibility = known.exists === false ? (hidden ? 'private' : 'public') : known.visibility;
+  const visibility = there.exists === false ? (hidden ? 'private' : 'public') : there.visibility;
   return {
     pack,
     to,
     page: page(to),
-    create: known.exists === false,
+    create: there.exists === false,
     visibility,
     empty: !repo.head,
     branch: repo.branch,
     author,
-    skills: skills.map(({ name, key, from, source, license }) => ({ name, key, from, source, license })),
+    skills: skills.map(({ name, key, from, source, license, doubt = null }) => ({ name, key, from, source, license, doubt })),
     files,
     changes,
     message,
@@ -272,24 +303,32 @@ export function prepare(pack, to, { hidden = false, consent = false, author = id
     notes,
     blocked: Boolean(stops.length || open.length),
     // Everything a plan promises: the files, where they go, who reads them there and whose name stands on them.
-    print: digest(JSON.stringify([to, next, repo.head, known.exists, visibility, author])),
-    git: { repo, commit, gh: known.gh, record: { pack, commit, number: Number(repo.run(['rev-list', '--count', commit])), ...prints(pack) } },
+    print: digest(JSON.stringify([to, next, repo.head, there.exists, visibility, author])),
+    git: { repo, commit, gh: there.gh, record: { pack, commit, number: Number(repo.run(['rev-list', '--count', commit])), ...prints(pack) } },
   };
 }
 
+// What a plan has shown is remembered, so that --accept lets out nothing the person has not seen.
+const place = to => `publish ${to}`;
+export const remember = ({ to, findings }) => setSeen(place(to), findings.length ? findings.map(f => f.key) : undefined);
+
 // One pack from the address to the sending. to, hidden, license: as in the command. seen: the print of the plan the person agreed to,
-// another plan is not carried out. The library is written before anything is sent, and only when nothing stands in the way.
+// another plan is not carried out. consent: true – everything the last plan has shown, or the keys of findings.
+// The library is written before anything is sent, and only when nothing stands in the way.
 export function publication(pack, { to: named, hidden, license, consent, seen, apply, by }) {
   const work = () => {
     const to = destination(pack, named);
     const author = identity();
+    const agreed = consent === true ? (shownLast(place(to)) ?? []) : consent || [];
     const created = firstFiles(pack, to, { license, author });
     const goes = job => Boolean(apply) && !job.blocked && !(seen && seen !== job.print);
     const { result: job } = decide({ by, what: L(`Pack ${pack}`, `Пак ${pack}`), detail: `→ ${to}`, write: goes }, () => {
-      const job = prepare(pack, to, { hidden, consent, author });
+      const replaced = created.includes(`${PACKS}/${pack}/LICENSE`) ? [] : replaceLicense(pack, { license, author });
+      const job = prepare(pack, to, { hidden, consent: agreed, author });
       config.packs[pack].publish = to;
-      return job;
+      return { ...job, replaced };
     });
+    remember(job);
     return { ...job, created, sent: goes(job) && send(job), stale: Boolean(seen && seen !== job.print) };
   };
   return apply ? exclusive(work) : work();
@@ -318,6 +357,13 @@ function notEmpty(to, repo) {
       `${to} is not empty${other ? `, it holds the pack ${other}` : ''}: ${there.slice(0, 8).join(', ')}${there.length > 8 ? '…' : ''}. The repository of a pack is built whole from the library, so it starts empty: name another one`,
       `${to} не пустой${other ? `, в нём лежит пак ${other}` : ''}: ${there.slice(0, 8).join(', ')}${there.length > 8 ? '…' : ''}. Репозиторий пака целиком собирается из библиотеки, поэтому начинается пустым: назови другой`,
     ),
+    'not-empty',
+  );
+}
+function otherBranches(to, repo) {
+  const list = repo.branches.join(', ');
+  fail(
+    L(`${to} is not empty: its main branch ${repo.branch} has no commits, and other branches have: ${list}. If the pack lies in one of them, make it the default branch of the repository. Otherwise name another repository`, `${to} не пустой: в главной ветке ${repo.branch} коммитов нет, а в других есть: ${list}. Если пак лежит в одной из них, сделай её главной веткой репозитория. Иначе назови другой репозиторий`),
     'not-empty',
   );
 }
@@ -389,7 +435,7 @@ export function send({ to, pack, create: absent, visibility, branch, message, gi
     fail(
       race
         ? L(`Somebody has written to ${to} at the same time. Nothing there is replaced. Look again: skl pack publish ${pack}`, `В ${to} одновременно записал кто-то другой. Там ничего не заменено. Посмотри снова: skl pack publish ${pack}`)
-        : L(`The library is saved, but the pack did not reach ${to}: ${why(e)}\nRepeat, it is safe: ${again}`, `Библиотека сохранена, но пак не дошёл до ${to}: ${why(e)}\nПовтори, это безопасно: ${again}`),
+        : L(`The library is saved, but the pack did not reach ${to}: ${reason(e, 3)}\nRepeat, it is safe: ${again}`, `Библиотека сохранена, но пак не дошёл до ${to}: ${reason(e, 3)}\nПовтори, это безопасно: ${again}`),
       race ? 'race' : 'network',
     );
   }

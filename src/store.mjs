@@ -15,10 +15,12 @@ export const ownDir = key => path.join(LIB, OWN, key);
 // key → a folder with the new content, or null when the skill leaves
 const staged = new Map();
 const prints = new Map();
-// The same for packs/<pack>: the person's texts and pictures that a public pack has in its repository.
+// The same for packs/<pack>: the person's texts and pictures that a published pack has in its repository.
 const stagedPacks = new Map();
-// Files the Git of the library ignores, as skills/wiki/.env. Null until somebody asks.
-let ignored = null;
+// Files that Git ignores, by the folder that was asked about: '' – the whole library, skills/wiki – a skill with a Git of its own.
+const ignored = new Map();
+// Texts of a pack's folder that were staged and replaced before the writing: undo may lead back to them.
+const passed = [];
 
 export const has = key => (staged.has(key) ? staged.get(key) !== null : skillAt(ownDir(key)));
 export function keys() {
@@ -49,7 +51,8 @@ export function unstage() {
   staged.clear();
   prints.clear();
   stagedPacks.clear();
-  ignored = null;
+  passed.length = 0;
+  ignored.clear();
 }
 export function writeStaged() {
   for (const [key, dir] of staged) {
@@ -64,6 +67,7 @@ export function writeStaged() {
     for (const text of [stat(at) && at, dir]) if (text) keep(hash(text), text);
     replace(at, dir);
   }
+  for (const text of passed) keep(hash(text), text);
   unstage();
 }
 function replace(at, dir) {
@@ -76,7 +80,7 @@ function replace(at, dir) {
   if (dir) fs.renameSync(next, at);
 }
 
-// --- The files of a public pack
+// --- The files of a published pack
 
 export const PACKS = 'packs';
 export function packFolders() {
@@ -89,22 +93,45 @@ export function packDir(pack) {
   const at = path.join(LIB, PACKS, pack);
   return stat(at)?.isDirectory() ? at : null;
 }
-export const stagePack = (pack, dir) => stagedPacks.set(pack, dir);
+export function stagePack(pack, dir) {
+  if (stagedPacks.get(pack)) passed.push(stagedPacks.get(pack));
+  stagedPacks.set(pack, dir);
+}
 export const packVersion = (pack, value) => textOf(value, [`${PACKS}/${pack}`], () => true);
 
 // --- What leaves this computer
-// A .env or a cache beside a skill stands here only: Git of the library does not take it, so neither does a public pack,
-// and another computer does not have it. When Git ignores the whole library, it says nothing about its files.
+// A cache beside a skill stands here only: Git does not take it, so neither does a published pack, and another computer does not have it.
+// A file with keys, .env, stays whatever Git thinks of it: there may be no Git at all. Its example is written for others.
 
-function ignoredFiles() {
-  if (ignored) return ignored;
-  const run = spawnSync('git', ['ls-files', '-o', '-i', '-z', '--exclude-standard', '--', 'skills.json', OWN, PACKS], { cwd: LIB, encoding: 'utf8', maxBuffer: 1 << 26 });
-  const list = run.status ? [] : run.stdout.split('\0').filter(Boolean);
-  return (ignored = new Set(list.includes('skills.json') ? [] : list));
+const KEYS = /(^|\/)\.env(\.(?!(example|sample|template)$)[^/]*)?$/i;
+function ask(dir, args) {
+  const run = spawnSync('git', ['ls-files', '-o', '-i', '-z', '--exclude-standard', ...args], { cwd: dir, encoding: 'utf8', maxBuffer: 1 << 26 });
+  return run.status || run.error ? [] : run.stdout.split('\0').filter(Boolean);
 }
-// The files of a folder that may leave. place: where it stands in the library, skills/wiki.
-export const outgoing = (dir, place) => files(dir).filter(f => !ignoredFiles().has(`${place}/${f}`));
-export const staying = (dir, place) => files(dir).map(f => `${place}/${f}`).filter(f => ignoredFiles().has(f));
+// place: where the folder stands in the library, skills/wiki.
+function ignoredIn(place) {
+  const at = path.join(LIB, place);
+  // Git of the library sees nothing inside a folder with a Git of its own or behind a link: that Git is asked.
+  const own = stat(at)?.isSymbolicLink() || Boolean(stat(path.join(at, '.git')));
+  const key = own ? place : '';
+  if (!ignored.has(key)) {
+    const list = own ? ask(real(at) ?? at, ['--', '.']) : ask(LIB, ['--', 'skills.json', OWN, PACKS]);
+    // Where Git ignores the whole folder, it says nothing about its files.
+    const whole = own ? files(at).every(f => list.includes(f)) : list.includes('skills.json');
+    ignored.set(key, new Set(whole ? [] : list.map(f => (own ? `${place}/${f}` : f).normalize('NFC'))));
+  }
+  return ignored.get(key);
+}
+const stays = place => {
+  const list = ignoredIn(place);
+  return f => KEYS.test(f) || list.has(`${place}/${f}`.normalize('NFC'));
+};
+// The files of a folder that may leave, and those that stay, by their places in the library.
+export function outgoing(dir, place) {
+  const stay = stays(place);
+  return files(dir).filter(f => !stay(f));
+}
+export const staying = (dir, place) => files(dir).filter(stays(place)).map(f => `${place}/${f}`);
 // The fingerprint of what leaves.
 export const outgoingPrint = (dir, place) => hash(dir, outgoing(dir, place));
 
@@ -240,8 +267,19 @@ export function authorOf(key) {
   const from = authorship(key)?.from;
   return from ? from.slice(0, from.lastIndexOf('@')) : null;
 }
-// The version of a skill that a public pack takes instead of the skill itself.
+// The author of a skill the library does not follow, so nobody knows whether the person may pass it on: { from, sure } or null.
+// sure: the lock of "npx skills" named him when the copy was taken. Otherwise a namesake in the library has an author, and this may be his text too.
+export function claimed(key) {
+  if (authorship(key)) return null;
+  let at = key;
+  for (let left = 9; lock.origins[at]?.from && left; left--) at = lock.origins[at].from;
+  if (lock.authors?.[at]) return { from: lock.authors[at], sure: true };
+  const twin = keys().find(k => nameOf(k) === nameOf(key) && authorship(k));
+  return twin ? { from: authorship(twin).from, sure: false } : null;
+}
+// The version of a skill that a published pack takes instead of the skill itself.
 export const PUBLIC = 'public';
+export const publicKey = key => `${nameOf(key)}@${PUBLIC}`;
 export const freeKey = (name, label) => {
   const tidy = label.replace(/[^\p{L}\p{N}._-]+/gu, '-').replace(/^-+|-+$/g, '') || 'other';
   // A project or an author may be called "public" too, and their texts must not go out under that name.

@@ -5,7 +5,7 @@ import { ALL, canAsk, limitOf, title } from '../clients.mjs';
 import { AGENTS, config, device, LIB, lock, readJson, short } from '../config.mjs';
 import { tightest, usage } from '../context.mjs';
 import { findAgents, packageVersion, storage } from '../device.mjs';
-import { files, real, skillAt } from '../files.mjs';
+import { bare, files, real, skillAt } from '../files.mjs';
 import { ownFolder, readers } from '../folders.mjs';
 import { canUndo, entries } from '../journal.mjs';
 import { page } from '../github.mjs';
@@ -15,7 +15,8 @@ import { GLOBAL, isPack, PACK, parse } from '../packs.mjs';
 import { gitState, label, pathOf, plan, print } from '../plan.mjs';
 import { standing } from '../publish.mjs';
 import { describe } from '../report.mjs';
-import { RULES, open as findings, visible } from '../scan.mjs';
+import { visible } from '../safe.mjs';
+import { RULES, open as findings } from '../scan.mjs';
 import { details, flaws } from '../skill-file.mjs';
 import { authorOf, clashes, has, originOf, ownDir } from '../store.mjs';
 import * as trash from '../trash.mjs';
@@ -31,7 +32,7 @@ export const captions = () => {
 // lean: for the tab in Herdr, without the parts that cost much and that it does not show.
 export function state({ lean = false } = {}) {
   const places = plan();
-  const words = captions();
+  const words = bare(captions());
   const logs = used.remembered();
   const loads = logs && used.counter(logs);
   const loadsOf = new Map();

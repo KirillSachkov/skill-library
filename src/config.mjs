@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { known } from './clients.mjs';
 import { fail } from './errors.mjs';
-import { inside, real, writeJson } from './files.mjs';
+import { bare, inside, real, writeJson } from './files.mjs';
 import { L, setLang } from './lang.mjs';
 
 export const USER = process.env.SKL_HOME || os.homedir();
@@ -112,6 +112,7 @@ export function open(folder = device.library, ready) {
   config.packs ??= {};
   config.projects ??= {};
   lock = { ...emptyLock(), ...(ready?.lock ?? readJson(path.join(LIB, 'skills.lock.json'), {})) };
+  for (const records of [config, lock]) for (const [group, value] of Object.entries(records)) if (value && typeof value === 'object' && !Array.isArray(value)) records[group] = bare(value);
   AGENTS = device.agents ?? ['claude-code'];
   const stranger = AGENTS.find(id => !known(id) && !config.folders?.[id]);
   if (stranger !== undefined)
@@ -162,7 +163,7 @@ export function saveDevice(change = {}) {
 export function rootOf(name, seen = new Set()) {
   const project = config.projects[name];
   if (project?.flat) return flatRoot(project.flat);
-  if (device.projects?.[name]) return path.resolve(device.projects[name]);
+  if (Object.hasOwn(device.projects ?? {}, name)) return path.resolve(device.projects[name]);
   if (!project?.in || seen.has(name)) return null;
   const parent = rootOf(project.in, seen.add(name));
   return parent && path.join(parent, project.folder);

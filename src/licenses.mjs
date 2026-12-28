@@ -41,12 +41,14 @@ export function kindOf(text) {
   return null;
 }
 // known – the kind allows it, refused – every right is kept by the author, unknown – a person has to read it.
+// Several files are one answer: a free license beside a text that takes the right back, or that nobody knows, is for a person too.
+// doubt: the file to begin with.
 export function judge(files) {
   const texts = files.map(f => fs.readFileSync(f, 'utf8'));
-  const kind = texts.map(kindOf).find(Boolean);
-  if (kind) return { state: 'known', kind };
-  if (!texts.length || texts.every(t => /all rights reserved/i.test(t) && !GRANT.test(flat(t)))) return { state: 'refused', kind: null };
-  return { state: 'unknown', kind: null };
+  const kinds = texts.map(kindOf);
+  if (texts.length && kinds.every(Boolean)) return { state: 'known', kind: kinds[0] };
+  if (texts.every(t => /all rights reserved/i.test(t) && !GRANT.test(flat(t)))) return { state: 'refused', kind: null, doubt: files[0] };
+  return { state: 'unknown', kind: null, doubt: files[kinds.indexOf(null)] };
 }
 
 export const mit = (year, holder) => `MIT License
