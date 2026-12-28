@@ -654,7 +654,8 @@ test('a link that leads nowhere is a finding, and the skill is taken, merged and
   write(path.join(w.lib, 'skills/lint/more.md'), 'x');
   w.skl(['update']);
   w.skl(['update', '--apply']);
-  equal(fs.readlinkSync(path.join(w.lib, 'skills/lint@shop/old.md')), './gone.md');
+  // Windows keeps the address with its own slash.
+  equal(fs.readlinkSync(path.join(w.lib, 'skills/lint@shop/old.md')).replaceAll('\\', '/'), './gone.md');
   ok(exists(path.join(w.lib, 'skills/lint@shop/more.md')));
 });
 
