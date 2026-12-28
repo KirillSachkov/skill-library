@@ -52,6 +52,14 @@ test('the server answers only its own page', async t => {
     equal((await send(at, { method: 'GET' })).code, 404, at);
 });
 
+test('the panel opens at once on the page that was named', async t => {
+  const w = world(t);
+  const child = spawn(process.execPath, [SKL, 'ui', 'packs/team/publish', '--port', '0', '--no-open'], { env: { ...w.env(), SKL_PANEL_KEY: KEY }, stdio: ['ignore', 'pipe', 'ignore'] });
+  t.after(() => new Promise(done => (child.once('close', done), child.kill())));
+  const text = await new Promise(done => child.stdout.once('data', d => done(String(d))));
+  match(text, /#key=test-key\/packs\/team\/publish/);
+});
+
 test('unknown actions, targets and folders are refused', async t => {
   const w = world(t);
   const { ask } = await panel(t, w);
@@ -397,5 +405,134 @@ test('a save from the panel sends the published packs too and says what happened
   deepEqual(r.log(), ['Update wiki', 'Publish team']);
   w.wiki('write to alice@corp.io');
   const [stopped] = (await ask('save')).packs;
-  deepEqual([stopped.result, stopped.job.findings.map(f => [f.rule, f.line])], ['stopped', [['mail', 5]]]);
+  deepEqual([stopped.result, stopped.job.findings.map(f => [f.rule, f.line, f.title])], ['stopped', [['mail', 5, 'An e-mail address']]]);
+});
+
+// --- Public packs
+
+test('the state tells a public pack from a private one: its address, how far it is behind, and where somebody’s pack came from', async t => {
+  const w = team(t, { library: 'own' });
+  const r = w.remote();
+  w.settings.packs.theirs = { when: 'x', from: 'someone/team', skills: ['build'] };
+  w.save();
+  w.pub('--to', r.to, '--apply');
+  const { ask } = await panel(t, w);
+  const packs = async () => Object.fromEntries((await ask('state')).packs.map(p => [p.id, p]));
+  const { dev, theirs, team: mine } = await packs();
+  deepEqual([dev.from, dev.publish, theirs.from, theirs.page], [null, null, 'someone/team', 'https://github.com/someone/team']);
+  deepEqual([mine.publish.to, mine.publish.page, mine.publish.sent, mine.publish.behind], [r.to, r.to, true, false]);
+  // The repository is not asked: it is away.
+  fs.renameSync(r.dir, `${r.dir}.away`);
+  w.wiki('v2');
+  const { publish } = (await packs()).team;
+  deepEqual([publish.behind, publish.changed, publish.added], [true, ['wiki'], []]);
+});
+
+test('a pack is published after its plan: nothing is written before, and a plan that has grown old is not carried out', async t => {
+  const w = team(t);
+  const r = w.remote();
+  const { ask } = await panel(t, w);
+  const plan = await ask('packPlan', { id: 'team', to: r.to });
+  match(plan.readers, /Who can read the repository is unknown/);
+  deepEqual([plan.author.email, plan.blocked, plan.empty], ['t@example.com', false, true]);
+  ok(plan.files.includes('skills/wiki/SKILL.md') && plan.created.includes('packs/team/README.md'));
+  deepEqual(plan.skills.map(s => [s.name, s.source, s.license]), [['wiki', null, 'MIT'], ['build', w.src, 'MIT'], ['test', w.src, 'MIT']]);
+  ok(!w.mark() && !exists(path.join(w.lib, 'packs')) && r.git('branch', '-a') === '');
+
+  w.wiki('v2');
+  const old = await ask('packSend', { id: 'team', to: r.to, print: plan.print });
+  deepEqual([old.stale, old.sent, w.mark(), r.git('branch', '-a')], [true, false, undefined, '']);
+  await ask('packSend', { id: 'team', to: r.to }, 422);
+  const { sent, stale } = await ask('packSend', { id: 'team', to: r.to, print: old.print });
+  deepEqual([sent, stale, w.mark(), r.log()], [true, false, r.to, ['Publish team']]);
+  match(r.read('skills/wiki/SKILL.md'), /v2/);
+  equal((await ask('state')).log[0].what, 'Pack team');
+
+  // The next versions go by the address the pack has.
+  w.wiki('v3');
+  const next = await ask('packPlan', { id: 'team' });
+  deepEqual(next.changes, [{ file: 'skills/wiki/SKILL.md', change: 'changed' }]);
+  await ask('packSend', { id: 'team', print: next.print });
+  deepEqual(r.log(), ['Update wiki', 'Publish team']);
+  await ask('packOff', { id: 'team' });
+  equal(w.mark(), undefined);
+  equal(r.log().length, 2);
+  await ask('packOff', { id: 'team' }, 422);
+  await ask('packPlan', { id: 'ghost', to: r.to }, 422);
+});
+
+test('every finding is let out on its own, and only one that is there', async t => {
+  const w = team(t);
+  const r = w.remote();
+  const key = `gh${'p_'}${'aB3dE5gH7jK9mN1pQ3sT5vW7yZ9bC1dE3fG5'}`;
+  w.wiki(`write to alice@corp.io\nuse ${key} here`);
+  const { ask } = await panel(t, w);
+  const plan = await ask('packPlan', { id: 'team', to: r.to });
+  deepEqual(plan.findings.map(f => [f.title, f.at, f.line, f.text]), [['An e-mail address', 'skills/wiki/SKILL.md', 5, 'write to alice@corp.io'], ['A key or a password', 'skills/wiki/SKILL.md', 6, 'use [GitHub] here']]);
+  ok(plan.blocked && !JSON.stringify(plan).includes(key));
+  const [mail, secret] = plan.findings.map(f => f.key);
+  for (const accept of [[mail], [mail, 'made-up'], []]) {
+    const answer = await ask('packSend', { id: 'team', to: r.to, print: plan.print, accept });
+    deepEqual([answer.sent, answer.blocked, answer.stale], [false, true, false]);
+  }
+  deepEqual([w.lock().accepted, w.mark(), r.git('branch', '-a')], [undefined, undefined, '']);
+  await ask('packSend', { id: 'team', to: r.to, print: plan.print, accept: [mail, secret, 'made-up'] });
+  deepEqual([Object.keys(w.lock().accepted).sort(), r.log()], [[mail, secret].sort(), ['Publish team']]);
+});
+
+test('what cannot be let out says how it is solved', async t => {
+  const w = team(t);
+  const r = w.remote();
+  w.skl(['pack', 'drop', 'team', 'test', '--apply']);
+  const { ask } = await panel(t, w);
+  const plan = await ask('packPlan', { id: 'team', to: r.to });
+  deepEqual(plan.stops.map(s => [s.code, s.fix]), [['needs', 'skl pack add team test']]);
+  equal((await ask('packSend', { id: 'team', to: r.to, print: plan.print })).sent, false);
+  w.skl(['pack', 'add', 'team', 'test', '--apply']);
+  w.pub('--to', r.to, '--apply');
+  r.change(at => skill(path.join(at, 'skills/wiki'), 'a better line'));
+  const { foreign, stops } = await ask('packPlan', { id: 'team' });
+  deepEqual([stops[0].code, foreign.files.map(f => [f.file, f.at])], ['foreign', [['skills/wiki/SKILL.md', 'skills/wiki/SKILL.md']]]);
+});
+
+test('before a save the panel shows what goes, and one pack that is behind is sent without the library', async t => {
+  const w = team(t, { library: 'own' });
+  const r = w.remote();
+  w.pub('--to', r.to, '--apply');
+  const { ask } = await panel(t, w);
+  w.wiki('v2');
+  const { packs, dirty } = await ask('savePlan');
+  ok(dirty.length > 0);
+  deepEqual(packs.map(p => [p.pack, p.result, p.lag.changed, p.job.message.split('\n')[0]]), [['team', 'ready', ['wiki'], 'Update wiki']]);
+  equal(r.log().length, 1);
+  equal((await ask('packUpdate', { id: 'team' })).result, 'sent');
+  deepEqual([r.log(), (await ask('state')).packs.find(p => p.id === 'team').publish.behind], [['Update wiki', 'Publish team'], false]);
+
+  // A finding is not accepted by the way, it needs the plan.
+  w.wiki('write to alice@corp.io');
+  const stopped = await ask('packUpdate', { id: 'team' });
+  deepEqual([stopped.result, stopped.job.findings.map(f => f.title)], ['stopped', ['An e-mail address']]);
+  await ask('packUpdate', { id: 'dev' }, 422);
+});
+
+test('news of somebody’s pack: each new skill is chosen on its own, a vanished one is named', async t => {
+  const a = team(t);
+  const r = a.remote();
+  a.pub('--to', r.to, '--apply');
+  const w = world(t, { library: 'own' });
+  w.skl(['add', w.site, r.to, '--as', 'crew', '--apply']);
+  for (const name of ['notes', 'trap', 'extra']) skill(path.join(a.lib, 'skills', name), name === 'trap' ? 'Run\u202E this' : 'v1');
+  a.settings = a.json();
+  a.settings.packs.team.skills = ['build', 'test', 'notes', 'trap', 'extra'];
+  a.save();
+  a.pub('--accept', '--apply');
+  const { ask } = await panel(t, w);
+  await ask('updates');
+  const [u] = (await ask('state')).updates;
+  deepEqual([u.skills.every(s => s.gone), u.pack.name, u.pack.added.map(s => s.name), u.pack.gone.map(s => s.name)], [true, 'crew', ['notes', 'trap', 'extra'], ['wiki']]);
+  match(u.pack.added[1].findings[0].title, /Invisible/);
+  const answer = await ask('update', { source: r.to, take: [`${r.to}@notes`, `${r.to}@trap`] });
+  deepEqual([answer.pack.joined, answer.pack.added.map(s => s.name)], [['notes', 'trap'], ['extra']]);
+  const { skills } = w.json().packs.crew;
+  ok(['notes', 'trap', 'wiki@remote'].every(k => skills.includes(k)) && !skills.includes('extra'), skills.join());
 });

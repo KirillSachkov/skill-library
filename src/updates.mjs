@@ -110,7 +110,7 @@ export function patch(before, after) {
 }
 
 // Takes what was shown. A skill where the same lines were changed on both sides keeps its text,
-// and the merged one waits in a folder until a person finishes it. all: new skills of packs join them too.
+// and the merged one waits in a folder until a person finishes it. all: new skills of packs join them too, every one or those with these addresses.
 export function accept(only, all) {
   const list = shown();
   const ids = Object.keys(list).filter(id => !only || id === only);

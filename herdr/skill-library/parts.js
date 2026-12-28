@@ -37,6 +37,9 @@ export const button = (t, id, label, press, { kind = '', glyph = null, busy = fa
 
 export const pill = (t, text) => h_flex().h(20).px(8).min_w(0).items_center().rounded(10).bg(t.selected).text_size(11.5).text_color(t.muted).child(div().min_w(0).truncate().child(text));
 
+// How a pack stands to the public: { word, waits } from publicOf.
+export const seal = (t, { word, waits }) => h_flex().h(18).px(6).gap(4).flex_none().items_center().rounded(5).bg(t.hover).text_size(11.5).text_color(waits ? t.working : t.muted).child(icon('globe', 11, waits ? t.working : t.muted)).child(word);
+
 // A tab: its label and a line under the one that is on.
 export const tab = (t, id, label, on, press, n = null) =>
   still(h_flex().id(id).h(36).gap(5).flex_none().items_center().border_b(2).border_color(on ? t.foreground : '#00000000').text_color(on ? t.foreground : t.muted).cursor_pointer()).when(on, x => x.font_medium())

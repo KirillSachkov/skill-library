@@ -95,7 +95,7 @@ function judge(row, place) {
   if (!has(skill.ref)) return missing(row, place, there);
   if (!there.length) return absent(row, place);
 
-  const texts = folders(there).map(hash);
+  const texts = folders(there).map(dir => hash(dir));
   const strange = folders(there).filter(p => isEdit(place, name, hash(p), skill.ref, texts));
   if (strange.length) return changed(row, place, strange);
   if (!there.every(p => fits(p, there, row))) return mark(row, 'occupied', null, { stop: true, advice: msg.freePlace() });

@@ -8,10 +8,12 @@ import { findAgents, packageVersion, storage } from '../device.mjs';
 import { files, real, skillAt } from '../files.mjs';
 import { ownFolder, readers } from '../folders.mjs';
 import { canUndo, entries } from '../journal.mjs';
+import { page } from '../github.mjs';
 import { L, lang } from '../lang.mjs';
 import { state as gitOfLibrary } from '../library-git.mjs';
 import { GLOBAL, isPack, PACK, parse } from '../packs.mjs';
 import { gitState, label, pathOf, plan, print } from '../plan.mjs';
+import { standing } from '../publish.mjs';
 import { describe } from '../report.mjs';
 import { RULES, open as findings } from '../scan.mjs';
 import { details, flaws } from '../skill-file.mjs';
@@ -89,7 +91,7 @@ export function state({ lean = false } = {}) {
         size: d.text.length,
         files: files(dir).length,
         flaws: flaws(dir, name),
-        findings: findings(id, dir).map(f => ({ ...f, title: RULES[f.rule][1]() })),
+        findings: findings(id, dir).map(titled),
         needs: config.needs?.[id] ?? [],
         neededBy: act.neededBy(id),
         only: config.only?.[id] ?? null,
@@ -113,16 +115,18 @@ export function state({ lean = false } = {}) {
   // Only now: the global rows are counted in every project.
   for (const t of targets) for (const r of t.rows) delete r.dir;
 
+  const git = gitOfLibrary();
+  const published = new Map(standing(Boolean(git?.own)).map(({ pack, ...far }) => [pack, far]));
   const common = {
     version: packageVersion(),
     lang: lang(),
     days: used.DAYS,
-    library: { path: short(LIB), git: gitOfLibrary() },
+    library: { path: short(LIB), git },
     agents: AGENTS.map(aboutAgent),
     targets,
     skills: [...skills.values()].sort((a, b) => (a.name < b.name ? -1 : 1)),
-    packs: Object.entries(config.packs).map(([id, p]) => ({ id, when: p.when ?? '', skills: p.skills })),
-    updates: Object.entries(shown()).map(([id, u]) => ({ id, ...u, common: u.common ?? null })),
+    packs: Object.entries(config.packs).map(([id, p]) => ({ id, when: p.when ?? '', skills: p.skills, from: p.from ?? null, page: p.from ? page(p.from) : null, publish: published.get(id) ?? null })),
+    updates: Object.entries(shown()).map(([id, u]) => ({ id, ...u, common: u.common ?? null, skills: u.skills.map(withTitles), ...(u.pack && { pack: { ...u.pack, added: u.pack.added.map(withTitles) } }) })),
     clashes: clashes().map(aboutClash),
   };
   if (lean) return common;
@@ -146,6 +150,10 @@ export function state({ lean = false } = {}) {
     rules: Object.values(RULES).map(([level, text]) => ({ level, title: text() })),
   };
 }
+
+// What the check has found, in words.
+const titled = f => ({ ...f, title: RULES[f.rule][1]() });
+const withTitles = x => (x.findings ? { ...x, findings: x.findings.map(titled) } : x);
 
 const texts = new Map();
 function textOf(row, skills) {

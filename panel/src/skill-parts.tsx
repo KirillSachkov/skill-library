@@ -1,7 +1,7 @@
 // A skill in lists: its card, its row and what can be done with it.
 import type { ReactNode } from 'react';
 import { day, L, loads, projects } from './i18n';
-import { authorOf, isGlobal, newsOf, places, projectsOf, versionsOf } from './model';
+import { authorOf, isGlobal, news, newsOf, places, projectsOf, versionsOf } from './model';
 import { Pick, Rename, usePlacing } from './dialogs';
 import { useStore } from './store';
 import type { Loads, Skill } from './types';
@@ -72,7 +72,7 @@ export function SourceSide({ source, full }: { source: string; full?: boolean })
   const { s, go, act } = useStore();
   const x = s.sources.find(y => y.id === source);
   if (!x) return null;
-  if (s.updates.some(u => u.id === source && u.skills.length)) return <button className="tag wait" onClick={() => go('skills', 'updates')}>{L('new version', 'есть новая')}</button>;
+  if (news(s).some(u => u.id === source)) return <button className="tag wait" onClick={() => go('skills', 'updates')}>{L('new version', 'есть новая')}</button>;
   return <><span className={`mono ${full ? '' : 'dim wide-only'}`}>{x.commit}</span>{x.before && <Menu label={L('Version', 'Версия')} items={[{ icon: 'back', text: L(`Back to ${x.before}`, `Вернуть ${x.before}`), run: () => act('updates', { source, back: true }).then(ok => ok && go('skills', 'updates')) }]} />}</>;
 }
 

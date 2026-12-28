@@ -1,10 +1,10 @@
 import { setLang } from './i18n';
 
-// The key comes in the address the command opens and stays in this tab only.
-const fromAddress = location.hash.match(/^#key=([\w-]+)/)?.[1];
+// The key comes in the address the command opens, before the page that was asked for, and stays in this tab only.
+const [, fromAddress, page = ''] = location.hash.match(/^#key=([\w-]+)(?:\/(.*))?$/) ?? [];
 if (fromAddress) {
   sessionStorage.setItem('skl-key', fromAddress);
-  history.replaceState(null, '', location.pathname + '#/');
+  history.replaceState(null, '', `${location.pathname}#/${page}`);
 }
 const key = () => sessionStorage.getItem('skl-key') ?? '';
 

@@ -2,6 +2,7 @@
 //   lag     – what has changed since the last sending, from the library folder alone
 //   prepare – builds the next commit in a temporary folder, says what it holds and what stops it; sends nothing
 //   send    – pushes what was prepared
+//   publication – the whole step for one pack: the mark, its first files, the plan and, when it is agreed to, the sending
 // packs.<pack>.publish in skills.json is the person's decision. published.<address> in the lock is a fact, undo does not touch it:
 //   { pack, commit, number, skills, files, about, next }
 // number – how many commits the repository had with this one: its history is one line, so of two records the greater is the newer.
@@ -12,6 +13,7 @@ import { CACHE_DIR, config, LIB, lock, saveLock } from './config.mjs';
 import { fail } from './errors.mjs';
 import { digest, temporaryDir } from './files.mjs';
 import { create, credentials, look, page, same, slug } from './github.mjs';
+import { decide, exclusive } from './journal.mjs';
 import { L } from './lang.mjs';
 import { state } from './library-git.mjs';
 import { licensesIn, mit } from './licenses.mjs';
@@ -51,8 +53,8 @@ export function lag(pack) {
 export const published = () => Object.keys(config.packs).filter(p => config.packs[p].publish);
 
 // Every published pack with the command that sends what it lacks: "save" works only in a Git of the library's own.
-export function standing() {
-  let own;
+// own: whether it is, when that is known already.
+export function standing(own) {
   return published().map(pack => {
     const far = lag(pack);
     if (far.behind) own ??= Boolean(state()?.own);
@@ -207,21 +209,23 @@ export function due(pack) {
   return job;
 }
 
-// The next commit of the pack. consent: the person has read the findings and lets them out.
+// The next commit of the pack. consent: the person has read the findings and lets them out, all of them or those with these keys.
+// Only a finding that is found again now can be let out.
 // The answer is plain data; git is what send() needs.
 export function prepare(pack, to, { hidden = false, consent = false, author = identity() } = {}) {
   const known = look(to);
   if (known.visibility && known.visibility !== 'private' && hidden)
-    fail(L(`${to} exists and is ${known.visibility}. --private is for a repository the program creates. Make it private on its page, or repeat without --private`, `${to} уже есть, он ${known.visibility === 'public' ? 'публичный' : known.visibility}. --private – для репозитория, который создаёт программа. Сделай его закрытым на его странице или повтори без --private`));
+    fail(L(`${to} exists and is ${known.visibility}. --private is for a repository the program creates. Make it private on its page, or repeat without --private`, `${to} уже есть, он ${known.visibility === 'public' ? 'публичный' : known.visibility}. --private – для репозитория, который создаёт программа. Сделай его закрытым на его странице или повтори без --private`), 'not-private');
   const repo = fetchRepository(to, known);
   const was = recordOf(to);
   // The program writes to an empty repository, or where it has written before.
   if (repo.head && !was) notEmpty(to, repo);
 
   const { dir, places, skills, stops, findings, notes } = build(pack, { to, author });
-  if (consent && findings.some(f => !f.accepted)) {
-    accept(to, findings.filter(f => !f.accepted));
-    for (const f of findings) f.accepted = true;
+  const agreed = findings.filter(f => !f.accepted && (Array.isArray(consent) ? consent.includes(f.key) : consent));
+  if (agreed.length) {
+    accept(to, agreed);
+    for (const f of agreed) f.accepted = true;
   }
 
   // The index begins with the present files, so that Windows keeps their right to be run.
@@ -248,12 +252,13 @@ export function prepare(pack, to, { hidden = false, consent = false, author = id
   const who = { GIT_AUTHOR_NAME: author.name, GIT_AUTHOR_EMAIL: author.email, GIT_COMMITTER_NAME: author.name, GIT_COMMITTER_EMAIL: author.email };
   const commit = message ? repo.run(['commit-tree', next, ...(repo.head ? ['-p', repo.head] : []), '-m', message], { env: who }) : repo.head;
   const open = findings.filter(f => !f.accepted);
+  const visibility = known.exists === false ? (hidden ? 'private' : 'public') : known.visibility;
   return {
     pack,
     to,
     page: page(to),
     create: known.exists === false,
-    visibility: known.exists === false ? (hidden ? 'private' : 'public') : known.visibility,
+    visibility,
     empty: !repo.head,
     branch: repo.branch,
     author,
@@ -266,8 +271,43 @@ export function prepare(pack, to, { hidden = false, consent = false, author = id
     stops,
     notes,
     blocked: Boolean(stops.length || open.length),
+    // Everything a plan promises: the files, where they go, who reads them there and whose name stands on them.
+    print: digest(JSON.stringify([to, next, repo.head, known.exists, visibility, author])),
     git: { repo, commit, gh: known.gh, record: { pack, commit, number: Number(repo.run(['rev-list', '--count', commit])), ...prints(pack) } },
   };
+}
+
+// One pack from the address to the sending. to, hidden, license: as in the command. seen: the print of the plan the person agreed to,
+// another plan is not carried out. The library is written before anything is sent, and only when nothing stands in the way.
+export function publication(pack, { to: named, hidden, license, consent, seen, apply, by }) {
+  const work = () => {
+    const to = destination(pack, named);
+    const author = identity();
+    const created = firstFiles(pack, to, { license, author });
+    const goes = job => Boolean(apply) && !job.blocked && !(seen && seen !== job.print);
+    const { result: job } = decide({ by, what: L(`Pack ${pack}`, `Пак ${pack}`), detail: `→ ${to}`, write: goes }, () => {
+      const job = prepare(pack, to, { hidden, consent, author });
+      config.packs[pack].publish = to;
+      return job;
+    });
+    return { ...job, created, sent: goes(job) && send(job), stale: Boolean(seen && seen !== job.print) };
+  };
+  return apply ? exclusive(work) : work();
+}
+// The pack is no longer sent. Its repository stays as it is.
+export function unmark(pack, { by } = {}) {
+  exclusive(() => decide({ by, what: L(`Pack ${pack}`, `Пак ${pack}`), detail: L('no longer published', 'больше не публикуется') }, () => delete config.packs[pack].publish));
+}
+
+const WORDS = {
+  public: () => L('public, everybody can read it', 'публичный, его прочтёт кто угодно'),
+  private: () => L('private, only you and those you invite can read it', 'закрытый, его видишь ты и те, кого позовёшь'),
+  internal: () => L('internal, your organization can read it', 'внутренний, его видит твоя организация'),
+};
+// Who will read it, in words.
+export function visibilityOf({ create, visibility: v }) {
+  if (create) return L(`There is no such repository yet. It will be created: ${WORDS[v]()}`, `Такого репозитория ещё нет. Он будет создан: ${WORDS[v]()}`);
+  return v ? `${L('The repository is', 'Репозиторий')} ${WORDS[v]?.() ?? v}` : L('Who can read the repository is unknown, look at its page', 'Кто видит репозиторий, программа не знает, посмотри на его странице');
 }
 
 function notEmpty(to, repo) {

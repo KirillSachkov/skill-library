@@ -2,7 +2,6 @@
 import { config } from '../config.mjs';
 import { fail } from '../errors.mjs';
 import { page } from '../github.mjs';
-import { decide, exclusive } from '../journal.mjs';
 import { L } from '../lang.mjs';
 import { ruleText } from '../pack-build.mjs';
 import { table } from '../print.mjs';
@@ -12,37 +11,16 @@ import { msg } from '../texts.mjs';
 export function publish(name, on) {
   if (!config.packs[name]) fail(msg.noPack(name));
   if (on.off) return off(name, on);
-  const work = () => {
-    const to = pub.destination(name, on.to);
-    const author = pub.identity();
-    const created = pub.firstFiles(name, to, { license: on.license, author });
-    // The library is written before anything is sent, and only when nothing stands in the way.
-    const { result: job } = decide({ what: L(`Pack ${name}`, `Пак ${name}`), detail: `→ ${to}`, write: job => Boolean(on.apply) && !job.blocked }, () => {
-      const job = pub.prepare(name, to, { hidden: on.private, consent: on.accept, author });
-      config.packs[name].publish = to;
-      return job;
-    });
-    const sent = Boolean(on.apply) && !job.blocked && pub.send(job);
-    return { ...job, created, sent };
-  };
-  const { git, ...job } = on.apply ? exclusive(work) : work();
+  const { git, stale, ...job } = pub.publication(name, { to: on.to, hidden: on.private, license: on.license, consent: on.accept, apply: on.apply });
   return { code: job.blocked ? 1 : 0, data: { ...job, commit: job.sent ? git.commit : null }, say: () => say(job, on) };
 }
 
-const WORDS = {
-  public: () => L('public, everybody can read it', 'публичный, его прочтёт кто угодно'),
-  private: () => L('private, only you and those you invite can read it', 'закрытый, его видишь ты и те, кого позовёшь'),
-  internal: () => L('internal, your organization can read it', 'внутренний, его видит твоя организация'),
-};
-const visibility = ({ visibility: v }) =>
-  v ? `${L('The repository is', 'Репозиторий')} ${WORDS[v]?.() ?? v}` : L('Who can read the repository is unknown, look at its page', 'Кто видит репозиторий, программа не знает, посмотри на его странице');
-
 function say(job, on) {
   console.log(`${L(`Pack ${job.pack}`, `Пак ${job.pack}`)} → ${job.page}`);
-  if (job.sent) return console.log(`${job.message.split('\n')[0]}\n${L('Sent', 'Отправлено')}: ${job.changes.length}. ${visibility(job)}`);
+  if (job.sent) return console.log(`${job.message.split('\n')[0]}\n${L('Sent', 'Отправлено')}: ${job.changes.length}. ${pub.visibilityOf({ visibility: job.visibility })}`);
   if (!job.blocked && !job.changes.length) return console.log(L('The repository already holds this, nothing to send', 'В репозитории уже лежит то же самое, отправлять нечего'));
 
-  console.log(job.create ? L(`There is no such repository yet. It will be created: ${WORDS[job.visibility]()}`, `Такого репозитория ещё нет. Он будет создан: ${WORDS[job.visibility]()}`) : visibility(job));
+  console.log(pub.visibilityOf(job));
   console.log(L(`The commit is signed by ${job.author.name} <${job.author.email}>: this name and address become public too`, `Коммит подписан: ${job.author.name} <${job.author.email}>. Это имя и адрес тоже станут публичными`));
   if (job.created.length) console.log(L(`The library gets: ${job.created.join(', ')}. To say more in README, edit it there`, `В библиотеке появится: ${job.created.join(', ')}. Рассказать в README больше можно там же`));
   console.log(`\n${L('Skills', 'Скиллы')}: ${job.skills.length}`);
@@ -132,8 +110,7 @@ function sayForeign({ foreign, pack }) {
 
 function off(name, on) {
   const to = config.packs[name].publish ?? fail(L(`The pack ${name} is not published`, `Пак ${name} не опубликован`));
-  const mark = () => delete config.packs[name].publish;
-  if (on.apply) exclusive(() => decide({ what: L(`Pack ${name}`, `Пак ${name}`), detail: L('no longer published', 'больше не публикуется') }, mark));
+  if (on.apply) pub.unmark(name);
   return {
     data: { pack: name, to, off: Boolean(on.apply) },
     say: () => console.log(`${on.apply ? L(`The pack ${name} no longer goes to ${page(to)}`, `Пак ${name} больше не уходит в ${page(to)}`) : L(`The pack ${name} will no longer go to ${page(to)}`, `Пак ${name} перестанет уходить в ${page(to)}`)}. ${L('The repository stays as it is, delete it yourself if you do not need it', 'Репозиторий останется как есть; не нужен – удали его сам')}${on.apply ? '' : `\n${msg.thisIsPlan()}`}`),

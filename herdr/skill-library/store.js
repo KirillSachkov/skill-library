@@ -1,6 +1,6 @@
 // What the tab and its windows know together. Module code runs once for all of them, so this is one copy;
 // `turned` draws all of them anew. Work goes through the tab: what a window has started would end with the window.
-import { exec, openOverlay, run, setShared, shared } from 'herdr';
+import { exec, openOverlay, run, setShared, shared, window } from 'herdr';
 import place from './place.js';
 import { L, speak } from './words.js';
 
@@ -53,7 +53,8 @@ export function accept(folder, answer) {
   return true;
 }
 
-// job: { key, question, data, wish: [name, value], doing, said, done }. doing and said are words for the line under the list; said may ask the answer.
+// job: { key, question, data, wish: [name, value], doing, said, done }. doing and said are words for the line under the list; said may ask the answer
+// and tell more than words: { text, bad, page } with a page of the panel where it is finished.
 export function work(job) {
   if (store.busy.has(job.key)) return;
   store.busy.set(job.key, job);
@@ -85,7 +86,7 @@ export async function drain(cx) {
         if (answer.stale?.length) store.note = { bad: true, text: L('The files have changed meanwhile. Look and press again', 'Файлы тем временем изменились. Посмотри и нажми снова') };
         else {
           const said = typeof job.said === 'function' ? job.said(answer) : job.said;
-          store.note = said ? { text: said, back: job.back } : null;
+          store.note = said ? { ...(typeof said === 'string' ? { text: said } : said), back: job.back } : null;
         }
         job.done?.(answer);
       } catch (e) {
@@ -110,6 +111,13 @@ export async function drain(cx) {
   }
 }
 
+// The big panel in the browser. page: where it opens, as packs/team/publish.
+export const openPanel = page => ask('panel', { page }).catch(e => {
+  store.note = { bad: true, text: e.message };
+  turned();
+});
+export const openLink = url => exec(window()?.platform === 'macos' ? 'open' : 'xdg-open', [url]).catch(() => {});
+
 // To herdr-kit: { what: "file", row: { path } } or { what: "words", row: { text, first } }.
 const please = (what, row) => {
   setShared('kit.do', { what, row, at: Date.now() });
@@ -119,5 +127,5 @@ export const openFile = path => please('file', { path });
 // Not sent: the person may want to add a word. first: a command, it stands before what is written there.
 export const tell = (text, first = false) => please('words', { text, first });
 
-const SIZES = { skill: [760, 600], pack: [600, 560], news: [680, 560], merge: [520, 300], add: [600, 520] };
+const SIZES = { skill: [760, 600], pack: [620, 560], news: [680, 560], merge: [520, 300], add: [600, 520] };
 export const show = (role, props = {}) => openOverlay({ mod: SELF, kind: 'dialog', frame: 'none', width: SIZES[role][0], height: SIZES[role][1], props: { role, ...props } });

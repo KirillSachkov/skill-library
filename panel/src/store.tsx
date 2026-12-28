@@ -10,6 +10,8 @@ type Store = {
   s: State; busy: string | null; uncounted: string | null; path: string[]; go: (...path: string[]) => void; refresh: () => Promise<State>;
   // Runs an action, reads the state again and says what happened. Returns null after an error.
   act: <T = Record<string, never>>(action: string, data?: object, say?: string | ((r: T) => string | null)) => Promise<T | null>;
+  // For a window that shows the answer itself: throws the error, reads the state again when something could have changed.
+  ask: <T>(action: string, data?: object, changes?: boolean) => Promise<T>;
   say: (toast: Toast) => void; dialog: ReactNode; open: (dialog: ReactNode) => void; close: () => void;
 };
 const Context = createContext<Store>(null!);
@@ -34,7 +36,7 @@ export function Provider({ children, empty }: { children: ReactNode; empty: (why
   const say = useCallback((next: Toast) => {
     setToast(next);
     clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => setToast(null), next.bad ? 12000 : 6000);
+    timer.current = window.setTimeout(() => setToast(null), next.bad ? 12000 : Math.max(6000, next.text.length * 90));
   }, []);
   const failed = useCallback((e: unknown) => {
     if (e instanceof NoKey) setProblem(e.message);
@@ -88,7 +90,20 @@ export function Provider({ children, empty }: { children: ReactNode; empty: (why
     }
   }, [failed, go, refresh, say]);
 
-  const store = useMemo(() => ({ s: s!, busy, uncounted, path, go, refresh, act, say, dialog, open: setDialog, close: () => setDialog(null) }), [s, busy, uncounted, path, go, refresh, act, say, dialog]);
+  const ask = useCallback<Store['ask']>(async (action, data = {}, changes) => {
+    setBusy(action);
+    try {
+      return await call<any>(action, data);
+    } catch (e) {
+      if (e instanceof NoKey) setProblem(e.message);
+      throw e;
+    } finally {
+      if (changes) await refresh().catch(failed);
+      setBusy(null);
+    }
+  }, [failed, refresh]);
+
+  const store = useMemo(() => ({ s: s!, busy, uncounted, path, go, refresh, act, ask, say, dialog, open: setDialog, close: () => setDialog(null) }), [s, busy, uncounted, path, go, refresh, act, ask, say, dialog]);
   if (problem || !s) return <>{empty(problem ?? 'load')}</>;
   return (
     <Context.Provider value={store}>
