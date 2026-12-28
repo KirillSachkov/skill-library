@@ -52,6 +52,15 @@ test('the server answers only its own page', async t => {
     equal((await send(at, { method: 'GET' })).code, 404, at);
 });
 
+// A page thinks for a minute between two actions, and the next one must not meet a connection that is just being closed.
+test('the server never closes an idle connection first', async t => {
+  const { send } = await panel(t, world(t));
+  const { headers } = await send('/api/ping');
+  equal(headers.connection, 'keep-alive');
+  // With a time of its own the server would name it: timeout=5.
+  equal(headers['keep-alive'], undefined);
+});
+
 test('the panel opens at once on the page that was named', async t => {
   const w = world(t);
   const child = spawn(process.execPath, [SKL, 'ui', 'packs/team/publish', '--port', '0', '--no-open'], { env: { ...w.env(), SKL_PANEL_KEY: KEY }, stdio: ['ignore', 'pipe', 'ignore'] });
@@ -486,7 +495,7 @@ test('what cannot be let out says how it is solved', async t => {
   w.skl(['pack', 'drop', 'team', 'test', '--apply']);
   const { ask } = await panel(t, w);
   const plan = await ask('packPlan', { id: 'team', to: r.to });
-  deepEqual(plan.stops.map(s => [s.code, s.fix]), [['needs', 'skl pack add team test']]);
+  deepEqual(plan.stops.map(s => [s.code, s.fix]), [['needs', 'skl pack add team test --apply']]);
   equal((await ask('packSend', { id: 'team', to: r.to, print: plan.print })).sent, false);
   w.skl(['pack', 'add', 'team', 'test', '--apply']);
   w.pub('--to', r.to, '--apply');

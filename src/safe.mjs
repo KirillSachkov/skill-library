@@ -2,6 +2,7 @@
 // The one place for both: the command line prints through printable() and json(), the panel and the tab answer through json(),
 // so a description, a file name or an answer of a server cannot command the terminal, turn a line around or carry a password out.
 import { fail } from './errors.mjs';
+import { looksRandom, tokensIn } from './keys.mjs';
 import { L } from './lang.mjs';
 
 // --- Characters
@@ -25,10 +26,16 @@ export const json = (data, space) => JSON.stringify(data, guarded, space).replac
 
 const WITH_NAME = /([a-z][a-z0-9+.-]*:\/\/)([^\s/@"'`<>]*(?:@[^\s/@"'`<>]*)*)@/gi;
 const IN_QUERY = /([a-z][a-z0-9+.-]*:\/\/[^\s"'`<>]*[?&;](?:[\w.-]*[_.-])?(?:token|(?:api|access)?key|secret|passw(?:or)?d|pwd|auth|sig(?:nature)?)=)([^\s&"'`<>]+)/gi;
-// A plain name is allowed: git@host, and services that put the name of the organization there. A long mix with digits is a token.
-const looksSecret = name => /:|%3a/i.test(name) || (name.length >= 20 && /\d/.test(name) && /[a-z]/i.test(name));
+// A plain name is allowed: git@host, and services that put the name of the organization there. A token stands in its place too, and that one is refused.
+export const isSecretName = name => tokensIn(name).length > 0 || (name.length >= 20 && looksRandom(name));
+const looksSecret = name => /:|%3a/i.test(name) || isSecretName(name);
 export const withoutPasswords = text =>
   text.replace(WITH_NAME, (all, scheme, name) => (looksSecret(name) ? `${scheme}***@` : all)).replace(IN_QUERY, '$1***');
+
+// Whether this is the address a person or a window has named: they have seen it with the password hidden, and name it so.
+export const isCalled = (address, said) => address === said || withoutPasswords(address) === said;
+// The same address without the name, the password and what follows the path: what a person can write instead.
+export const withoutUser = address => (holdsPassword(address) ? address.replace(WITH_NAME, '$1').replace(/^([^\s/@:]+:[^\s/]+@)/, '').replace(/:\/\/[^\s@]*@/, '://').replace(/[?;].*$/, '') : address);
 
 const found = text => {
   let there = false;

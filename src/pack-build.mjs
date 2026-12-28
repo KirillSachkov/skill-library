@@ -2,38 +2,40 @@
 // Nothing is written outside that folder.
 import fs from 'node:fs';
 import path from 'node:path';
+import { claimed } from './authors.mjs';
 import { config, lock } from './config.mjs';
 import { digest, files, stat, temporaryDir } from './files.mjs';
 import { L } from './lang.mjs';
+import { slug } from './github.mjs';
 import { hidden, personal, RULES as PERSONAL, search, shownBy } from './leaks.mjs';
 import { isNotice, judge, licensesIn } from './licenses.mjs';
+import { openedAt } from './opened.mjs';
 import { describe, DESCRIPTION, fill, marksOf, ownWords, READMES } from './pack-files.mjs';
 import { recordedAddress } from './packs.mjs';
-import { holdsPassword, visible } from './safe.mjs';
+import { holdsPassword, visible, withoutUser } from './safe.mjs';
 import { isAccepted, RULES as DANGERS, scan } from './scan.mjs';
 import { description, flaws } from './skill-file.mjs';
 import { authorFolders } from './sources.mjs';
-import { authorship, claimed, has, nameOf, outgoing, outgoingPrint, OWN, packDir, PACKS, publicKey, sourceDir, staying } from './store.mjs';
+import { authorship, has, heldBack, isHeld, nameOf, outgoing, outgoingPrint, OWN, packDir, PACKS, publicKey, ruleOf, sourceDir, staying } from './store.mjs';
 
 // The skills of a pack as others will get them: name@public goes out in place of the skill, under its plain name.
 export function members(pack) {
   return config.packs[pack].skills.map(listed => {
     const name = nameOf(listed);
     const open = publicKey(listed);
-    return { name, listed, key: has(open) ? open : listed };
+    return { name, listed, open: has(open), key: has(open) ? open : listed };
   });
 }
-const needsOf = ({ listed, key }) => [...new Set((config.needs?.[key] ?? config.needs?.[listed] ?? []).map(nameOf))].sort();
+const neededBy = ({ listed, key }) => config.needs?.[key] ?? config.needs?.[listed] ?? [];
+const needsOf = m => [...new Set(neededBy(m).map(nameOf))].sort();
 const needsIn = list => Object.fromEntries(list.map(m => [m.name, needsOf(m)]).filter(([, needs]) => needs.length));
 
 // Fingerprints of everything the repository is built from. The library folder is enough, so a comparison is quick and needs no network.
-// open: skills that go out from their text for everybody. When it vanishes one day, the common text must not take its place in silence.
 export function prints(pack) {
   const list = members(pack).filter(m => has(m.key));
   return {
     skills: Object.fromEntries(list.map(m => [m.name, outgoingPrint(sourceDir(m.key), `${OWN}/${m.key}`)])),
     files: packDir(pack) ? outgoingPrint(packDir(pack), `${PACKS}/${pack}`) : null,
-    open: list.filter(m => m.key === publicKey(m.name)).map(m => m.name),
     about: digest(JSON.stringify([pack, config.packs[pack].when ?? '', list.map(m => [m.name, authorship(m.key)?.from ?? null]), needsIn(list)])),
   };
 }
@@ -47,8 +49,8 @@ export const ruleText = rule => (PERSONAL[rule] ?? OTHER[rule] ?? DANGERS[rule][
 
 // { dir, places: file of the repository → its place in the library, skills, stops, findings, notes }
 // A stop is lifted by a change in the library, a finding also by the person's consent.
-// sent: the skills of the last sending, opened: those of them that went out from their public text.
-export function build(pack, { to, author, opened = [], sent = [] }) {
+// Every way out is printed as commands that lead out when they are run as they stand, one after another: tests/ways.test.mjs walks them.
+export function build(pack, { to, author }) {
   const dir = path.join(temporaryDir('skl-pack-'), 'repository');
   fs.mkdirSync(dir);
   const places = new Map();
@@ -61,30 +63,36 @@ export function build(pack, { to, author, opened = [], sent = [] }) {
     findings.push({ rule, file: plainFile, at, line, text: shown, what: said || null, key, accepted: accepted || Object.hasOwn(lock.accepted ?? {}, key) });
   };
 
+  const drop = m => `skl pack drop ${pack} ${m.listed} --apply`;
+  // The copy leaves the pack first: a pack holds one skill under one name.
+  const take = (m, address) => [drop(m), `skl get ${address}`, `skl pack add ${pack} ${address} --apply`].join('; ');
   const list = members(pack);
-  if (!list.length) stop('empty', L('The pack has no skills', 'В паке нет скиллов'), `skl pack add ${pack} <skill>`);
+  if (!list.length) stop('empty', L('The pack has no skills', 'В паке нет скиллов'), L(`skl pack add ${pack} <skill> --apply`, `skl pack add ${pack} <скилл> --apply`));
   const names = new Set(list.map(m => m.name));
-  // The whole skill was renamed or deleted by hand: a newcomer may be the same skill, now with the text that was not for everybody.
-  const orphans = opened.filter(n => !names.has(n) && !has(n));
   const texts = new Map();
   for (const m of list) {
     const other = skills.find(s => s.name === m.name);
     if (other) {
-      if (other.key !== m.key) stop('versions', L(`Two versions of one skill in the pack: ${other.key} and ${m.key}`, `В паке две версии одного скилла: ${other.key} и ${m.key}`), `skl pack drop ${pack} ${m.listed}`);
+      if (other.key !== m.key) stop('versions', L(`Two versions of one skill in the pack: ${other.key} and ${m.key}`, `В паке две версии одного скилла: ${other.key} и ${m.key}`), drop(m));
       continue;
     }
     if (!has(m.key)) {
-      stop('no-skill', L(`The library has no ${m.key}`, `В библиотеке нет ${m.key}`), `skl pack drop ${pack} ${m.listed}`);
+      stop('no-skill', L(`The library has no ${m.key}`, `В библиотеке нет ${m.key}`), drop(m));
       continue;
     }
-    for (const need of needsOf(m)) if (!names.has(need)) stop('needs', L(`${m.name} does not work without ${need}, and the pack does not have it`, `${m.name} не работает без ${need}, а в паке его нет`), `skl pack add ${pack} ${need}`);
-    const about = place(m, { pack, dir, places, stop, find, notes });
+    // Nothing of it is read: neither its name nor its description may come to the public files.
+    if (isHeld(m.key)) {
+      stop('held', heldBack(m.key), L(`take the rule out of ${ruleOf(m.key)}, or leave the skill at home: ${drop(m)}`, `убери правило из ${ruleOf(m.key)} или оставь скилл дома: ${drop(m)}`));
+      continue;
+    }
+    for (const key of neededBy(m)) if (!names.has(nameOf(key))) stop('needs', L(`${m.name} does not work without ${nameOf(key)}, and the pack does not have it`, `${m.name} не работает без ${nameOf(key)}, а в паке его нет`), `skl pack add ${pack} ${key} --apply`);
+    const about = place(m, { drop, dir, places, stop, find, notes, take });
     texts.set(m.name, about.published);
     skills.push(about.skill);
-    const lost = m.key === publicKey(m.name) ? [] : opened.includes(m.name) ? [m.name] : sent.includes(m.name) ? [] : orphans;
-    if (lost.length)
+    const lost = m.open ? null : openedAt(to, m);
+    if (lost)
       find('open', `${OWN}/${m.name}/SKILL.md`, {
-        text: L(`The last time ${lost.join(', ')} went out from ${OWN}/${publicKey(lost[0])}, now ${OWN}/${m.key} would go. Its own text for everybody: skl variant ${m.key} public`, `В прошлый раз ${lost.join(', ')} уходил из ${OWN}/${publicKey(lost[0])}, теперь уйдёт ${OWN}/${m.key}. Сделать отдельный текст для всех: skl variant ${m.key} public`),
+        text: L(`${lost} went out there from ${OWN}/${publicKey(lost)}, now ${OWN}/${m.key} would go. To give it a text for everybody again: skl variant ${m.key} public --apply, then leave in ${OWN}/${publicKey(m.name)} only what is for everybody`, `${lost} уходил туда из ${OWN}/${publicKey(lost)}, теперь уйдёт ${OWN}/${m.key}. Снова сделать отдельный текст для всех: skl variant ${m.key} public --apply, затем оставь в ${OWN}/${publicKey(m.name)} только то, что можно всем`),
         what: m.key,
         print: outgoingPrint(sourceDir(m.key), `${OWN}/${m.key}`),
       });
@@ -101,9 +109,9 @@ export function build(pack, { to, author, opened = [], sent = [] }) {
   }
   const [licenseFile] = mine ? licensesIn(mine).map(f => path.basename(f)) : [];
   const license = { kind: licenseFile ? judge(licensesIn(mine)).kind : null, file: licenseFile ?? 'LICENSE' };
-  if (!licenseFile) stop('license', L(`The pack itself has no license: ${PACKS}/${pack}/LICENSE`, `У самого пака нет лицензии: ${PACKS}/${pack}/LICENSE`), `skl pack publish ${pack} --license MIT`);
+  if (!licenseFile) stop('license', L(`The pack itself has no license: ${PACKS}/${pack}/LICENSE`, `У самого пака нет лицензии: ${PACKS}/${pack}/LICENSE`), `skl pack publish ${pack} --license MIT --apply`);
   for (const s of skills) if (!s.source) s.license ??= license.kind ?? 'custom';
-  fs.writeFileSync(path.join(dir, DESCRIPTION), describe({ name: pack, when: config.packs[pack].when ?? '', skills, needs: needsIn(list) }));
+  fs.writeFileSync(path.join(dir, DESCRIPTION), describe({ name: pack, when: config.packs[pack].when ?? '', skills, needs: needsIn(list.filter(m => texts.has(m.name))) }));
   places.set(DESCRIPTION, `skills.json, ${pack}`);
   for (const [file, lang] of Object.entries(READMES)) {
     const at = path.join(dir, file);
@@ -119,7 +127,7 @@ export function build(pack, { to, author, opened = [], sent = [] }) {
   const some = (files, n = 8) => `${files.slice(0, n).map(visible).join(', ')}${files.length > n ? L(` and ${files.length - n} more`, ` и ещё ${files.length - n}`) : ''}`;
   const left = [...(mine ? staying(mine, `${PACKS}/${pack}`) : []), ...skills.flatMap(s => staying(sourceDir(s.key), `${OWN}/${s.key}`))];
   if (left.length) notes.push(L(`These files stay on this computer, because Git ignores them or because they hold keys, like .env: ${some(left)}`, `Эти файлы останутся на этом компьютере: их не берёт Git, или в них лежат ключи, как в .env: ${some(left)}`));
-  const who = personal({ to, author, names: [pack, ...names], sources: skills.map(s => s.source).filter(s => s && !isClosed(s)) });
+  const who = personal({ to, author, names: [pack, ...names], sources: skills.map(s => s.source).filter(s => s && !holdsPassword(s)) });
   const blind = lookAll({ dir, places, published: new Map([...texts].map(([name, text]) => [name, shownBy(text, who)])), mine, pack, skills, find }, who);
   if (blind.length) notes.push(L(`The program does not look inside PDF, Office files, archives, pictures and other binary files. Look at them yourself: ${some(blind, 12)}`, `Внутрь PDF, файлов Office, архивов, картинок и других двоичных файлов программа не смотрит. Посмотри их сам: ${some(blind, 12)}`));
   const { projects, user } = who.skipped;
@@ -128,11 +136,15 @@ export function build(pack, { to, author, opened = [], sent = [] }) {
   return { dir, places, skills, stops, findings, notes };
 }
 
-// An address nobody else could open, or one that would give a password away: it must not come to README and to the description of the pack.
-const isClosed = source => /^file:/i.test(source) || holdsPassword(source);
+// A folder of this computer must not come to README and to the description of the pack, and neither must a password.
+const isLocal = source => /^file:/i.test(source);
+
+// What to call it by instead: without the password, and owner/repo when it is on GitHub.
+const openAddress = source => slug(withoutUser(source)) ?? withoutUser(source);
 
 // One skill with the license of its author.
-function place({ name, key }, { pack, dir, places, stop, find, notes }) {
+function place(m, { drop, dir, places, stop, find, notes, take }) {
+  const { name, key } = m;
   const from = sourceDir(key);
   const at = `${OWN}/${name}`;
   for (const file of outgoing(from, `${OWN}/${key}`)) {
@@ -143,18 +155,18 @@ function place({ name, key }, { pack, dir, places, stop, find, notes }) {
   if (flaw) notes.push(L(`Some agents will skip ${key}: ${flaw}`, `Часть агентов пропустит ${key}: ${flaw}`));
   const skill = { name, key, from: null, source: null, license: null, notice: null, description: description(from) ?? '' };
   const origin = authorship(key);
-  if (!origin) {
-    const by = claimed(key);
-    if (by)
-      find('author', `${at}/SKILL.md`, {
-        text: by.sure
-          ? L(`${key} was copied from ${by.from}. Take it from the author: skl get ${by.from}. Or let it out if you may pass it on`, `${key} скопирован у ${by.from}. Возьми его у автора: skl get ${by.from}. Или выпусти, если его можно передавать другим`)
-          : L(`Nobody knows where ${key} came from, and the library has a skill with this name by ${by.from}. If it is the same one, take it from the author: skl get ${by.from}. If it is yours, or you may pass it on, let it out`, `Откуда взялся ${key}, неизвестно, а в библиотеке есть скилл с этим именем от ${by.from}. Если это он, возьми его у автора: skl get ${by.from}. Если он твой или его можно передавать другим, выпусти`),
-        what: by.from,
-        print: by.from,
-      });
-    if (by?.sure) Object.assign(skill, { from: by.from, source: recordedAddress(by.from).source });
-    skill.doubt = by && !by.sure ? recordedAddress(by.from).source : null;
+  const local = origin && isLocal(recordedAddress(origin.from).source);
+  if (!origin || local) {
+    // By the person's word a skill from a folder is his own, and then the folder is named nowhere.
+    const by = local ? { from: origin.from, sure: false } : claimed(key);
+    if (by) {
+      const { source, name: theirName } = recordedAddress(by.from);
+      const open = isLocal(source) ? null : openAddress(source);
+      const commands = take(m, open ? `${open}@${theirName}` : L('owner/repo@name', 'владелец/репозиторий@имя'));
+      find('author', `${at}/SKILL.md`, { text: open ? copiedText(key, by, commands) : localText(key, by.from, commands, local), what: by.from, print: by.from });
+      if (open && by.sure) Object.assign(skill, { from: `${open}@${theirName}`, source: open });
+      skill.doubt = by.sure ? null : open;
+    }
     // A license inside a skill of the person's own may mean that somebody else wrote it.
     const own = licensesIn(from);
     if (own.length) judgeLicense(own.map(f => [f, `${at}/${path.basename(f)}`]), skill, null, find);
@@ -162,12 +174,16 @@ function place({ name, key }, { pack, dir, places, stop, find, notes }) {
   }
   const { source, name: theirName } = recordedAddress(origin.from);
   Object.assign(skill, { from: origin.from, source });
-  if (isClosed(source))
+  if (holdsPassword(source)) {
+    const commands = take(m, `${openAddress(source)}@${theirName}`);
     stop(
       'closed-author',
-      L(`${name} came from an address that others cannot open or must not see: ${source}. It would be written into README and ${DESCRIPTION}`, `${name} пришёл с адреса, который другие не откроют или не должны видеть: ${source}. Он попал бы в README и ${DESCRIPTION}`),
-      L(`take the skill from the public repository of its author: skl get owner/repo@${theirName}, or: skl pack drop ${pack} ${name}`, `возьми скилл из публичного репозитория автора: skl get владелец/репозиторий@${theirName}, или убери: skl pack drop ${pack} ${name}`),
+      L(`${name} came from an address with a password or a token in it: ${source}. It would be written into README and ${DESCRIPTION}`, `${name} пришёл с адреса, в котором стоит пароль или токен: ${source}. Он попал бы в README и ${DESCRIPTION}`),
+      L(`take it by the address without the password: ${commands}`, `возьми его по адресу без пароля: ${commands}`),
     );
+    // Nothing is asked there: the password may be an old one, and the person needs the way out, not the error.
+    return { skill: { ...skill, license: 'custom' }, published: '' };
+  }
   const commit = origin.commit ?? lock.sources[source];
   const { repo, skill: theirs } = authorFolders(source, commit, theirName);
   // The license inside the skill is stronger than the one of the whole repository.
@@ -177,11 +193,19 @@ function place({ name, key }, { pack, dir, places, stop, find, notes }) {
       copy(path.join(folder, file), path.join(dir, at, file));
       if (!places.has(`${at}/${file}`)) places.set(`${at}/${file}`, `${source}: ${file}`);
     }
-  const none = () => stop('no-license', L(`${name} by ${source}: no license that lets others pass it on`, `${name}, автор ${source}: нет лицензии, по которой его можно передавать другим`), L(`ask the author for one, or: skl pack drop ${pack} ${name}`, `попроси её у автора или убери скилл: skl pack drop ${pack} ${name}`));
+  const none = () => stop('no-license', L(`${name} by ${source}: no license that lets others pass it on`, `${name}, автор ${source}: нет лицензии, по которой его можно передавать другим`), L(`ask the author for one, or: ${drop(m)}`, `попроси её у автора или убери скилл: ${drop(m)}`));
   judgeLicense(licenses.map(f => [f, `${at}/${path.basename(f)}`]), skill, none, find);
   const published = [...new Set([...files(theirs).map(f => path.join(theirs, f)), ...licensesIn(repo)])].filter(f => stat(f).isFile()).map(f => fs.readFileSync(f)).filter(body => !body.includes(0)).map(String).join('\n');
   return { skill, published };
 }
+
+const copiedText = (key, { from, sure }, commands) =>
+  sure
+    ? L(`${key} was copied from ${from}. Take it from the author: ${commands}. Or let it out if you may pass it on`, `${key} скопирован у ${from}. Возьми его у автора: ${commands}. Или выпусти, если его можно передавать другим`)
+    : L(`Nobody knows where ${key} came from, and its text is much like ${from}. If it is the same skill, take it from the author: ${commands}. If it is yours, or you may pass it on, let it out`, `Откуда взялся ${key}, неизвестно, а его текст очень похож на ${from}. Если это тот же скилл, возьми его у автора: ${commands}. Если он твой или его можно передавать другим, выпусти`);
+const localText = (key, from, commands, itself) =>
+  (itself ? L(`${key} came from a folder of this computer: ${from}`, `${key} пришёл из папки на этом компьютере: ${from}`) : L(`Nobody knows where ${key} came from, and its text is much like a skill from a folder of this computer: ${from}`, `Откуда взялся ${key}, неизвестно, а его текст очень похож на скилл из папки на этом компьютере: ${from}`)) +
+  L(`. If it is yours, let it out: it goes as your own, and the folder is named nowhere. If somebody else wrote it, take it from the author's repository: ${commands}`, `. Если он твой, выпусти: он уйдёт как твой собственный, а папка не названа нигде. Если его написал другой, возьми скилл из репозитория автора: ${commands}`);
 
 // refuse: what to do when the author keeps every right. Without it a person is asked, as about a license nobody knows.
 function judgeLicense(list, skill, refuse, find) {

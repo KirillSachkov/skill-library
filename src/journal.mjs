@@ -67,8 +67,10 @@ function alive(pid) {
 
 // --- What a decision may change
 
-const GROUPS = { config: ['packs', 'projects', 'needs', 'only', 'sources'], lock: ['sources', 'before', 'skipped', 'accepted', 'origins', 'authors'] };
+const GROUPS = { config: ['packs', 'projects', 'needs', 'only', 'sources'], lock: ['sources', 'before', 'skipped', 'accepted', 'origins', 'authors', 'doubts', 'opened'] };
 const WHOLE = ['global'];
+// What a repository has got does not wait for undo: such a record comes back only when no sending has changed it since.
+const isFact = key => key.startsWith('lock/opened/');
 const files = () => ({ config, lock });
 
 // Settings by their keys, the text of every skill and the files of every published pack by their fingerprints.
@@ -141,7 +143,7 @@ export function undo(id, by) {
   if (!entry || !canUndo(entry))
     fail(id ? L(`Operation ${id} cannot be undone`, `Операцию ${id} нельзя вернуть`) : L('Nothing to undo', 'Возвращать нечего'));
   const now = snapshot();
-  const later = entry.changes.find(c => now[c.key] !== c.after);
+  const later = entry.changes.find(c => now[c.key] !== c.after && !isFact(c.key));
   if (later) {
     const other = all.findLast(e => e.id > entry.id && e.changes?.some(c => c.key === later.key));
     const name = other ? `${other.id} – ${other.what} ${other.detail}`.trim() : later.key.startsWith('pack/') ? later.key.replace('pack/', 'packs/') : 'skills.json';
@@ -149,7 +151,7 @@ export function undo(id, by) {
       L(`This was changed later: ${name}. Undo that first`, `Это уже менялось позже: ${name}. Сначала верни более позднее`),
     );
   }
-  for (const c of entry.changes) put(c.key, c.before);
+  for (const c of entry.changes) if (now[c.key] === c.after) put(c.key, c.before);
   validate();
   writeStaged();
   saveConfig();

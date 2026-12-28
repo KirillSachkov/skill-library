@@ -67,6 +67,15 @@ export function asideSkills(target) {
   return found;
 }
 
+// Where the skill lies in a place, a link that leads nowhere too: one path for each folder on the disk, real copies first.
+// looked – folders the library fills, aside – those it puts nothing into.
+export function copiesIn(target, name) {
+  const dirs = new Map([mainFolder(target.root), ...linkFolders(target).map(f => f.dir)].filter(real).reverse().map(dir => [real(dir), dir]));
+  const looked = [...dirs.values()].reverse().map(dir => path.join(dir, name)).filter(stat);
+  const isLink = p => stat(p).isSymbolicLink();
+  return { looked: [...looked.filter(p => !isLink(p)), ...looked.filter(isLink)], aside: asideSkills(target).get(name) ?? [] };
+}
+
 // How a person calls the folder of skills where the copy lies: from the home folder or from the project.
 export const folderName = (target, p) => (target.id === 'global' ? short(path.dirname(p)) : path.relative(target.root, path.dirname(p)).split(path.sep).join('/'));
 

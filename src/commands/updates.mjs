@@ -4,6 +4,7 @@ import { fail } from '../errors.mjs';
 import { decide, exclusive } from '../journal.mjs';
 import { L } from '../lang.mjs';
 import { sayFindings } from '../print.mjs';
+import { isCalled } from '../safe.mjs';
 import { msg } from '../texts.mjs';
 import * as updates from '../updates.mjs';
 
@@ -31,7 +32,7 @@ export function update([source], on) {
   return {
     data: { updates: list, failed },
     say() {
-      for (const s of Object.keys(lock.sources)) if (!list[s] && (!source || s === source) && !failed.some(f => f.source === s)) console.log(`${s}: ${msg.noNewVersions()}`);
+      for (const s of Object.keys(lock.sources)) if (!list[s] && (!source || isCalled(s, source)) && !failed.some(f => f.source === s)) console.log(`${s}: ${msg.noNewVersions()}`);
       for (const f of failed) console.log(`${f.source}: ${f.why}`);
       for (const [name, u] of Object.entries(list)) {
         console.log(u.common ? `\n${name}: ${L(`${u.common} has changed`, `изменился ${u.common}`)}` : `\n${name}: ${u.from.slice(0, 8)} → ${u.to.slice(0, 8)}`);

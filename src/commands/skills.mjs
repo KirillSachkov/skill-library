@@ -4,9 +4,10 @@ import os from 'node:os';
 import path from 'node:path';
 import * as act from '../actions.mjs';
 import { titleOf } from '../apply.mjs';
+import { sourceAt } from '../authors.mjs';
 import * as catalog from '../catalog.mjs';
 import { title } from '../clients.mjs';
-import { lock, rootOf, saveLock, short, USER } from '../config.mjs';
+import { lock, saveLock, short } from '../config.mjs';
 import { checkAgents } from '../device.mjs';
 import { fail } from '../errors.mjs';
 import { hash, stat } from '../files.mjs';
@@ -88,6 +89,8 @@ export function create([name], on) {
   };
 }
 
+const sayAuthor = source => source && console.log(L(`It came from ${source}. To follow the author instead: skl get ${source}`, `Он пришёл от ${source}. Чтобы следить за автором: skl get ${source}`));
+
 // sync takes the skills of a project by itself. Here the person names one: it is taken now, committed or not.
 export function adopt([only, name], on) {
   if (only && !name) return adoptFolder(only, on);
@@ -95,13 +98,13 @@ export function adopt([only, name], on) {
   if (!id || !name) fail(L('Name a project and its skill: skl adopt <project> <skill>', 'Назови проект и его скилл: skl adopt <проект> <скилл>'));
   const from = act.local(id, name, on.from);
   const lines = act.outward(from);
-  const source = act.knownSource(rootOf(id) ?? USER, name);
+  const source = sourceAt(from, name);
   const say = () => {
     if (lines.length) {
       console.log(L('These lines lead outside the skill folder, they will not work in other places:', 'Эти строки ведут за пределы папки скилла, в других местах они не сработают:'));
       lines.forEach(l => console.log(`  ${l}`));
     }
-    if (source) console.log(L(`It came from ${source}. To follow the author instead: skl get ${source}@${name}`, `Он пришёл из ${source}. Чтобы следить за автором: skl get ${source}@${name}`));
+    sayAuthor(source);
   };
   const data = { project: id, name, from, outward: lines, source };
   const answer = change({ on, what: name, detail: L(`from ${titleOf(id)} to the library`, `из ${titleOf(id)} в библиотеку`), undo: false, concerns: (t, n) => t.id === id && n === name }, () => act.adopt(id, name, on.from));
@@ -114,11 +117,13 @@ function adoptFolder(folder, on) {
   const { from, name } = act.outside(folder);
   const left = act.leftBehind(from, name);
   const findings = scan.open(name, from);
+  const source = sourceAt(from, name);
   const about = () => {
+    sayAuthor(source);
     if (left.length) console.log(L(`Other files of the folder are not taken: ${left.slice(0, 5).join(', ')}${left.length > 5 ? ` and ${left.length - 5} more` : ''}`, `Остальные файлы папки не берутся: ${left.slice(0, 5).join(', ')}${left.length > 5 ? ` и ещё ${left.length - 5}` : ''}`));
     sayFindings(findings);
   };
-  const data = { name, from, left, findings };
+  const data = { name, from, left, findings, source };
   if (!on.apply) return { data, say: () => (console.log(L(`${short(from)} → skills/${name}, the folder stays`, `${short(from)} → skills/${name}, папка останется`)), about(), console.log(again())) };
   exclusive(() => decide({ what: name, detail: L('to the library', 'в библиотеку') }, () => act.takeFolder(from, name)));
   return { data, say: () => (about(), console.log(L(`In the library. Install it: skl add <target> ${name}`, `В библиотеке. Поставить: skl add <цель> ${name}`))) };
@@ -130,9 +135,10 @@ export function rename([from, to], on) {
   const key = act.skillRef(from);
   if (!act.goodName(to)) fail(`${to}: ${msg.badName()}`);
   const answer = change({ on, what: key, detail: `→ ${to}` }, () => act.rename(key, to));
-  const { mentions, along } = answer.result;
-  const goes = () => along && console.log(L(`The text for everybody goes along: skills/${publicKey(key)} → skills/${along}`, `Текст для всех переименуется вместе с ним: skills/${publicKey(key)} → skills/${along}`));
-  return { ...answer, data: { ...answer.data, mentions, along }, say: () => (goes(), answer.say(), sayMentions(mentions)) };
+  const { mentions, along, copied } = answer.result;
+  const way = `skills/${publicKey(key)} → skills/${along}`;
+  const goes = () => along && console.log(copied ? L(`The text for everybody is copied: ${way}. The other versions of ${key.split('@')[0]} keep theirs`, `Текст для всех скопируется: ${way}. У остальных версий ${key.split('@')[0]} он останется`) : L(`The text for everybody goes along: ${way}`, `Текст для всех переименуется вместе с ним: ${way}`));
+  return { ...answer, data: { ...answer.data, mentions, along, copied }, say: () => (goes(), answer.say(), sayMentions(mentions)) };
 }
 
 export function remove([item], on) {

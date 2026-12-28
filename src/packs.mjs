@@ -24,8 +24,8 @@ export const nameIn = key => parse(key).name;
 // --- A skill in its author's repository: owner/repo@name
 
 export const isAddress = text => /[/:]/.test(text) && text.includes('@') && !isPack(text);
-// By the person or in skills.json, where a password is refused. An address in the lock may be older than that rule:
-// it goes on working, and everything that prints hides the password.
+// By the person: a password is refused. An address that is written down already, by hand or before that rule, goes on working:
+// everything that prints hides the password, and "skl status" says how to take it out (cures() of src/publish.mjs).
 export function address(text) {
   refusePassword(text);
   return recordedAddress(text);
@@ -80,8 +80,8 @@ export function validate() {
       bad(`"${name}" cannot be a pack name: use a–z, 0–9 and hyphens`, `«${name}» не подходит как имя пака: нужны a–z, 0–9 и дефисы`);
     if (!Array.isArray(pack.skills)) bad(`pack ${name} has no "skills" list`, `у пака ${name} нет списка skills`);
     pack.skills.forEach(parse);
-    if (pack.from !== undefined) typeof pack.from === 'string' ? address(`${pack.from}@x`) : bad(`pack ${name}: "from" is the address of its author's repository`, `пак ${name}: from – адрес репозитория его автора`);
-    if (pack.publish !== undefined) typeof pack.publish === 'string' ? address(`${pack.publish}@x`) : bad(`pack ${name}: "publish" is the address of its repository`, `пак ${name}: publish – адрес его репозитория`);
+    if (pack.from !== undefined) typeof pack.from === 'string' ? recordedAddress(`${pack.from}@x`) : bad(`pack ${name}: "from" is the address of its author's repository`, `пак ${name}: from – адрес репозитория его автора`);
+    if (pack.publish !== undefined) typeof pack.publish === 'string' ? recordedAddress(`${pack.publish}@x`) : bad(`pack ${name}: "publish" is the address of its repository`, `пак ${name}: publish – адрес его репозитория`);
   }
   if (config.private !== undefined && !(Array.isArray(config.private) && config.private.every(w => typeof w === 'string')))
     bad('"private" must be a list of words', 'private должен быть списком слов');

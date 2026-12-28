@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { knownSource } from './authors.mjs';
 import { ALL, alsoOf, detected, folderOf } from './clients.mjs';
 import * as cfg from './config.mjs';
 import { fail } from './errors.mjs';
@@ -12,7 +13,6 @@ import { keepEverything, migrate, moveOwn } from './migrate.mjs';
 import { targets } from './packs.mjs';
 import { git, plainUrl, remoteOf, url } from './sources.mjs';
 import { draft, OWN, ownDir, stage, writeStaged } from './store.mjs';
-import { knownSource } from './actions.mjs';
 
 export const PACKAGE = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 // The managing skill: it teaches the agents to use the program.

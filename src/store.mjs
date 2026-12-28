@@ -7,6 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { CACHE_DIR, DEVICE_DIR, LIB, lock } from './config.mjs';
 import { fail } from './errors.mjs';
 import { files, hash, normal, real, skillAt, stat, temporaryDir } from './files.mjs';
+import { L } from './lang.mjs';
 import { msg } from './texts.mjs';
 
 export const OWN = 'skills';
@@ -108,19 +109,35 @@ function ask(dir, args) {
   const run = spawnSync('git', ['ls-files', '-o', '-i', '-z', '--exclude-standard', ...args], { cwd: dir, encoding: 'utf8', maxBuffer: 1 << 26 });
   return run.status || run.error ? [] : run.stdout.split('\0').filter(Boolean);
 }
+// The rules alone, for files the library's Git does not see by itself: those of a skill with a Git of its own.
+function byRules(names) {
+  const run = spawnSync('git', ['check-ignore', '--no-index', '-z', '--stdin'], { cwd: LIB, encoding: 'utf8', input: names.join('\0'), maxBuffer: 1 << 26 });
+  return run.status || run.error ? [] : run.stdout.split('\0').filter(Boolean);
+}
 // place: where the folder stands in the library, skills/wiki.
 function ignoredIn(place) {
   const at = path.join(LIB, place);
-  // Git of the library sees nothing inside a folder with a Git of its own or behind a link: that Git is asked.
-  const own = stat(at)?.isSymbolicLink() || Boolean(stat(path.join(at, '.git')));
+  const link = Boolean(stat(at)?.isSymbolicLink());
+  // Git of the library sees nothing inside a folder with a Git of its own or behind a link: that Git is asked too.
+  const own = link || Boolean(stat(path.join(at, '.git')));
   const key = own ? place : '';
-  if (!ignored.has(key)) {
-    const list = own ? ask(real(at) ?? at, ['--', '.']) : ask(LIB, ['--', 'skills.json', OWN, PACKS]);
-    // Where Git ignores the whole folder, it says nothing about its files.
-    const whole = own ? files(at).every(f => list.includes(f)) : list.includes('skills.json');
-    ignored.set(key, new Set(whole ? [] : list.map(f => (own ? `${place}/${f}` : f).normalize('NFC'))));
-  }
+  if (!ignored.has(key)) ignored.set(key, new Set((own ? ofOwnGit(at, place, link) : ofLibrary()).map(f => f.normalize('NFC'))));
   return ignored.get(key);
+}
+// Where Git ignores the whole library, it says nothing about its files.
+function ofLibrary() {
+  const list = ask(LIB, ['--', 'skills.json', OWN, PACKS]);
+  return list.includes('skills.json') ? [] : list;
+}
+function ofOwnGit(at, place, link) {
+  const all = files(at);
+  const theirs = ask(real(at) ?? at, ['--', '.']);
+  // A link may lead into a folder that its project ignores whole.
+  const own = link && all.every(f => theirs.includes(f)) ? [] : theirs;
+  // Git answers nothing about a path behind a link, so another name stands in its place.
+  const asked = link ? `${place}.link` : place;
+  const list = byRules(['skills.json', ...all.map(f => `${asked}/${f}`)]);
+  return [...own.map(f => `${place}/${f}`), ...(list.includes('skills.json') ? [] : list.map(f => place + f.slice(asked.length)))];
 }
 const stays = place => {
   const list = ignoredIn(place);
@@ -132,6 +149,27 @@ export function outgoing(dir, place) {
   return files(dir).filter(f => !stay(f));
 }
 export const staying = (dir, place) => files(dir).filter(stays(place)).map(f => `${place}/${f}`);
+// A copy of a skill without what stays: for a text that is going to leave.
+export function shared(key, name = key) {
+  const from = sourceDir(key);
+  const stay = stays(`${OWN}/${key}`);
+  if (stay('SKILL.md')) fail(heldBack(key));
+  const out = draft(name, from);
+  for (const f of files(out).filter(stay)) fs.rmSync(path.join(out, f));
+  return out;
+}
+export const isHeld = key => stays(`${OWN}/${key}`)('SKILL.md');
+export const heldBack = key => L(`Git of the library ignores ${OWN}/${key}/SKILL.md, so the skill cannot leave this computer`, `Git библиотеки не берёт ${OWN}/${key}/SKILL.md, поэтому скилл не может уйти с этого компьютера`);
+// Where the rule is written that keeps the file: .gitignore:3.
+export function ruleOf(key) {
+  const at = ownDir(key);
+  for (const [cwd, file] of [[LIB, `${OWN}/${key}/SKILL.md`], [real(at) ?? at, 'SKILL.md']]) {
+    const run = spawnSync('git', ['check-ignore', '-v', '--no-index', file], { cwd, encoding: 'utf8' });
+    const [, rule] = run.stdout?.match(/^(.+:\d+):.*\t/) ?? [];
+    if (rule) return cwd === LIB ? rule : `${OWN}/${key}/${rule}`;
+  }
+  return '.gitignore';
+}
 // The fingerprint of what leaves.
 export const outgoingPrint = (dir, place) => hash(dir, outgoing(dir, place));
 
@@ -267,15 +305,11 @@ export function authorOf(key) {
   const from = authorship(key)?.from;
   return from ? from.slice(0, from.lastIndexOf('@')) : null;
 }
-// The author of a skill the library does not follow, so nobody knows whether the person may pass it on: { from, sure } or null.
-// sure: the lock of "npx skills" named him when the copy was taken. Otherwise a namesake in the library has an author, and this may be his text too.
-export function claimed(key) {
-  if (authorship(key)) return null;
-  let at = key;
-  for (let left = 9; lock.origins[at]?.from && left; left--) at = lock.origins[at].from;
-  if (lock.authors?.[at]) return { from: lock.authors[at], sure: true };
-  const twin = keys().find(k => nameOf(k) === nameOf(key) && authorship(k));
-  return twin ? { from: authorship(twin).from, sure: false } : null;
+// The skill and the skills of the library it is a version of, up to the first one.
+export function line(key) {
+  const all = [key];
+  for (let from = lock.origins[key]?.from; from && !from.includes('/') && !all.includes(from); from = lock.origins[from]?.from) all.push(from);
+  return all;
 }
 // The version of a skill that a published pack takes instead of the skill itself.
 export const PUBLIC = 'public';

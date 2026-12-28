@@ -9,6 +9,7 @@ import { hash, writeJson } from './files.mjs';
 import { follow, news } from './foreign.mjs';
 import { L } from './lang.mjs';
 import { recordedAddress } from './packs.mjs';
+import { isCalled } from './safe.mjs';
 import { open as findings } from './scan.mjs';
 import { fetchSource, head, reason, skillsIn, withNotices } from './sources.mjs';
 import { current, draft, has, keys, merge, openClash, sourceDir, stage, version } from './store.mjs';
@@ -34,15 +35,17 @@ const behind = () =>
     .map(key => ({ key, from: lock.origins[key]?.from, base: lock.origins[key]?.base }))
     .filter(v => v.from && !v.from.includes('/') && v.base && has(v.from) && current(v.from) !== v.base);
 
+// only: an address as it is written or as it is shown, with a password hidden, or the key of a version.
+const called = only => Object.keys(lock.sources).filter(source => isCalled(source, only));
 // Compares every source with its latest version and remembers what was shown.
 export function look(only, back) {
   const versions = behind().filter(v => !only || v.key === only);
-  if (only && !lock.sources[only] && !has(only)) fail(msg.noSource(only, Object.keys(lock.sources).join(', ')));
-  if (back && !lock.before[only]) fail(only ? msg.noPrevious(only) : msg.nameSource());
+  if (only && !called(only).length && !has(only)) fail(msg.noSource(only, Object.keys(lock.sources).join(', ')));
+  if (back && !(only && called(only).some(source => lock.before[source]))) fail(only ? msg.noPrevious(only) : msg.nameSource());
   const list = shown();
   const failed = [];
   for (const [source, from] of Object.entries(lock.sources)) {
-    if (only && source !== only) continue;
+    if ((only && !isCalled(source, only)) || (back && !lock.before[source])) continue;
     delete list[source];
     try {
       const to = back ? lock.before[source] : head(source);
@@ -59,7 +62,7 @@ export function look(only, back) {
   }
   save(list);
   const seen = shown();
-  return { list: Object.fromEntries(Object.entries(seen).filter(([id]) => !only || id === only)), failed };
+  return { list: Object.fromEntries(Object.entries(seen).filter(([id]) => !only || isCalled(id, only))), failed };
 }
 
 // Whether the person has edited the skill and whether both changes fit together.
@@ -116,7 +119,7 @@ export function patch(before, after) {
 // and the merged one waits in a folder until a person finishes it. all: new skills of packs join them too, every one or those with these addresses.
 export function accept(only, all) {
   const list = shown();
-  const ids = Object.keys(list).filter(id => !only || id === only);
+  const ids = Object.keys(list).filter(id => !only || isCalled(id, only));
   if (!ids.length) fail(L('Look at the changes first: skl update', 'Сначала посмотри изменения: skl update'));
   const clash = [];
   const packs = [];
@@ -151,7 +154,9 @@ export function accept(only, all) {
   return { ids, clash, packs };
 }
 
-export function skip(id) {
-  const update = shown()[id] ?? fail(L('Look at the changes first: skl update', 'Сначала посмотри изменения: skl update'));
-  lock.skipped = { ...lock.skipped, [id]: update.to };
+export function skip(only) {
+  const ids = Object.keys(shown()).filter(id => isCalled(id, only));
+  if (!ids.length) fail(L('Look at the changes first: skl update', 'Сначала посмотри изменения: skl update'));
+  const list = shown();
+  lock.skipped = { ...lock.skipped, ...Object.fromEntries(ids.map(id => [id, list[id].to])) };
 }
