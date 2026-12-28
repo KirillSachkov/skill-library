@@ -15,8 +15,10 @@ import { L } from '../lang.mjs';
 import { isAddress, isMinus, targetId } from '../packs.mjs';
 import { gitNote, label, plan } from '../plan.mjs';
 import { advise, table } from '../print.mjs';
+import { standing } from '../publish.mjs';
 import { report } from '../report.mjs';
 import { found, sayFound } from './found.mjs';
+import { sayStanding } from './publish.mjs';
 import { details } from '../skill-file.mjs';
 import { clashes, nameOf, PUBLIC } from '../store.mjs';
 import { msg } from '../texts.mjs';
@@ -28,7 +30,7 @@ export function status([only], on) {
   return {
     code: on.check && !clean ? 1 : 0,
     get data() {
-      return { ...report(only), clean, found: found(), ...(here && { notInLibrary: here }) };
+      return { ...report(only), clean, found: found(), ...(!only && { published: standing() }), ...(here && { notInLibrary: here }) };
     },
     say() {
       for (const { target: t, exists, rows } of places) {
@@ -50,6 +52,7 @@ export function status([only], on) {
       const absent = places.filter(p => !p.exists).map(p => label(p.target));
       const rest = absent.length ? L(` Not on this computer: ${absent.join(', ')}.`, ` Нет на этом компьютере: ${absent.join(', ')}.`) : '';
       console.log(`\n${clean ? L('Everything matches the library.', 'Всё совпадает с библиотекой.') + rest : L('There are differences. Plan: skl sync', 'Есть расхождения. План: skl sync')}`);
+      if (!only) sayStanding(standing());
       const past = only && only !== 'global' ? [] : found();
       if (past.length) sayFound(past);
       if (here) console.log(L(`This project is not in the library: ${short(here)}. Add it: skl add ${short(here)} [pack or skill]`, `Этого проекта нет в библиотеке: ${short(here)}. Добавить: skl add ${short(here)} [пак или скилл]`));

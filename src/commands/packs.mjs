@@ -5,16 +5,17 @@ import { config } from '../config.mjs';
 import { fail } from '../errors.mjs';
 import { L } from '../lang.mjs';
 import { table } from '../print.mjs';
-import { lag } from '../publish.mjs';
-import { publish, stays } from './publish.mjs';
+import { standing } from '../publish.mjs';
+import { publish, sayFixes, stays } from './publish.mjs';
 import { change } from './targets.mjs';
 
 export function pack([action, name, ...rest], on) {
   if (!action || action === 'list') {
-    const list = Object.entries(config.packs).map(([id, p]) => ({ id, ...p, places: act.packPlaces(id), published: lag(id) }));
+    const far = standing();
+    const list = Object.entries(config.packs).map(([id, p]) => ({ id, ...p, places: act.packPlaces(id), published: far.find(f => f.pack === id) ?? null }));
     const repository = ({ published: p }) => (p ? `${p.to}${!p.sent ? L(', not sent yet', ', ещё не отправлен') : p.behind ? L(', behind', ', отстаёт') : ''}` : '');
-    const shared = list.some(p => p.published);
-    return { data: list, say: () => table(list.map(p => [p.id, p.skills.length, p.places.map(titleOf).join(', ') || '–', ...(shared ? [repository(p) || '–'] : []), p.when ?? '']), '') };
+    const shared = far.length;
+    return { data: list, say: () => (table(list.map(p => [p.id, p.skills.length, p.places.map(titleOf).join(', ') || '–', ...(shared ? [repository(p) || '–'] : []), p.when ?? '']), ''), sayFixes(far)) };
   }
   if (!name) fail(L(`Name a pack: skl pack ${action} <pack>`, `Назови пак: skl pack ${action} <пак>`));
   const what = L(`Pack ${name}`, `Пак ${name}`);

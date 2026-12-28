@@ -18,6 +18,7 @@ import { count, L, setLang } from '../lang.mjs';
 import * as repo from '../library-git.mjs';
 import { isPack, nameIn, PACK, packItem, parse, targetId, validate } from '../packs.mjs';
 import { markAll, plan, print } from '../plan.mjs';
+import { save } from '../save.mjs';
 import { accept as acceptFindings, scan } from '../scan.mjs';
 import { search } from '../search.mjs';
 import { read } from '../skill-file.mjs';
@@ -261,7 +262,8 @@ const ACTIONS = {
     if (lang) setLang(lang);
     cfg.saveDevice({ ...(lang && { lang }), ...(window && { window: [200000, 1000000].includes(window) ? window : undefined }) });
   },
-  save: ({ message }) => void repo.save(message || 'Update the skill library'),
+  // Published packs go after the library. What happened to each comes back: one that was stopped is not an error of the saving.
+  save: ({ message }) => save(message),
   pull: () => void repo.pull(),
   leave: () => ({ links: leave().length }),
   // Opens only folders the program already knows.

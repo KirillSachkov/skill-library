@@ -14,6 +14,8 @@ import * as repo from '../library-git.mjs';
 import { validate } from '../packs.mjs';
 import { table } from '../print.mjs';
 import { remains } from '../publish.mjs';
+import * as saving from '../save.mjs';
+import { sayPacks } from './publish.mjs';
 
 const again = () => L('Repeat with --apply', 'Повтори с --apply');
 const list = value => value?.split(',').map(s => s.trim()).filter(Boolean);
@@ -198,11 +200,30 @@ export function pull() {
 }
 
 export function save(_, on) {
-  const now = repo.toSave();
-  if (!on.apply)
-    return { data: now, say: () => (now.dirty.length ? now.dirty.forEach(f => console.log(`  ${f}`)) : console.log(L('No changed files', 'Изменённых файлов нет')), console.log(`${now.remote ? L('Commit and push', 'Коммит и отправка') : L('Commit; there is no remote yet', 'Коммит; удалённого репозитория пока нет')}. ${again()}`)) };
-  const after = repo.save(on.message ?? 'Update the skill library');
-  return { data: after, say: () => console.log(L('Saved', 'Сохранено')) };
+  if (!on.apply) {
+    const data = saving.look();
+    return {
+      code: data.packs.every(saving.goes) ? 0 : 1,
+      data,
+      say() {
+        if (data.dirty.length) data.dirty.forEach(f => console.log(`  ${f}`));
+        else console.log(L('No changed files', 'Изменённых файлов нет'));
+        console.log(data.remote ? L('Commit and push', 'Коммит и отправка') : L('Commit; there is no remote yet', 'Коммит; удалённого репозитория пока нет'));
+        sayPacks(data.packs, L('Then the published packs go out', 'Затем уйдут публичные паки'));
+        console.log(again());
+      },
+    };
+  }
+  const data = saving.save(on.message);
+  return {
+    code: data.unrecorded || !data.packs.every(saving.goes) ? 1 : 0,
+    data,
+    say() {
+      console.log(L('Saved', 'Сохранено'));
+      sayPacks(data.packs, L('Published packs', 'Публичные паки'));
+      if (data.unrecorded) console.log(`\n${data.unrecorded}`);
+    },
+  };
 }
 
 export function log([amount]) {
