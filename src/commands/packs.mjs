@@ -12,8 +12,8 @@ import { change } from './targets.mjs';
 export function pack([action, name, ...rest], on) {
   if (!action || action === 'list') {
     const list = Object.entries(config.packs).map(([id, p]) => ({ id, ...p, places: act.packPlaces(id), published: lag(id) }));
-    const repository = ({ published: p }) => (p ? `${p.to}${!p.sent ? L(', not sent yet', ', ещё не отправлен') : p.behind ? L(', behind', ', отстаёт') : ''}` : '');
-    const shared = list.some(p => p.published);
+    const repository = ({ published: p, from }) => (p ? `${p.to}${!p.sent ? L(', not sent yet', ', ещё не отправлен') : p.behind ? L(', behind', ', отстаёт') : ''}` : from ? L(`from ${from}`, `из ${from}`) : '');
+    const shared = list.some(p => p.published || p.from);
     return { data: list, say: () => table(list.map(p => [p.id, p.skills.length, p.places.map(titleOf).join(', ') || '–', ...(shared ? [repository(p) || '–'] : []), p.when ?? '']), '') };
   }
   if (!name) fail(L(`Name a pack: skl pack ${action} <pack>`, `Назови пак: skl pack ${action} <пак>`));

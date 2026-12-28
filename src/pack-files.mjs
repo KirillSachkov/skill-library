@@ -11,6 +11,7 @@ import { L } from './lang.mjs';
 
 export const DESCRIPTION = 'skill-pack.json';
 const FORMAT = 1;
+const LIMITS = { file: 1 << 18, name: 200, when: 1000 };
 
 // skills: [{ name, from, license }], from is the author's address and is absent for the skills of the pack's own author.
 export const describe = ({ name, when, skills, needs }) =>
@@ -21,6 +22,7 @@ export function readDescription(repo) {
   const file = path.join(repo, DESCRIPTION);
   if (!fs.existsSync(file)) return null;
   const bad = why => fail(`${DESCRIPTION}: ${why}`, 'bad-pack');
+  if (fs.statSync(file).size > LIMITS.file) bad(L('too big for a description', 'слишком большой для описания'));
   let pack;
   try {
     pack = JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -28,13 +30,16 @@ export function readDescription(repo) {
     bad(e.message);
   }
   if (pack?.format > FORMAT) bad(L('written by a newer version of the program. Update it: skl upgrade --apply', 'записан более новой программой. Обнови свою: skl upgrade --apply'));
-  const isName = n => typeof n === 'string' && /^[a-z0-9][a-z0-9._-]*$/i.test(n);
+  if (pack?.format !== FORMAT) bad(L('no "format"', 'нет format'));
+  const isName = n => typeof n === 'string' && n.length <= LIMITS.name && /^[a-z0-9][a-z0-9._-]*$/i.test(n);
   const names = list => Array.isArray(list) && list.every(isName);
   const { name, when = '', skills, needs = {} } = pack ?? {};
-  if (!/^[a-z0-9][a-z0-9-]*$/.test(name) || typeof when !== 'string') bad(L('no name of the pack', 'нет имени пака'));
-  if (!Array.isArray(skills) || !names(skills.map(s => s?.name))) bad(L('no list of skills', 'нет списка скиллов'));
-  if (typeof needs !== 'object' || !needs || !names(Object.keys(needs)) || !Object.values(needs).every(names)) bad(L('wrong "needs"', 'неверные needs'));
-  return { name, when, skills: skills.map(({ name: n, from, license }) => ({ name: n, from: typeof from === 'string' ? from : null, license: typeof license === 'string' ? license : null })), needs };
+  if (!isName(name) || !/^[a-z0-9-]+$/.test(name) || typeof when !== 'string') bad(L('no name of the pack', 'нет имени пака'));
+  const listed = new Set(Array.isArray(skills) ? skills.map(s => s?.name) : []);
+  if (!listed.size || listed.size !== skills.length || !names([...listed])) bad(L('no list of skills', 'нет списка скиллов'));
+  if (typeof needs !== 'object' || !needs || ![...Object.keys(needs), ...Object.values(needs).flat()].every(n => listed.has(n)) || !Object.values(needs).every(names)) bad(L('wrong "needs"', 'неверные needs'));
+  // The purpose is shown to a person and to an agent: one line, without invisible characters.
+  return { name, when: when.replace(/[\p{C}\s]+/gu, ' ').trim().slice(0, LIMITS.when), skills: skills.map(({ name: n, from, license }) => ({ name: n, from: typeof from === 'string' ? from : null, license: typeof license === 'string' ? license : null })), needs };
 }
 
 // --- README
