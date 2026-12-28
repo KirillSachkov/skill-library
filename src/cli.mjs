@@ -14,6 +14,7 @@ import { exclusive } from './journal.mjs';
 import { L, setLang } from './lang.mjs';
 import { validate } from './packs.mjs';
 import * as program from './commands/program.mjs';
+import { json, printable } from './safe.mjs';
 import { ui } from './panel/server.mjs';
 
 // options: flag → true for a switch, or a word for a value. free: works without a library.
@@ -27,15 +28,15 @@ const COMMANDS = {
   doctor: { run: program.doctor, free: true, options: {}, use: '', about: () => L('what is where, what is wrong and what repairs it', 'что где лежит, что не так и чем исправить') },
   upgrade: { run: program.upgrade, free: true, options: ON, use: '', about: () => L('update the program', 'обновить программу') },
   uninstall: { run: program.uninstall, free: true, options: ON, use: '', about: () => L('leave and remove the program, skills stay', 'отключить и удалить программу, скиллы останутся') },
-  ui: { run: ui, options: { port: 'number', 'no-open': true }, use: '', about: () => L('open the panel in the browser', 'открыть панель в браузере') },
+  ui: { run: ui, options: { port: 'number', 'no-open': true }, use: '[page]', about: () => L('open the panel in the browser, at once on a page: packs/name', 'открыть панель в браузере, можно сразу на странице: packs/имя') },
   herdr: { run: herdr, options: ON, use: '[off]', about: () => L('a Skills tab in the window of Herdr, with herdr-kit', 'вкладка «Скиллы» в окне Herdr, где стоит herdr-kit') },
   status: { run: targets.status, options: { check: true }, use: '[target]', about: () => L('what is installed and what differs', 'что стоит и что расходится') },
   usage: { run: usage, options: {}, use: '[target]', about: () => L('how often each skill is loaded and which are not used', 'как часто загружают каждый скилл и какие не используются') },
   sync: { run: targets.runSync, options: { ...ON, only: 'a,b', at: 'folder' }, use: '[target]', about: () => L('bring folders to what is written', 'привести папки к записанному') },
-  add: { run: targets.add, options: { ...ON, name: 'name', flat: true, accept: true }, use: '<target> [pack|skill]...', about: () => L('install; a new project is named by its folder', 'поставить; новый проект назови его папкой') },
+  add: { run: targets.add, options: { ...ON, name: 'name', as: 'pack name', flat: true, accept: true }, use: '<target> [pack|skill|owner/repo]...', about: () => L("install; owner/repo is somebody's whole pack, a new project is named by its folder", 'поставить; owner/repo – чужой пак целиком, новый проект назови его папкой') },
   drop: { run: targets.drop, options: { ...ON, to: 'a,b', from: 'folder' }, use: '<target> <pack|skill>...', about: () => L('take away; --to moves to projects', 'убрать; --to переносит в проекты') },
   settle: { run: targets.settle, options: { ...ON, keep: 'all|here|library', from: 'folder' }, use: '<target> <skill>', about: () => L('a project changed a skill: for all, for it alone, or take the library text', 'проект изменил скилл: для всех, только здесь или вернуть текст библиотеки') },
-  variant: { run: targets.variant, options: ON, use: '<skill> <project>', about: () => L('a version of the skill for one project', 'своя версия скилла для одного проекта') },
+  variant: { run: targets.variant, options: ON, use: '<skill> <project|public>', about: () => L('a version of the skill for one project or for published packs', 'своя версия скилла для одного проекта или для опубликованных паков') },
   resolve: { run: targets.resolve, options: ON, use: '[skill]', about: () => L('take a text merged by hand', 'принять текст, слитый вручную') },
   set: { run: targets.set, options: ON, use: '<project|global> <option> <value>', about: () => L('files links|copies, edits ask|take|leave, store yes|no', 'files links|copies, edits ask|take|leave, store yes|no') },
   forget: { run: targets.forget, options: { ...ON, remove: true }, use: '<project>', about: () => L('stop managing a project', 'снять проект с управления') },
@@ -52,10 +53,10 @@ const COMMANDS = {
   remove: { run: skills.remove, options: ON, use: '<skill>', about: () => L('delete into the trash', 'удалить в корзину') },
   restore: { run: skills.restore, options: ON, use: '[skill]', about: () => L('the trash and the way back from it', 'корзина и возврат из неё') },
   check: { run: skills.check, options: { accept: true }, use: '[skill]...', about: () => L('look for dangerous places', 'искать опасные места') },
-  update: { run: update, options: { ...ON, back: true, skip: true }, use: '[source|skill]', about: () => L('news from authors and from common skills', 'новое у авторов и в общих скиллах') },
-  pack: { run: pack, options: { ...ON, when: 'text', accept: true, remove: true, unpack: true }, use: 'new|add|drop|edit|rename|delete <pack> [skill]...', about: () => L('sets of skills', 'наборы скиллов') },
+  update: { run: update, options: { ...ON, new: true, back: true, skip: true }, use: '[source|skill]', about: () => L('news from authors and from common skills; --new takes new skills of packs too', 'новое у авторов и в общих скиллах; --new берёт и новые скиллы паков') },
+  pack: { run: pack, options: { ...ON, when: 'text', accept: true, remove: true, unpack: true, to: 'owner/repo', private: true, license: 'MIT|file', off: true }, use: 'new|add|drop|edit|rename|delete|publish <pack> [skill]...', about: () => L('sets of skills; publish gives a pack a repository for others', 'наборы скиллов; publish – свой репозиторий пака для других') },
   pull: { run: library.pull, options: {}, use: '', about: () => L('fetch the library, if it has its own repository', 'забрать библиотеку, если у неё свой репозиторий') },
-  save: { run: library.save, options: { ...ON, message: 'text' }, use: '', about: () => L('commit and push the library', 'сохранить библиотеку в Git') },
+  save: { run: library.save, options: { ...ON, message: 'text' }, use: '', about: () => L('commit and push the library, then send the published packs that changed', 'сохранить библиотеку в Git и отправить изменившиеся опубликованные паки') },
   log: { run: library.log, options: {}, use: '[count]', about: () => L('what was done', 'что делалось') },
   undo: { run: library.undo, options: ON, use: '[number]', about: () => L('undo an operation', 'вернуть операцию') },
 };
@@ -63,7 +64,7 @@ const COMMON = { json: true, library: 'folder', help: true };
 
 function help() {
   const groups = [['init', 'connect', 'use', 'locate', 'doctor', 'upgrade', 'leave', 'uninstall'], ['ui', 'herdr', 'status', 'usage', 'sync', 'add', 'drop', 'variant', 'settle', 'resolve', 'set', 'forget', 'agents'], ['scan', 'keep', 'find', 'get', 'new', 'adopt', 'rename', 'mode', 'only', 'remove', 'restore', 'check', 'update', 'pack'], ['pull', 'save', 'log', 'undo']];
-  const width = 58;
+  const width = 66;
   const lines = groups.map(g => g.map(n => `  ${`skl ${n} ${COMMANDS[n].use}`.trim().padEnd(width)} ${COMMANDS[n].about()}`).join('\n'));
   return `${L('Skill Library – one folder with skills for every agent, project and computer.', 'Skill Library – одна папка со скиллами для всех агентов, проектов и компьютеров.')}
 
@@ -100,7 +101,15 @@ function parseArgs(name, rest) {
   return { args, on };
 }
 
+// Commands print with console.log, wherever they are, so what they print is made safe here, once for all of them.
+function safePrinting() {
+  const print = console.log;
+  console.log = (...parts) => print(...parts.map(p => (typeof p === 'string' ? printable(p) : p)));
+  return print;
+}
+
 export async function main([name, ...rest]) {
+  const plain = safePrinting();
   setLang(cfg.languageHere());
   if (!name || ['help', '--help', '-h'].includes(name)) return console.log(help());
   if (['version', '--version', '-v'].includes(name)) return console.log(packageVersion());
@@ -114,7 +123,7 @@ export async function main([name, ...rest]) {
   }
   const answer = await COMMANDS[name].run(args, on);
   if (!answer) return;
-  if (on.json) console.log(JSON.stringify(answer.data, null, 2));
+  if (on.json) plain(json(answer.data, 2));
   else answer.say();
   if (answer.code) process.exitCode = answer.code;
 }

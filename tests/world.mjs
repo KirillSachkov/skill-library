@@ -7,6 +7,7 @@ import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { hash } from '../src/files.mjs';
+import { mit } from '../src/licenses.mjs';
 
 export const PACKAGE = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 export const SKL = path.join(PACKAGE, 'bin', 'skl.mjs');
@@ -37,6 +38,9 @@ export function commit(dir) {
   return git(dir, 'rev-parse', 'HEAD');
 }
 
+const insteadOf = github =>
+  Object.entries(github).reduce((env, [name, at], i) => ({ ...env, GIT_CONFIG_COUNT: String(i + 1), [`GIT_CONFIG_KEY_${i}`]: `url.${at}.insteadOf`, [`GIT_CONFIG_VALUE_${i}`]: `https://github.com/${name}.git` }), {});
+
 export function world(t, { library = 'inside' } = {}) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'skl-test-')));
   t.after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 5 }));
@@ -49,6 +53,10 @@ export function world(t, { library = 'inside' } = {}) {
     author: path.join(root, 'author'),
     config: path.join(root, 'config'),
     lang: 'en',
+    // More variables for the command, for one test.
+    vars: {},
+    // Repositories that Git finds here in place of GitHub: { 'ann/skills': 'file:///…' }. The program knows only the public address.
+    github: {},
     path: process.env.PATH,
   };
   // "inside": the library is a folder of the hub project, "own": it has its own repository.
@@ -99,13 +107,20 @@ export function world(t, { library = 'inside' } = {}) {
     GIT_AUTHOR_EMAIL: 't@example.com',
     GIT_COMMITTER_NAME: 't',
     GIT_COMMITTER_EMAIL: 't@example.com',
+    ...insteadOf(w.github),
+    ...w.vars,
   });
   // Runs the command and checks its exit code: skl(['status'], 1)
-  w.skl = (args, code = 0) => {
-    const run = spawnSync(process.execPath, [SKL, ...args], { cwd: root, encoding: 'utf8', env: w.env() });
+  w.skl = (args, code = 0, cwd = root) => {
+    const run = spawnSync(process.execPath, [SKL, ...args], { cwd, encoding: 'utf8', env: w.env() });
     const text = run.stdout + run.stderr;
     assert.equal(run.status, code, `skl ${args.join(' ')}\n${text}`);
     return text;
+  };
+  // The person has read the plan and lets out everything it has shown: --accept takes nothing else.
+  w.agree = args => {
+    spawnSync(process.execPath, [SKL, ...args], { cwd: root, env: w.env() });
+    return w.skl([...args, '--accept', '--apply']);
   };
   w.data = (args, code = 0) => JSON.parse(w.skl([...args, '--json'], code));
   w.ready = () => w.skl(['sync', '--apply']);
@@ -141,6 +156,29 @@ export function world(t, { library = 'inside' } = {}) {
     assert.equal(fs.realpathSync(w.at(dir, name)), fs.realpathSync(w.claude(dir, name)));
     return read(path.join(w.at(dir, name), 'SKILL.md'));
   };
+  // An empty repository somewhere else, in place of GitHub. files() – what lies there: path → text.
+  w.remote = (name = 'public', branch = 'main') => {
+    const dir = path.join(root, 'remote', `${name}.git`);
+    fs.mkdirSync(dir, { recursive: true });
+    git(dir, 'init', '-q', '--bare', '-b', branch);
+    const list = () => git(dir, 'ls-tree', '-r', '--name-only', 'HEAD').split('\n');
+    return {
+      dir,
+      to: pathToFileURL(dir).href,
+      list,
+      read: file => git(dir, 'show', `HEAD:${file}`),
+      log: () => git(dir, 'log', '--format=%s').split('\n').filter(Boolean),
+      git: (...args) => git(dir, ...args),
+      // Somebody else changes the repository.
+      change(edit) {
+        const at = fs.mkdtempSync(path.join(root, 'clone-'));
+        git(at, 'clone', '-q', pathToFileURL(dir).href, '.');
+        edit(at);
+        commit(at);
+        git(at, 'push', '-q', 'origin', 'HEAD');
+      },
+    };
+  };
   // Another author with a skill named build.
   w.rival = () => {
     const other = repository(path.join(root, 'other'));
@@ -148,6 +186,32 @@ export function world(t, { library = 'inside' } = {}) {
     commit(other);
     return `${pathToFileURL(other).href}@build`;
   };
+  return w;
+}
+export const MIT = mit(2020, 'Ann Author');
+
+// The pack "team": wiki is the person's own, build belongs to the author and needs test.
+// The author has a public address: a skill from a folder of this computer is not let into a published pack.
+export function team(t, options) {
+  const w = world(t, options);
+  write(path.join(w.author, 'LICENSE'), MIT);
+  const now = commit(w.author);
+  w.github['ann/skills'] = w.src;
+  w.src = 'ann/skills';
+  const lock = w.lock();
+  lock.sources = { [w.src]: now };
+  for (const name of ['build', 'test']) {
+    const at = path.join(w.lib, 'skills', name);
+    write(path.join(at, 'LICENSE'), MIT);
+    Object.assign(lock.origins[name], { from: `${w.src}@${name}`, commit: now, base: hash(at) });
+  }
+  write(path.join(w.lib, 'skills.lock.json'), JSON.stringify(lock));
+  w.settings.packs.team = { when: 'a team writes code', skills: ['wiki', 'build', 'test'] };
+  w.save();
+  w.pub = (...args) => w.skl(['pack', 'publish', 'team', ...args]);
+  w.stop = (...args) => w.skl(['pack', 'publish', 'team', ...args], 1);
+  w.wiki = text => skill(path.join(w.lib, 'skills/wiki'), text);
+  w.mark = () => w.json().packs.team.publish;
   return w;
 }
 export { assert, fs, path };

@@ -2,9 +2,9 @@
 import { div } from 'gpui-kit';
 import { h_flex, v_flex, Input, InputState, ScrollHandle, Scrollbar } from 'gpui-base';
 import { checking, home, knownAgents, layout, nextCommand, run, settings, shared, theme, window } from 'herdr';
-import { agentIcon, bones, button, caption, dot, empty, FONT, hue, icon, iconButton, lane, pill, row, segments, spinner, tab, thread } from './parts.js';
-import { asked, comes, favourites, folded, gitText, GLOBAL, globalOf, into, loose, many, news, outOf, packs, packStands, pending, placeOf, placesIn, rowsOf, search, share, standing, standsIn, stuck, titleOf, unused, useOf, waiting } from './shelf.js';
-import { accept, act, ask, busy, drain, SELF, show, store, switchOn, turned, watch, wished } from './store.js';
+import { agentIcon, bones, button, caption, dot, empty, FONT, hue, icon, iconButton, lane, pill, row, seal, segments, spinner, tab, thread } from './parts.js';
+import { asked, comes, favourites, folded, gitText, GLOBAL, globalOf, into, late, loose, many, news, newsText, outOf, packs, packStands, pending, placeOf, placesIn, planPage, publicOf, rowsOf, savedText, search, sentText, share, standing, standsIn, stuck, titleOf, unused, useOf, waiting } from './shelf.js';
+import { accept, act, ask, busy, drain, openPanel, SELF, show, store, switchOn, turned, watch, wished } from './store.js';
 import { count, L } from './words.js';
 
 // How old what is on screen may be: skills change without a word, by an agent or in an editor.
@@ -149,7 +149,7 @@ export class Panel {
           return failed.length ? L(`Did not answer: ${failed.map(f => f.id ?? f.source ?? String(f)).join(', ')}`, `Не ответили: ${failed.map(f => f.id ?? f.source ?? String(f)).join(', ')}`) : fresh.length ? L(`News from: ${fresh.join(', ')}`, `Есть новое: ${fresh.join(', ')}`) : L('You have the latest texts of all authors', 'У тебя последние тексты всех авторов');
         },
       }))] : [])
-      .children(s ? [iconButton(t, 'skl-panel', 'open', L('Open the library in the browser', 'Открыть библиотеку в браузере'), () => act2('panel'))] : []);
+      .children(s ? [iconButton(t, 'skl-panel', 'open', L('Open the library in the browser', 'Открыть библиотеку в браузере'), () => openPanel())] : []);
   }
   tabs(t, s, scope) {
     const go = id => () => {
@@ -187,19 +187,21 @@ export class Panel {
     const line = h_flex().h(36).flex_none().pl(16).pr(8).gap(9).items_center().border_t(1).border_color(t.border).text_size(12.5);
     if (now?.doing) return [line.text_color(t.muted).child(spinner(13)).child(div().flex_1().min_w(0).truncate().child(now.doing))];
     return [line.id('skl-note').tooltip(note.text).child(icon(note.bad ? 'alert' : 'check', 14, note.bad ? t.ansi1 : t.ansi2)).child(div().flex_1().min_w(0).truncate().text_color(note.bad ? t.foreground : t.muted).child(note.text))
+      .children(note.page ? [button(t, 'skl-note-page', L('Look', 'Посмотреть'), () => openPanel(note.page))] : [])
       .children(note.back ? [button(t, 'skl-back', L('Undo', 'Вернуть'), note.back)] : [])
       .child(iconButton(t, 'skl-note-x', 'x', L('Close', 'Закрыть'), () => (store.note = null), 12))];
   }
   foot(t, s) {
     const git = gitText(s.library.git);
     const label = git.act === 'save' ? L('Save', 'Сохранить') : L('Fetch', 'Забрать');
+    const go = late(s).map(p => p.id).join(', ');
     return h_flex().h(42).flex_none().pl(16).pr(10).gap(8).items_center().border_t(1).border_color(t.border)
       .child(icon('git-branch', 14, git.waits ? hue(t).wait : t.dim))
       .child(div().id('skl-git').flex_1().min_w(0).truncate().text_size(12.5).text_color(git.waits ? hue(t).wait : t.muted).tooltip(`${s.library.path}${s.library.git?.dirty.length ? `\n${s.library.git.dirty.slice(0, 12).join('\n')}` : ''}`).child(`${L('Library', 'Библиотека')} · ${git.text}`))
       .children(git.act ? [button(t, 'skl-git-do', label, () => act('git', git.act, {}, {
-        doing: git.act === 'save' ? L('Saving the library to Git', 'Сохраняю библиотеку в Git') : L('Fetching the library', 'Забираю библиотеку'),
-        said: git.act === 'save' ? L('The library is saved', 'Библиотека сохранена') : L('The library is up to date', 'Библиотека свежая'),
-      }), { busy: busy('git') }).tooltip(git.act === 'save' ? L('Commits the library and sends it to its repository', 'Делает коммит библиотеки и отправляет в её репозиторий') : L('Takes what another computer has saved', 'Берёт то, что сохранил другой компьютер'))] : []);
+        doing: git.act === 'save' ? go ? L(`Saving the library, then sending ${go}`, `Сохраняю библиотеку, потом отправляю ${go}`) : L('Saving the library to Git', 'Сохраняю библиотеку в Git') : L('Fetching the library', 'Забираю библиотеку'),
+        said: git.act === 'save' ? savedText : L('The library is up to date', 'Библиотека свежая'),
+      }), { busy: busy('git') }).tooltip(git.act === 'save' ? L('Commits the library and sends it to its repository', 'Делает коммит библиотеки и отправляет в её репозиторий') + (go ? L(`. Then published packs go to theirs: ${go}`, `. Потом опубликованные паки уходят в свои: ${go}`) : '') : L('Takes what another computer has saved', 'Берёт то, что сохранил другой компьютер'))] : []);
   }
 
   // --- What needs a person
@@ -209,7 +211,7 @@ export class Panel {
     return this.once(`needs-${scope}`, store.place?.id, () => {
       const places = placesIn(s, scope, store.place);
       const list = pending(places);
-      return { places, asks: asked(s, places), waits: list, rows: rowsOf(list), fresh: scope === 'here' ? [] : news(s) };
+      return { places, asks: asked(s, places), waits: list, rows: rowsOf(list), fresh: scope === 'here' ? [] : news(s), late: scope === 'here' ? [] : late(s) };
     });
   }
   sync(rows, key = 'sync') {
@@ -227,8 +229,12 @@ export class Panel {
   }
   fresh(t, u) {
     const key = `news/${u.id}`;
-    return row(t, `skl-news-${u.id}`, { mark: dot(hue(t).news), name: u.id, sub: L(`changed: ${skillsIn(u.skills.length)}`, `изменилось: ${skillsIn(u.skills.length)}`), press: () => show('news', { id: u.id }),
-      side: button(t, `skl-take-${u.id}`, L('Update', 'Обновить'), () => takeNews(u), { busy: busy(key) }) });
+    return row(t, `skl-news-${u.id}`, { mark: dot(hue(t).news), name: u.id, sub: newsText(u), press: () => show('news', { id: u.id }),
+      // New skills of a pack are chosen one by one, and what the check has found is read, so such news is looked at first.
+      side: u.pack?.added.length || u.skills.some(x => x.findings?.length) ? button(t, `skl-see-${u.id}`, L('Look', 'Посмотреть'), () => show('news', { id: u.id }), { busy: busy(key) }) : button(t, `skl-take-${u.id}`, L('Update', 'Обновить'), () => takeNews(u), { busy: busy(key) }) });
+  }
+  late(t, p) {
+    return row(t, `skl-late-${p.id}`, { mark: icon('globe', 15, hue(t).wait), name: p.id, sub: p.publish.text, press: () => show('pack', { id: p.id }), side: sendButton(t, `skl-send-${p.id}`, p) });
   }
   groupsOf(t, need, side = true) {
     const c = hue(t);
@@ -237,6 +243,7 @@ export class Panel {
       ...part(need.asks, L('Need a look', 'Нужен ответ'), c.ask, x => this.ask(t, x)),
       ...part(need.waits, L('Waiting to sync', 'Ждут синхронизации'), c.wait, x => this.wait(t, x), side && need.waits.length ? button(t, 'skl-sync-list', L('Sync', 'Синхронизировать'), () => this.sync(need.rows), { busy: busy('sync') }) : null),
       ...part(need.fresh, L('Update available', 'Обновления авторов'), c.news, x => this.fresh(t, x)),
+      ...part(need.late, L('Published packs behind', 'Опубликованные паки отстают'), c.wait, x => this.late(t, x)),
     ];
   }
 
@@ -246,12 +253,13 @@ export class Panel {
     const need = this.needs(s, scope);
     if (scope === 'here' && !store.place) return this.stranger(t, s);
     const c = hue(t);
-    const { places, asks, waits, rows, fresh } = need;
+    const { places, asks, waits, rows, fresh, late: behind } = need;
     const going = busy('sync');
     const [mark, color, title, sub] = going ? ['comet', t.muted, L('Syncing', 'Синхронизирую'), L(`${skillsIn(waits.length)} on the way`, `В работе: ${skillsIn(waits.length)}`)]
       : asks.length ? ['alert', c.ask, L(count(asks.length, ['skill needs a look', 'skills need a look'], ['', '', '']), count(asks.length, ['', ''], ['скилл ждёт ответа', 'скилла ждут ответа', 'скиллов ждут ответа'])), waits.length ? L(`And ${skillsIn(waits.length)} to sync`, `И ещё ${skillsIn(waits.length)} к синхронизации`) : L('The texts differ, choose which one to keep', 'Тексты разошлись, выбери, какой оставить')]
         : waits.length ? ['alert', c.wait, L(`${skillsIn(waits.length)} to sync`, `К синхронизации: ${skillsIn(waits.length)}`), L(`Waiting in ${placesText(places.filter(p => waiting(p).length).length)}`, `Ждут в ${placesText(places.filter(p => waiting(p).length).length)}`)]
           : fresh.length ? ['reload', c.news, L('Authors have updates', 'У авторов есть обновления'), fresh.map(u => u.id).join(', ')]
+            : behind.length ? ['globe', c.wait, L('Published packs are behind', 'Опубликованные паки отстают'), behind.map(p => p.id).join(', ')]
             : ['circle-check', c.in, L('Everything is in place', 'Всё на своих местах'), scope === 'all' ? L(`${skillsIn(s.skills.length)} in ${placesText(s.targets.length)}`, `${skillsIn(s.skills.length)} в ${placesText(s.targets.length)}`) : titleOf(places[0])];
     const line = h_flex().px(16).pt(14).pb(12).gap(12).items_center()
       .child(mark === 'comet' ? spinner(20) : icon(mark, 20, color))
@@ -266,7 +274,7 @@ export class Panel {
     ];
   }
   // How many of each, and the way there. The number that waits is amber.
-  numbers(t, s, scope, { asks, waits, fresh, places }) {
+  numbers(t, s, scope, { asks, waits, fresh, late: behind, places }) {
     const c = hue(t);
     const n = this.once('numbers', `${scope}/${store.place?.id}`, () => ({
       skills: scope === 'all' ? s.skills.length : many(places[0]),
@@ -280,7 +288,7 @@ export class Panel {
     };
     const cells = [
       ['skills', n.skills, L('Skills', 'Скиллы'), asks.length || waits.length ? c.wait : null, go({ kind: 'skills' })],
-      ['packs', n.packs, L('Packs', 'Паки'), null, go({ kind: 'packs' })],
+      ['packs', n.packs, L('Packs', 'Паки'), behind.length ? c.wait : null, go({ kind: 'packs' })],
       ['authors', n.authors, L('Authors', 'Авторы'), fresh.length ? c.news : null, go({ kind: 'skills', grouped: true })],
       ...(n.unused == null || this.wide < NARROW ? [] : [['unused', n.unused, L('Unused', 'Без вызовов'), null, go({ kind: 'unused' })]]),
     ];
@@ -424,9 +432,10 @@ export class Panel {
     const states = place ? new Map(packs(s, place).map(p => [p.id, p])) : null;
     const draw = p => {
       const st = states?.get(p.id);
+      const open = publicOf(p);
       const where = packStands(s, p.id);
       const said = st ? (st.above ? L('stands globally', 'стоит глобально') : st.on ? L('is on', 'включён') : '') : where.length ? L(`in ${placesText(where.length)}`, `в ${placesText(where.length)}`) : L('nowhere', 'нигде');
-      return row(t, `skl-pack-${p.id}`, { mark: icon('layers', 15, (st ? st.on : where.length) ? c.in : t.dim), name: p.id, sub: [skillsIn(p.skills.length), p.when].filter(Boolean).join(' · '), side: div().flex_none().text_size(12).text_color(t.dim).child(said), press: () => show('pack', { id: p.id }) });
+      return row(t, `skl-pack-${p.id}`, { mark: icon('layers', 15, (st ? st.on : where.length) ? c.in : t.dim), name: p.id, tag: open ? seal(t, open) : null, sub: [skillsIn(p.skills.length), p.when].filter(Boolean).join(' · '), side: div().flex_none().text_size(12).text_color(t.dim).child(said), press: () => show('pack', { id: p.id }) });
     };
     if (!states) return [div().h(4), ...list.map(draw)];
     const [on, off] = [list.filter(p => states.get(p.id).on), list.filter(p => !states.get(p.id).on)];
@@ -463,14 +472,15 @@ export class Panel {
   }
 }
 
-const act2 = question => ask(question).catch(e => {
-  store.note = { bad: true, text: e.message };
-  turned();
-});
+// What a published pack lacks goes at once: the plan was agreed to with the publication. The first sending goes through the plan in the panel.
+export const sendButton = (t, id, p, kind = '') => p.publish.sent
+  ? button(t, id, L('Send', 'Отправить'), () => act(`send/${p.id}`, 'packUpdate', { id: p.id }, { doing: L(`Sending ${p.id}`, `Отправляю ${p.id}`), said: sentText }), { kind, busy: busy(`send/${p.id}`) || busy('git') })
+  : button(t, id, L('Publish', 'Опубликовать'), () => openPanel(planPage(p.id)), { kind });
 // One skill into the project or out of it, with the way back in the line under the list.
 export const turn = (place, id, on) => switchOn(place.id, id, on, {
   doing: on ? L(`Putting ${id}`, `Ставлю ${id}`) : L(`Taking ${id} away`, `Убираю ${id}`),
   said: on ? L(`${id} is added to ${into(place)}`, `${id} поставлен в ${into(place)}`) : L(`${id} is gone from ${outOf(place)}`, `${id} убран из ${outOf(place)}`),
   back: () => turn(place, id, !on),
 });
-export const takeNews = u => act(`news/${u.id}`, 'update', { source: u.id }, { doing: L(`Updating ${u.id}`, `Обновляю ${u.id}`), said: a => (a.clash?.length ? L('Taken, some texts have to be finished by hand', 'Взято, часть текстов нужно слить вручную') : L(`Updated: ${skillsIn(a.accepted?.length ?? 0)}. Sync to give them to the projects`, `Обновлено: ${skillsIn(a.accepted?.length ?? 0)}. Синхронизируй, чтобы раздать проектам`)) });
+// take: the new skills of a pack the person has chosen.
+export const takeNews = (u, take = []) => act(`news/${u.id}`, 'update', { source: u.id, take }, { doing: L(`Updating ${u.id}`, `Обновляю ${u.id}`), said: a => (a.pack?.added.length ? L(`Updated. Not taken: ${a.pack.added.map(x => x.name).join(', ')}. Later: ${a.pack.added[0].command}`, `Обновлено. Не взяты: ${a.pack.added.map(x => x.name).join(', ')}. Взять потом: ${a.pack.added[0].command}`) : a.clash?.length ? L('Taken, some texts have to be finished by hand', 'Взято, часть текстов нужно слить вручную') : L(`Updated: ${skillsIn(a.accepted?.length ?? 0)}. Sync to give them to the projects`, `Обновлено: ${skillsIn(a.accepted?.length ?? 0)}. Синхронизируй, чтобы раздать проектам`)) });

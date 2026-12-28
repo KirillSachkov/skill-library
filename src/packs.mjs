@@ -4,6 +4,7 @@ import { config, lock, rootOf, USER } from './config.mjs';
 import { fail } from './errors.mjs';
 import { real } from './files.mjs';
 import { L } from './lang.mjs';
+import { refusePassword } from './safe.mjs';
 import { msg } from './texts.mjs';
 
 // An entry of a row: "pack:code", a skill of the library, or either of them with a minus.
@@ -23,7 +24,13 @@ export const nameIn = key => parse(key).name;
 // --- A skill in its author's repository: owner/repo@name
 
 export const isAddress = text => /[/:]/.test(text) && text.includes('@') && !isPack(text);
+// By the person: a password is refused. An address that is written down already, by hand or before that rule, goes on working:
+// everything that prints hides the password, and "skl status" says how to take it out (cures() of src/publish.mjs).
 export function address(text) {
+  refusePassword(text);
+  return recordedAddress(text);
+}
+export function recordedAddress(text) {
   const at = text.lastIndexOf('@');
   const [source, name] = [text.slice(0, at), text.slice(at + 1)];
   if (!/^[a-z0-9][a-z0-9._-]*$/i.test(name) || !/^([\w.-]+\/[\w.-]+|(https|ssh|file):\/\/\S+)$/.test(source)) fail(msg.notASource(text));
@@ -73,10 +80,14 @@ export function validate() {
       bad(`"${name}" cannot be a pack name: use a–z, 0–9 and hyphens`, `«${name}» не подходит как имя пака: нужны a–z, 0–9 и дефисы`);
     if (!Array.isArray(pack.skills)) bad(`pack ${name} has no "skills" list`, `у пака ${name} нет списка skills`);
     pack.skills.forEach(parse);
+    if (pack.from !== undefined) typeof pack.from === 'string' ? recordedAddress(`${pack.from}@x`) : bad(`pack ${name}: "from" is the address of its author's repository`, `пак ${name}: from – адрес репозитория его автора`);
+    if (pack.publish !== undefined) typeof pack.publish === 'string' ? recordedAddress(`${pack.publish}@x`) : bad(`pack ${name}: "publish" is the address of its repository`, `пак ${name}: publish – адрес его репозитория`);
   }
+  if (config.private !== undefined && !(Array.isArray(config.private) && config.private.every(w => typeof w === 'string')))
+    bad('"private" must be a list of words', 'private должен быть списком слов');
   rows().forEach(expand);
   Object.keys(lock.sources).forEach(checkSource);
-  for (const { from } of Object.values(lock.origins)) from.includes('/') ? address(from) : parse(from);
+  for (const { from } of Object.values(lock.origins)) from.includes('/') ? recordedAddress(from) : parse(from);
   [...Object.entries(config.needs ?? {}).flatMap(([k, v]) => [k, ...v]), ...Object.keys(config.only ?? {})].forEach(parse);
   for (const [ref, list] of Object.entries(config.only ?? {}))
     if (!Array.isArray(list) || !list.length || !list.every(id => typeof id === 'string'))

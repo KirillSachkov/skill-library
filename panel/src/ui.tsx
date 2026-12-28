@@ -57,6 +57,10 @@ export const IconBtn = ({ icon, label, onClick, active }: { icon: IconName; labe
   <button className="icon-btn" aria-label={label} title={label} aria-pressed={active} onClick={onClick}><Icon n={icon} /></button>
 );
 export const Link = ({ children, onClick }: { children: ReactNode; onClick: () => void }) => <button className="link" onClick={onClick}>{children}</button>;
+// A repository on the web is a link; one in a folder or behind ssh is only named.
+export const Address = ({ page }: { page: string }) => /^https?:/.test(page)
+  ? <a className="mono breaks" href={page} target="_blank" rel="noreferrer">{page.replace(/^https?:\/\/(github\.com\/)?/, '')}</a>
+  : <span className="mono breaks">{page}</span>;
 export const Switch = ({ on, label, onChange, disabled }: { on: boolean; label: string; onChange: (on: boolean) => void; disabled?: boolean }) => (
   <input type="checkbox" role="switch" className="switch" aria-label={label} checked={on} disabled={disabled} onChange={e => onChange(e.target.checked)} />
 );

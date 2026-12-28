@@ -13,7 +13,7 @@ Without a library, skills multiply: a copy in every project, another in every ag
 - **One source.** All skills live in one folder: yours, someone's, and those of single projects. Fix a skill there, and every agent gets the new text.
 - **Edit where you are.** An edit made in a project comes back to the library. It asks one question: for everybody or only for this project?
 - **Versions when you want them.** One project may have its own `tdd`. It remembers the common one and can take its news.
-- **The right skills in the right place.** Some stand in all projects, others only where they are needed. A pack installs a set with one switch.
+- **The right skills in the right place.** Some stand in all projects, others only where they are needed. A pack installs a set with one switch, and a [public pack](#public-packs) gives it to everybody.
 - **Nothing changes behind your back.** Every command shows a plan first. A copy edited by hand is never overwritten silently.
 - **Nothing is lost.** Delete a project, and its skills stay in the library. Delete the library, and projects keep working: they hold ordinary files.
 - **Someone's skills under control.** The exact version is recorded, a new one shows its changes before you accept it, and a check looks for common tricks.
@@ -63,6 +63,8 @@ Skills are created, found and installed by the agent: it reads someone's skill b
 - “In this project let `tdd` run the tests in Docker.”
 - “Add this project to the library with the `code` pack.”
 - “Collect these three into a pack and connect it to two projects.”
+- “Make this pack public.”
+- “Install the pack from this link: …”
 - “Which skills do I not use?”
 - “Check my skills for new versions.”
 
@@ -98,6 +100,37 @@ skl undo                                         # take the last decision back
 
 `skl help` lists everything. `--json` gives an answer for programs.
 
+## Public packs
+
+A pack can get a public repository of its own: its skills, a README and the licenses. Others install it with one command, also without `skl`, and receive what you change later.
+
+**Publish.** The plan names every file, who will be able to read it, and the name and address on the commit:
+
+```sh
+skl pack publish code --to you/code-pack
+skl pack publish code --to you/code-pack --apply
+```
+
+The repository is created by [GitHub CLI](https://cli.github.com) when you have it and are logged in; otherwise create an empty one yourself. With `--private` the new one is closed, so that you can look first. A README in two languages and a license, MIT or your `--license <file>`, appear in `packs/code/` of the library: write there what the pack is for. The program keeps the parts between its marks up to date: the skills, how to install and update, the authors.
+
+**What is checked** before every sending: keys and passwords, home folders, e-mail addresses, your user name, your projects, the words you list in `skills.json` as `"private": ["…"]`, everything `skl check` looks for, whether a skill may be somebody else's, and whether the licenses of other authors let you pass their skills on. The program does not look inside PDF, Office files, archives and other binary files: the plan names them. `.env` files and what Git ignores stay with you. A finding stops the pack. Correct the text, or read the place and repeat with `--accept`: it lets out what the last plan has shown and nothing newer.
+
+**The pack follows the library.** `skl save --apply` saves the library and then sends the packs that have changed; `skl pack publish code --apply` sends one now. `skl status` names a pack that is behind. A change somebody else made in the repository is shown and never overwritten.
+
+**Another text for everybody.** `skl variant tdd public --apply` makes `tdd@public` in the library. It goes out under the name `tdd`, and your projects keep theirs.
+
+**Install somebody's pack,** by the address or the link to its repository:
+
+```sh
+skl add ~/work/shop ann/code-pack                # its skills, and what the check has found
+skl add ~/work/shop ann/code-pack --apply
+skl update                                       # later: what the author has changed
+skl update --apply                               # take it; with --new also the skills the author has added
+skl sync --apply                                 # and place it in the projects
+```
+
+**Stop.** After `skl pack publish code --off --apply` nothing is sent any more. The repository stays; delete it yourself if you do not need it.
+
 ## How it works
 
 ```text
@@ -124,7 +157,7 @@ your library (a folder in Git)
 
 | Place | What it holds | Who changes it |
 | --- | --- | --- |
-| `~/skill-library` | all skills in `skills/`, the list of what stands where, versions. Keep it in a private repository | you, your agent and `skl` |
+| `~/skill-library` | all skills in `skills/`, READMEs of public packs in `packs/`, the list of what stands where, versions. Keep it in a private repository | you, your agent and `skl` |
 | `~/.agents/skills`, `~/.claude/skills` and the like | skills for all projects | `skl` |
 | `<project>/.agents/skills`, `.claude/skills` | the copies this project uses, saved in its Git | `skl`, and you or your agent when you edit there |
 | `~/.config/skill-library` | settings of this computer: agents, project folders; the journal and the trash | `skl` |

@@ -27,13 +27,39 @@ export type Target = {
 };
 export type Agent = { id: string; title: string; asked: boolean; links: boolean; global: string; project: string; limit: number | null };
 export type Patch = { file: string; lines: string[] };
-// News of an author's repository, or of the common skill of a version.
+// News of an author's repository, or of the common skill of a version. gone: the author has removed the skill. left: only his pack has no more of it.
 export type Update = {
   id: string; common: string | null; from: string; to: string; back?: boolean; added: string[];
-  skills: { ref: string; name: string; gone?: boolean; patch?: Patch[]; findings?: Finding[]; edited?: boolean; clash?: string[] }[];
+  skills: { ref: string; name: string; gone?: boolean; patch?: Patch[]; findings?: Finding[]; edited?: boolean; clash?: string[]; left?: boolean }[];
+  pack?: PackNews;
 };
+// What has changed in the composition of somebody's pack. on: the author has written this need down, or has taken it back.
+export type PackNews = {
+  name: string; flaw: string | null; when: string | null;
+  added: { name: string; ref: string; description: string; findings: Finding[]; needs: string[]; neededBy: string[] }[];
+  gone: { name: string; key: string }[]; needs: { name: string; need: string; on: boolean }[];
+};
+// What came of taking the news: what has joined the pack and what waits for a decision of its own.
+export type Taken = { clash: Clash[]; pack: { name: string; joined: string[]; added: { name: string; command: string }[] } | null };
 export type Clash = { key: string; files: string[]; path: string; place: string | null };
-export type Pack = { id: string; when: string; skills: string[] };
+// Null publish: the pack stands only in this library. from: somebody's repository the pack was taken from.
+export type Pack = { id: string; when: string; skills: string[]; from: string | null; page: string | null; publish: Public | null };
+// The public copy of a pack against the library. broken: the last sending broke off, nobody knows what has arrived. text: the difference in words.
+export type Lag = { to: string; page: string; sent: boolean; broken: boolean; behind: boolean; text: string; added: string[]; changed: string[]; removed: string[]; files: boolean; about: boolean };
+export type Public = Lag & { fix: string | null };
+export type PublicFinding = { rule: string; title: string; file: string; at: string; line: number | null; text: string; what: string | null; key: string; accepted: boolean };
+// Everything that will become public, before it is sent. print: which plan the person has seen.
+export type Job = {
+  pack: string; to: string; page: string; create: boolean; visibility: string | null; readers: string; empty: boolean; author: { name: string; email: string };
+  skills: { name: string; key: string; source: string | null; license: string | null; doubt: string | null }[]; files: string[]; changes: { file: string; change: 'added' | 'changed' | 'removed' }[];
+  message: string | null; findings: PublicFinding[]; foreign: { folder: string; files: { file: string; change: 'added' | 'changed' | 'removed'; at: string | null }[] } | null;
+  stops: { code: string; text: string; fix?: string }[]; notes: string[]; blocked: boolean; print: string;
+};
+// replaced: the license files that give way to a new one.
+export type Plan = Job & { created: string[]; replaced: string[]; sent: boolean; stale: boolean };
+// One pack of a saving. ready: it will go. same: the repository already holds it. stopped: job says by what. failed: error says why. held: one of the last two.
+export type Sending = { pack: string; to: string; page: string; lag: Lag; held: boolean; result: 'ready' | 'sent' | 'same' | 'stopped' | 'failed'; job: Job | null; error?: string; reason?: string | null };
+export type Saving = { dirty: string[]; ahead: number; packs: Sending[]; unrecorded?: string | null };
 export type LogEntry = { id: number; at: string; what: string; detail: string; undone: boolean; canUndo: boolean };
 export type State = {
   version: string; storage: { id: string; path: string; what: string }[]; lang: 'en' | 'ru'; window: number | null; days: number;

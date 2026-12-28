@@ -49,9 +49,9 @@ export const digest = (body, length = 16) =>
     .slice(0, length);
 
 // Fingerprint of the content: equal folders have equal fingerprints on any computer.
-export function hash(dir) {
+export function hash(dir, list = files(dir)) {
   const sum = createHash('sha256');
-  for (const f of files(dir)) {
+  for (const f of list) {
     const at = path.join(dir, f);
     const body = normal(stat(at).isSymbolicLink() ? Buffer.from(fs.readlinkSync(at)) : fs.readFileSync(at));
     sum.update(`${f}\0${body.length}\0`).update(body);
@@ -92,6 +92,12 @@ export function writeWhole(file, text) {
 }
 export const writeJson = (file, data) => writeWhole(file, JSON.stringify(data, null, 2) + '\n');
 
+// One file, link or folder. A link is made anew: Node 22 and later do not copy one that leads nowhere.
+export function copyOne(from, to) {
+  if (stat(from).isSymbolicLink()) fs.symlinkSync(fs.readlinkSync(from), to);
+  else fs.cpSync(from, to, { recursive: true, verbatimSymlinks: true });
+}
+
 // Moves a folder, also between drives.
 export function move(from, to) {
   fs.mkdirSync(path.dirname(to), { recursive: true });
@@ -103,6 +109,9 @@ export function move(from, to) {
     fs.rmSync(from, { recursive: true, force: true });
   }
 }
+
+// A record that is looked into by names from outside: a skill may be called "constructor", and a plain object has something under that name.
+export const bare = record => Object.assign(Object.create(null), record);
 
 export const isInstalled = command => Boolean(onPath(command));
 export function onPath(command) {

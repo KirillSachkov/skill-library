@@ -6,7 +6,8 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { CACHE_DIR, DEVICE_DIR, LIB, lock } from './config.mjs';
 import { fail } from './errors.mjs';
-import { files, hash, normal, real, skillAt, stat, temporaryDir } from './files.mjs';
+import { copyOne, files, hash, normal, real, skillAt, stat, temporaryDir } from './files.mjs';
+import { L } from './lang.mjs';
 import { msg } from './texts.mjs';
 
 export const OWN = 'skills';
@@ -15,6 +16,12 @@ export const ownDir = key => path.join(LIB, OWN, key);
 // key → a folder with the new content, or null when the skill leaves
 const staged = new Map();
 const prints = new Map();
+// The same for packs/<pack>: the person's texts and pictures that a published pack has in its repository.
+const stagedPacks = new Map();
+// Files that Git ignores, by the folder that was asked about: '' – the whole library, skills/wiki – a skill with a Git of its own.
+const ignored = new Map();
+// Texts of a pack's folder that were staged and replaced before the writing: undo may lead back to them.
+const passed = [];
 
 export const has = key => (staged.has(key) ? staged.get(key) !== null : skillAt(ownDir(key)));
 export function keys() {
@@ -44,6 +51,9 @@ export function stage(key, dir) {
 export function unstage() {
   staged.clear();
   prints.clear();
+  stagedPacks.clear();
+  passed.length = 0;
+  ignored.clear();
 }
 export function writeStaged() {
   for (const [key, dir] of staged) {
@@ -51,16 +61,117 @@ export function writeStaged() {
     if (skillAt(at)) remember(key, hash(at), at);
     if (dir) remember(key, hash(dir), dir);
     if (dir && skillAt(at) && hash(at) === hash(dir)) continue;
-    const next = `${at}.${process.pid}.tmp`;
-    if (dir) {
-      fs.mkdirSync(path.dirname(at), { recursive: true });
-      fs.cpSync(dir, next, { recursive: true, verbatimSymlinks: true, filter: clean });
-    }
-    fs.rmSync(at, { recursive: true, force: true });
-    if (dir) fs.renameSync(next, at);
+    replace(at, dir);
   }
+  for (const [pack, dir] of stagedPacks) {
+    const at = path.join(LIB, PACKS, pack);
+    for (const text of [stat(at) && at, dir]) if (text) keep(hash(text), text);
+    replace(at, dir);
+  }
+  for (const text of passed) keep(hash(text), text);
   unstage();
 }
+function replace(at, dir) {
+  const next = `${at}.${process.pid}.tmp`;
+  if (dir) {
+    fs.mkdirSync(path.dirname(at), { recursive: true });
+    fs.cpSync(dir, next, { recursive: true, verbatimSymlinks: true, filter: clean });
+  }
+  fs.rmSync(at, { recursive: true, force: true });
+  if (dir) fs.renameSync(next, at);
+}
+
+// --- The files of a published pack
+
+export const PACKS = 'packs';
+export function packFolders() {
+  const dir = path.join(LIB, PACKS);
+  const there = fs.existsSync(dir) ? fs.readdirSync(dir, { withFileTypes: true }).filter(e => e.isDirectory() && /^[a-z0-9][a-z0-9-]*$/.test(e.name)).map(e => e.name) : [];
+  return [...new Set([...there, ...stagedPacks.keys()])].filter(packDir).sort();
+}
+export function packDir(pack) {
+  if (stagedPacks.has(pack)) return stagedPacks.get(pack);
+  const at = path.join(LIB, PACKS, pack);
+  return stat(at)?.isDirectory() ? at : null;
+}
+export function stagePack(pack, dir) {
+  if (stagedPacks.get(pack)) passed.push(stagedPacks.get(pack));
+  stagedPacks.set(pack, dir);
+}
+export const packVersion = (pack, value) => textOf(value, [`${PACKS}/${pack}`], () => true);
+
+// --- What leaves this computer
+// A cache beside a skill stands here only: Git does not take it, so neither does a published pack, and another computer does not have it.
+// A file with keys, .env, stays whatever Git thinks of it: there may be no Git at all. Its example is written for others.
+
+const KEYS = /(^|\/)\.env(\.(?!(example|sample|template)$)[^/]*)?$/i;
+function ask(dir, args) {
+  const run = spawnSync('git', ['ls-files', '-o', '-i', '-z', '--exclude-standard', ...args], { cwd: dir, encoding: 'utf8', maxBuffer: 1 << 26 });
+  return run.status || run.error ? [] : run.stdout.split('\0').filter(Boolean);
+}
+// The rules alone, for files the library's Git does not see by itself: those of a skill with a Git of its own.
+function byRules(names) {
+  const run = spawnSync('git', ['check-ignore', '--no-index', '-z', '--stdin'], { cwd: LIB, encoding: 'utf8', input: names.join('\0'), maxBuffer: 1 << 26 });
+  return run.status || run.error ? [] : run.stdout.split('\0').filter(Boolean);
+}
+// place: where the folder stands in the library, skills/wiki.
+function ignoredIn(place) {
+  const at = path.join(LIB, place);
+  const link = Boolean(stat(at)?.isSymbolicLink());
+  // Git of the library sees nothing inside a folder with a Git of its own or behind a link: that Git is asked too.
+  const own = link || Boolean(stat(path.join(at, '.git')));
+  const key = own ? place : '';
+  if (!ignored.has(key)) ignored.set(key, new Set((own ? ofOwnGit(at, place, link) : ofLibrary()).map(f => f.normalize('NFC'))));
+  return ignored.get(key);
+}
+// Where Git ignores the whole library, it says nothing about its files.
+function ofLibrary() {
+  const list = ask(LIB, ['--', 'skills.json', OWN, PACKS]);
+  return list.includes('skills.json') ? [] : list;
+}
+function ofOwnGit(at, place, link) {
+  const all = files(at);
+  const theirs = ask(real(at) ?? at, ['--', '.']);
+  // A link may lead into a folder that its project ignores whole.
+  const own = link && all.every(f => theirs.includes(f)) ? [] : theirs;
+  // Git answers nothing about a path behind a link, so another name stands in its place.
+  const asked = link ? `${place}.link` : place;
+  const list = byRules(['skills.json', ...all.map(f => `${asked}/${f}`)]);
+  return [...own.map(f => `${place}/${f}`), ...(list.includes('skills.json') ? [] : list.map(f => place + f.slice(asked.length)))];
+}
+const stays = place => {
+  const list = ignoredIn(place);
+  return f => KEYS.test(f) || list.has(`${place}/${f}`.normalize('NFC'));
+};
+// The files of a folder that may leave, and those that stay, by their places in the library.
+export function outgoing(dir, place) {
+  const stay = stays(place);
+  return files(dir).filter(f => !stay(f));
+}
+export const staying = (dir, place) => files(dir).filter(stays(place)).map(f => `${place}/${f}`);
+// A copy of a skill without what stays: for a text that is going to leave.
+export function shared(key, name = key) {
+  const from = sourceDir(key);
+  const stay = stays(`${OWN}/${key}`);
+  if (stay('SKILL.md')) fail(heldBack(key));
+  const out = draft(name, from);
+  for (const f of files(out).filter(stay)) fs.rmSync(path.join(out, f));
+  return out;
+}
+export const isHeld = key => stays(`${OWN}/${key}`)('SKILL.md');
+export const heldBack = key => L(`Git of the library ignores ${OWN}/${key}/SKILL.md, so the skill cannot leave this computer`, `Git библиотеки не берёт ${OWN}/${key}/SKILL.md, поэтому скилл не может уйти с этого компьютера`);
+// Where the rule is written that keeps the file: .gitignore:3.
+export function ruleOf(key) {
+  const at = ownDir(key);
+  for (const [cwd, file] of [[LIB, `${OWN}/${key}/SKILL.md`], [real(at) ?? at, 'SKILL.md']]) {
+    const run = spawnSync('git', ['check-ignore', '-v', '--no-index', file], { cwd, encoding: 'utf8' });
+    const [, rule] = run.stdout?.match(/^(.+:\d+):.*\t/) ?? [];
+    if (rule) return cwd === LIB ? rule : `${OWN}/${key}/${rule}`;
+  }
+  return '.gitignore';
+}
+// The fingerprint of what leaves.
+export const outgoingPrint = (dir, place) => hash(dir, outgoing(dir, place));
 
 // --- Versions
 // lock.versions keeps the fingerprints of every text the library had under a key, the newest first.
@@ -71,7 +182,10 @@ const kept = value => path.join(CACHE_DIR, 'versions', value);
 export function remember(key, value, dir) {
   const list = lock.versions[key] ?? [];
   if (list[0] !== value) lock.versions[key] = [value, ...list.filter(v => v !== value)].slice(0, KEEP);
-  if (!dir || fs.existsSync(kept(value))) return;
+  if (dir) keep(value, dir);
+}
+function keep(value, dir) {
+  if (fs.existsSync(kept(value))) return;
   fs.mkdirSync(path.dirname(kept(value)), { recursive: true });
   const next = `${kept(value)}.${process.pid}`;
   fs.cpSync(real(dir), next, { recursive: true, verbatimSymlinks: true, filter: clean });
@@ -87,21 +201,21 @@ export const knows = (name, value) =>
   Object.entries(lock.versions).some(([key, list]) => key.split('@')[0] === name && list.includes(value));
 
 // The folder with an earlier text, or null when it is nowhere: the cache first, then the Git of the library.
-export function version(key, value) {
+export const version = (key, value) => textOf(value, [...new Set([key, key.split('@')[0]])].map(name => `${OWN}/${name}`), skillAt);
+function textOf(value, places, fits) {
   if (!value) return null;
   if (fs.existsSync(kept(value))) return kept(value);
-  const names = [...new Set([key, key.split('@')[0]])];
   const git = (args, env) => spawnSync('git', args, { cwd: LIB, encoding: 'utf8', maxBuffer: 1 << 26, env: { ...process.env, ...env } });
   const prefix = git(['rev-parse', '--show-prefix']).stdout?.trim() ?? '';
-  for (const name of names)
-    for (const commit of (git(['log', '-n', '100', '--format=%H', '--', `${OWN}/${name}`]).stdout ?? '').split('\n').filter(Boolean)) {
+  for (const place of places)
+    for (const commit of (git(['log', '-n', '100', '--format=%H', '--', place]).stdout ?? '').split('\n').filter(Boolean)) {
       const out = temporaryDir('skl-');
       const env = { GIT_INDEX_FILE: path.join(out, 'index') };
       const to = path.join(out, 'skill');
-      if (git(['read-tree', `${commit}:${prefix}${OWN}/${name}`], env).status) continue;
+      if (git(['read-tree', `${commit}:${prefix}${place}`], env).status) continue;
       fs.mkdirSync(to);
       git(['-c', 'core.autocrlf=false', 'checkout-index', '-a', '-f', `--prefix=${to}/`], env);
-      if (!skillAt(to) || hash(to) !== value) continue;
+      if (!fits(to) || hash(to) !== value) continue;
       fs.mkdirSync(path.dirname(kept(value)), { recursive: true });
       fs.cpSync(to, kept(value), { recursive: true, verbatimSymlinks: true });
       return kept(value);
@@ -125,7 +239,7 @@ export function merge(key, base, ours, theirs, labels = ['library', 'new']) {
     const take = at => {
       if (at === undefined) return;
       fs.mkdirSync(path.dirname(to), { recursive: true });
-      fs.cpSync(at, to, { verbatimSymlinks: true });
+      copyOne(at, to);
     };
     if (same(y, z) || same(z, x)) take(o.get(file));
     else if (same(y, x)) take(t.get(file));
@@ -177,18 +291,33 @@ export const closeClash = key => fs.rmSync(path.join(CLASH, key), { recursive: t
 // --- Where a skill came from: owner/repo@name of its author, or another key of the library it is a version of
 
 export const originOf = key => lock.origins[key] ?? null;
-export function authorOf(key) {
+// The author's version a skill descends from, through the common skill it may be a version of: { from, commit } or null.
+export function authorship(key) {
   for (let at = key, left = 9; at && left; left--) {
-    const from = lock.origins[at]?.from;
-    if (!from) return null;
-    if (from.includes('/')) return from.slice(0, from.lastIndexOf('@'));
-    at = from;
+    const origin = lock.origins[at];
+    if (!origin?.from) return null;
+    if (origin.from.includes('/')) return origin;
+    at = origin.from;
   }
   return null;
 }
+export function authorOf(key) {
+  const from = authorship(key)?.from;
+  return from ? from.slice(0, from.lastIndexOf('@')) : null;
+}
+// The skill and the skills of the library it is a version of, up to the first one.
+export function line(key) {
+  const all = [key];
+  for (let from = lock.origins[key]?.from; from && !from.includes('/') && !all.includes(from); from = lock.origins[from]?.from) all.push(from);
+  return all;
+}
+// The version of a skill that a published pack takes instead of the skill itself.
+export const PUBLIC = 'public';
+export const publicKey = key => `${nameOf(key)}@${PUBLIC}`;
 export const freeKey = (name, label) => {
   const tidy = label.replace(/[^\p{L}\p{N}._-]+/gu, '-').replace(/^-+|-+$/g, '') || 'other';
-  for (let i = 1; ; i++) {
+  // A project or an author may be called "public" too, and their texts must not go out under that name.
+  for (let i = tidy === PUBLIC ? 2 : 1; ; i++) {
     const key = `${name}@${tidy}${i === 1 ? '' : `-${i}`}`;
     if (!has(key)) return key;
   }

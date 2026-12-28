@@ -15,8 +15,10 @@ import { validate } from '../packs.mjs';
 import { plan } from '../plan.mjs';
 import { table } from '../print.mjs';
 import * as program from '../program.mjs';
+import { standing } from '../publish.mjs';
 import { clashes } from '../store.mjs';
 import { finish, goodbye } from './library.mjs';
+import { standingLine } from './publish.mjs';
 
 const again = () => L('Repeat with --apply', 'Повтори с --apply');
 
@@ -45,6 +47,8 @@ function look() {
   else if (git.own && !git.remote) add('warn', 'saved', L('The library lives only on this computer', 'Библиотека есть только на этом компьютере'), L('give it a private repository, then: skl save --apply', 'заведи приватный репозиторий, затем: skl save --apply'));
   else if (git.dirty.length || git.ahead) add('warn', 'saved', L('The library has unsaved changes', 'В библиотеке есть несохранённое'), git.own ? 'skl save --apply' : L(`save it with ${git.project}`, `сохрани вместе с ${git.project}`));
   else add('ok', 'saved', L('A copy of the library is in its repository', 'Копия библиотеки есть в репозитории'));
+
+  for (const far of standing()) add(far.behind ? 'warn' : 'ok', 'pack', L(`Published pack ${standingLine(far)}`, `Опубликованный пак ${standingLine(far)}`), far.fix);
 
   const blind = cfg.AGENTS.filter(id => !skillAt(path.join(ownFolder(id, 'global') ? path.join(cfg.USER, ownFolder(id, 'global')) : mainFolder(cfg.USER), dev.MANAGER)));
   if (blind.length) add('warn', 'agents', L(`${blind.map(title).join(', ')}: no managing skill, so requests in plain words will not reach the library`, `${blind.map(title).join(', ')}: нет управляющего скилла, просьбы обычными словами до библиотеки не дойдут`), `skl add global ${dev.MANAGER} --apply`);

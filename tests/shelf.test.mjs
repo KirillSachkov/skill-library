@@ -1,7 +1,7 @@
 // What the tab in Herdr makes of the library's answer.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { answers, asked, call, comes, consequences, differs, favourites, folded, folderIn, found, gitText, groups, loose, many, news, packs, packStands, pending, placeOf, placesIn, rowsOf, search, share, standing, standsIn, stuck, unused, useOf, waiting } from '../herdr/skill-library/shelf.js';
+import { answers, asked, call, comes, consequences, differs, favourites, folded, folderIn, found, gitText, groups, late, loose, many, news, newsText, packs, packStands, pending, placeOf, placesIn, publicOf, rowsOf, savedText, search, sentText, share, standing, standsIn, stuck, unused, useOf, waiting } from '../herdr/skill-library/shelf.js';
 
 const expect = got => ({ toEqual: want => assert.deepEqual(got, want), toBe: want => assert.strictEqual(got, want) });
 
@@ -114,4 +114,35 @@ test('numbers and the Git of the library', () => {
   expect([share({ chars: 30, limit: 60 }), share({ chars: 30, limit: null })]).toEqual([50, null]);
   const git = more => gitText({ own: true, dirty: [], ahead: 0, behind: 0, ...more });
   expect([git({}), git({ dirty: ['x'], behind: 2 }), git({ behind: 1 }), git({ own: false, project: 'hub' }), gitText(null)].map(x => [x.text, x.act])).toEqual([['saved', null], ['unsaved: 1 · ↓2', 'save'], ['↓1', 'pull'], ['inside hub', null], ['not in Git', null]]);
+});
+
+const far = (more = {}) => ({ to: 'me/code', page: 'https://github.com/me/code', sent: true, broken: false, behind: false, added: [], changed: [], removed: [], files: false, about: false, ...more });
+test('a public pack is told from a private one, and what its repository lacks is named', () => {
+  const pack = (id, publish, from = null) => ({ id, when: '', skills: [], from, page: null, publish });
+  const s = state([all], { packs: [pack('own', null), pack('fresh', far()), pack('code', far({ behind: true, changed: ['tdd'] })), pack('first', far({ sent: false, behind: true, added: ['notes'] })), pack('theirs', null, 'someone/pack')] });
+  expect(s.packs.map(p => publicOf(p)?.word ?? null)).toEqual([null, 'published', 'behind', 'not sent', 'by someone/pack']);
+  expect(s.packs.map(p => Boolean(publicOf(p)?.waits))).toEqual([false, false, true, true, false]);
+  expect(late(s).map(p => p.id)).toEqual(['code', 'first']);
+});
+
+test('what came of a sending, and of a saving with packs: one that was stopped is named and leads to its plan', () => {
+  const x = (pack, result, more = {}) => ({ pack, result, page: '', job: null, held: ['stopped', 'failed'].includes(result), ...more });
+  expect(sentText(x('code', 'sent'))).toEqual({ text: 'code is sent' });
+  expect(sentText(x('code', 'same')).bad).toBe(undefined);
+  expect(sentText(x('code', 'failed', { error: 'no network' }))).toEqual({ bad: true, text: 'no network' });
+  const job = { stops: [{ text: 'tdd needs lint' }], findings: [{ accepted: false }, { accepted: false }, { accepted: true }] };
+  expect(sentText(x('code', 'stopped', { job }))).toEqual({ bad: true, text: 'code is not sent: tdd needs lint; places to look at: 2', page: 'packs/code/publish' });
+
+  expect(savedText({ packs: [] })).toEqual({ text: 'The library is saved' });
+  expect(savedText({ packs: [x('base', 'sent'), x('same', 'same')], unrecorded: null })).toEqual({ text: 'Saved. Sent: base' });
+  expect(savedText({ packs: [x('base', 'sent'), x('code', 'stopped', { job }), x('late', 'failed')] })).toEqual({ bad: true, text: 'Saved. Not sent: code, late. Sent: base', page: 'packs/code/publish' });
+  expect(savedText({ packs: [x('base', 'sent')], unrecorded: 'The library is saved, but…' })).toEqual({ bad: true, text: 'The library is saved, but…' });
+});
+
+test('news of a pack is seen when only its composition has changed', () => {
+  const pack = (more = {}) => ({ name: 'crew', flaw: null, when: null, added: [], gone: [], needs: [], ...more });
+  const u = (id, skills, p) => ({ id, skills, ...(p && { pack: p }) });
+  const list = [u('a/a', []), u('b/b', [], pack({ added: [{ name: 'motion' }, { name: 'handoff' }], gone: [{ name: 'icons' }] })), u('c/c', [{ name: 'tdd' }, { name: 'icons', gone: true, left: true }], pack({ gone: [{ name: 'icons' }] })), u('e/e', [{ name: 'icons@e', patch: [], left: true }], pack({ gone: [{ name: 'icons' }] })), u('d/d', [], pack({ when: 'later' }))];
+  expect(news(state([all], { updates: list })).map(x => x.id)).toEqual(['b/b', 'c/c', 'e/e', 'd/d']);
+  expect(list.slice(1).map(newsText)).toEqual(['new: motion, handoff · gone: icons', 'changed: 1 skill · gone: icons', 'changed: 1 skill · gone: icons', 'the pack is put together anew']);
 });

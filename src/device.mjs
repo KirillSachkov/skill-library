@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { knownSource } from './authors.mjs';
 import { ALL, alsoOf, detected, folderOf } from './clients.mjs';
 import * as cfg from './config.mjs';
 import { fail } from './errors.mjs';
@@ -12,7 +13,6 @@ import { keepEverything, migrate, moveOwn } from './migrate.mjs';
 import { targets } from './packs.mjs';
 import { git, plainUrl, remoteOf, url } from './sources.mjs';
 import { draft, OWN, ownDir, stage, writeStaged } from './store.mjs';
-import { knownSource } from './actions.mjs';
 
 export const PACKAGE = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 // The managing skill: it teaches the agents to use the program.
@@ -253,8 +253,8 @@ export const storage = () => [
 ].map(({ at, path: place = cfg.short(at), ...about }) => ({ ...about, path: place }));
 
 // Everything the program keeps on this computer apart from the library: settings, journal, trash, downloaded skills.
-const RECORDS = ['device.json', 'journal.jsonl', 'updates.json', 'trash', 'merge', 'busy'];
-const CACHED = ['sources', 'versions', 'usage.json', 'opened.json'];
+const RECORDS = ['device.json', 'journal.jsonl', 'updates.json', 'seen.json', 'trash', 'merge', 'busy'];
+const CACHED = ['sources', 'versions', 'published', 'usage.json', 'opened.json'];
 export function forgetComputer() {
   for (const [dir, list] of [[cfg.DEVICE_DIR, RECORDS], [cfg.CACHE_DIR, CACHED]]) {
     for (const name of list) fs.rmSync(path.join(dir, name), { recursive: true, force: true });

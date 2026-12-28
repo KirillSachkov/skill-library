@@ -12,6 +12,8 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const WEB = path.join(HERE, '..', '..', 'web');
 const PORT = 4173;
 const IDLE = 30 * 60 * 1000;
+// A browser gives up at about the same time.
+const LONG = 5 * 60 * 1000;
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.png': 'image/png' };
 const HEADERS = {
   'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
@@ -21,11 +23,12 @@ const HEADERS = {
   'cache-control': 'no-store',
 };
 
-export async function ui(_, on) {
+// place: the page to open at once, as packs/team.
+export async function ui([place], on) {
   if (!fs.existsSync(path.join(WEB, 'index.html'))) fail(L('The panel is not built: npm install && npm run build', 'Панель не собрана: npm install && npm run build'));
   const key = process.env.SKL_PANEL_KEY || randomBytes(24).toString('base64url');
   const { url, server } = await serve({ key, port: on.port === undefined ? undefined : Number(on.port) });
-  const address = `${url}/#key=${key}`;
+  const address = `${url}/#key=${key}${place ? `/${place.split('/').map(encodeURIComponent).join('/')}` : ''}`;
   console.log(`${L('Panel', 'Панель')}: ${address}\n${L('Stop: Ctrl+C', 'Остановить: Ctrl+C')}`);
   if (!on['no-open']) openOutside(address);
   await new Promise(done => server.on('close', done));
@@ -47,6 +50,9 @@ export async function serve({ key, port }) {
       send(res, 500, { error: e.message });
     }
   });
+  // The panel never closes an idle connection first. A page that comes back to it after a long action would send the next one
+  // into a connection that is just being closed, and some browsers do not repeat such a request.
+  server.keepAliveTimeout = 0;
   const listen = p => new Promise((ok, no) => server.once('error', no).listen(p, '127.0.0.1', ok));
   // The usual port keeps the address the same between launches; a busy one is not an error.
   await listen(port ?? PORT).catch(e => {
@@ -98,7 +104,7 @@ function page(res, name) {
 // Every action runs in a process of its own: it reads the files afresh, also which library this computer has now, and a slow download does not stop the panel.
 // Changes go one by one.
 let queue = Promise.resolve();
-const READS = new Set(['state', 'skill', 'diff', 'usage', 'agents', 'near', 'search']);
+const READS = new Set(['state', 'skill', 'diff', 'usage', 'agents', 'near', 'search', 'packPlan', 'savePlan']);
 function work(request) {
   const worker = path.join(HERE, 'worker.mjs');
   const start = () =>
@@ -106,13 +112,15 @@ function work(request) {
       // The program can be removed while its panel is still open.
       if (!fs.existsSync(worker)) return done({ error: L('The program was removed', 'Программу удалили'), reason: 'left' });
       const child = spawn(process.execPath, [worker], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
-      const timer = setTimeout(() => child.kill(), 5 * 60 * 1000);
+      let late = false;
+      const timer = setTimeout(() => (late = true) && child.kill(), LONG);
       let out = '';
       let err = '';
       child.stdout.setEncoding('utf8').on('data', d => (out += d));
       child.stderr.setEncoding('utf8').on('data', d => (err += d));
       child.on('close', () => {
         clearTimeout(timer);
+        if (late) return done({ error: L('It took more than 5 minutes and was stopped. Check the connection and repeat: what has arrived is not sent twice', 'Прошло больше 5 минут, действие остановлено. Проверь связь и повтори: то, что дошло, второй раз не уйдёт'), reason: 'late' });
         try {
           done(JSON.parse(out));
         } catch {

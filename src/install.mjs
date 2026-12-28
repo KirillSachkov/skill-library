@@ -3,23 +3,28 @@ import path from 'node:path';
 import { lock } from './config.mjs';
 import { fail } from './errors.mjs';
 import { files, skillAt } from './files.mjs';
+import { describedIn, latest, repository } from './foreign.mjs';
 import { L } from './lang.mjs';
 import { open as findings } from './scan.mjs';
 import { details, flaws, declaredName } from './skill-file.mjs';
-import { fetchSource, head, readAddress, skillsIn, withNotices } from './sources.mjs';
+import { fetchSource, readAddress, skillsIn, withNotices } from './sources.mjs';
 import { keys, originOf } from './store.mjs';
 
-// { source, commit, skills: [{ name, ref, description, flaws, findings, have, dir }] }
-export function look(address, only) {
-  const { folder, source, name } = readAddress(address);
+// { source, commit, skills: [{ name, ref, description, flaws, findings, have, dir }], broken, pack, flaw }
+// pack: { name, when, skills: [names], needs } when the whole repository was asked for and it is a pack, flaw – why its description is of no use.
+// chosen: a version somebody has already looked at, in place of the latest one.
+export function look(address, chosen) {
+  const { folder, source: typed, name } = readAddress(address);
   const all = new Set(keys().flatMap(key => [key, originOf(key)?.from]));
-  const wanted = only ?? (name && name !== '*' ? [name] : null);
+  const wanted = name && name !== '*' ? [name] : null;
   if (folder) return { folder, skills: inFolder(folder).filter(s => !wanted || wanted.includes(s.name)).map(s => about(s.dir, s.name, s.name, all)) };
-  const commit = lock.sources[source] ?? head(source);
+  const source = (!name && repository(address)) || typed;
+  const commit = chosen ?? latest(source);
   const repo = fetchSource(source, commit);
+  const { pack, flaw } = wanted ? { pack: null } : describedIn(repo);
   const skills = [];
   const broken = [];
-  for (const n of skillsIn(repo)) {
+  for (const n of new Set([...(pack?.skills.map(s => s.name) ?? []), ...skillsIn(repo)])) {
     if (wanted && !wanted.includes(n)) continue;
     try {
       skills.push(about(withNotices(source, commit, n), n, `${source}@${n}`, all));
@@ -34,7 +39,7 @@ export function look(address, only) {
         (lock.sources[source] ? L(`. It may be newer: skl update ${source}`, `. Возможно, он появился позже: skl update ${source}`) : ''),
       'no-skill',
     );
-  return { source, commit, skills, broken };
+  return { source, commit, skills, broken, pack: pack && { ...pack, skills: pack.skills.map(s => s.name) }, ...(flaw && { flaw }) };
 }
 
 const about = (dir, name, ref, all) => ({

@@ -4,21 +4,25 @@ import path from 'node:path';
 import * as act from '../actions.mjs';
 import { movedSince, sync, titleOf, wants } from '../apply.mjs';
 import { ask, canAsk, title, ALL, folderOf } from '../clients.mjs';
-import { AGENTS, config, device, saveDevice, short } from '../config.mjs';
+import { AGENTS, config, device, LIB, saveDevice, short } from '../config.mjs';
 import { usage } from '../context.mjs';
 import { checkAgents, findAgents, unknownHere } from '../device.mjs';
 import { fail } from '../errors.mjs';
-import { skillAt, temporaryDir } from '../files.mjs';
+import { bare, skillAt, temporaryDir } from '../files.mjs';
+import * as foreign from '../foreign.mjs';
 import { PAST } from '../inspect.mjs';
 import { decide, exclusive, record } from '../journal.mjs';
 import { L } from '../lang.mjs';
-import { isAddress, isMinus, targetId } from '../packs.mjs';
+import { isAddress, isMinus, packItem, targetId } from '../packs.mjs';
 import { gitNote, label, plan } from '../plan.mjs';
-import { advise, table } from '../print.mjs';
+import { advise, sayRepository, table } from '../print.mjs';
+import { cures, standing } from '../publish.mjs';
 import { report } from '../report.mjs';
 import { found, sayFound } from './found.mjs';
+import { sayCures, sayStanding } from './publish.mjs';
+import { setSeen } from '../seen.mjs';
 import { details } from '../skill-file.mjs';
-import { clashes } from '../store.mjs';
+import { clashes, nameOf, PUBLIC } from '../store.mjs';
 import { msg } from '../texts.mjs';
 
 export function status([only], on) {
@@ -28,7 +32,7 @@ export function status([only], on) {
   return {
     code: on.check && !clean ? 1 : 0,
     get data() {
-      return { ...report(only), clean, found: found(), ...(here && { notInLibrary: here }) };
+      return { library: LIB, ...report(only), clean, found: found(), ...(!only && { published: standing(), passwords: cures() }), ...(here && { notInLibrary: here }) };
     },
     say() {
       for (const { target: t, exists, rows } of places) {
@@ -50,6 +54,8 @@ export function status([only], on) {
       const absent = places.filter(p => !p.exists).map(p => label(p.target));
       const rest = absent.length ? L(` Not on this computer: ${absent.join(', ')}.`, ` Нет на этом компьютере: ${absent.join(', ')}.`) : '';
       console.log(`\n${clean ? L('Everything matches the library.', 'Всё совпадает с библиотекой.') + rest : L('There are differences. Plan: skl sync', 'Есть расхождения. План: skl sync')}`);
+      if (!only) sayStanding(standing());
+      if (!only) sayCures(cures());
       const past = only && only !== 'global' ? [] : found();
       if (past.length) sayFound(past);
       if (here) console.log(L(`This project is not in the library: ${short(here)}. Add it: skl add ${short(here)} [pack or skill]`, `Этого проекта нет в библиотеке: ${short(here)}. Добавить: skl add ${short(here)} [пак или скилл]`));
@@ -98,6 +104,8 @@ export function change({ on, what, detail, goal, undo, names, concerns }, mutate
 // A new project is told in words, other changes of skills.json as they are written there.
 function spoken({ key, before, after }) {
   const [, group, ...rest] = key.split('/');
+  const from = group === 'packs' && before === undefined && JSON.parse(after).from;
+  if (from) return L(`New pack: ${rest.join('/')}, it follows ${from}`, `Новый пак: ${rest.join('/')}, он следует за ${from}`);
   if (group !== 'projects' || before !== undefined) return `${[group, ...rest].join('/')}: ${before ?? '–'} → ${after ?? '–'}`;
   const { skills = [] } = JSON.parse(after);
   const name = rest.join('/');
@@ -113,18 +121,53 @@ export function add([only, ...items], on) {
   const known = targetId(only);
   // A new project may join without skills: the library takes those it already has.
   if (known && !items.length) fail(msg.nameTarget('add'));
-  const before = structuredClone(device);
-  let id = known;
-  const mutate = () => {
-    id = known ?? act.newProject(only, on.name, on.flat);
-    for (const item of items) act.addItem(id, act.entry(item, on.accept));
-  };
   if (!known && !fs.existsSync(only))
     fail(L(`No target ${only}. Name a new project by the path to its folder`, `Нет цели ${only}. Новый проект назови путём к его папке`));
-  const answer = change({ on, what: shortNames(items) || placeName(known, only), detail: items.length ? L(`to ${placeName(known, only)}`, `в ${placeName(known, only)}`) : L('new project', 'новый проект'), goal: () => id }, mutate);
+  const before = structuredClone(device);
+  const work = () => {
+    // A pack the library does not have yet: what will come is read before anything is decided.
+    const packs = foreign.arriving(items, on);
+    const stopped = packs.filter(p => p.skills.some(foreign.dangerous));
+    const waits = stopped.length > 0 && !on.accept;
+    // Only when the packs are taken there is nothing to remember any more.
+    const remember = done => packs.forEach(p => setSeen(p.source, done ? undefined : p.commit));
+    if (waits || !on.apply) remember(false);
+    if (waits) return notYet(packs, stopped);
+    let id = known;
+    const mutate = () => {
+      const taken = packs.map(p => foreign.take(p, { as: on.as, agree: on.accept }));
+      id = known ?? act.newProject(only, on.name, on.flat);
+      for (const item of items) act.addItem(id, act.entry(item, on.accept));
+      return { taken };
+    };
+    const names = items.map(i => {
+      const source = foreign.repository(i);
+      const pack = source && (packs.find(p => p.source === source)?.as ?? foreign.packFrom(source));
+      return pack ? packItem(pack) : i;
+    });
+    const answer = change({ on, what: shortNames(names) || placeName(known, only), detail: items.length ? L(`to ${placeName(known, only)}`, `в ${placeName(known, only)}`) : L('new project', 'новый проект'), goal: () => id }, mutate);
+    if (!packs.length) return answer;
+    if (on.apply) remember(true);
+    const keys = answer.result.taken.map(t => bare(Object.fromEntries(t.skills.map(s => [s.name, s.key]))));
+    return { ...answer, data: { packs: packs.map((p, i) => foreign.aboutPack(p, keys[i])), ...answer.data }, say: () => (packs.forEach((p, i) => sayArriving(p, keys[i])), answer.say()) };
+  };
+  const answer = on.apply ? exclusive(work) : work();
   if (!on.apply) Object.assign(device, before);
   return answer;
 }
+
+function sayArriving(p, keys) {
+  sayRepository(p, keys);
+  if (p.as !== p.pack.name) console.log(`  ${L(`Here it is called ${p.as}`, `Здесь он называется ${p.as}`)}`);
+}
+const notYet = (packs, stopped) => ({
+  code: 1,
+  data: { blocked: true, packs: packs.map(p => foreign.aboutPack(p)) },
+  say() {
+    packs.forEach(p => sayArriving(p));
+    console.log(`\n${L('Nothing is written: the check has stopped the pack. Read these places', 'Ничего не записано: пак остановлен проверкой. Прочитай эти места')}: ${stopped.map(p => `skl get ${p.source}`).join(', ')}\n${L('To install it anyway: the same command with --accept', 'Поставить всё равно: та же команда с --accept')}`);
+  },
+});
 
 export function drop([only, ...items], on) {
   if (!only || !items.length) fail(msg.nameTarget('drop'));
@@ -187,11 +230,17 @@ export function settle([only, name], on) {
 
 // One project gets its own version of a common skill.
 export function variant([item, only], on) {
+  if (item && only === PUBLIC) return variantForAll(act.skillRef(item), on);
   const id = only && targetId(only);
   if (!item || !id) fail(L('Name a skill and a project: skl variant <skill> <project>', 'Назови скилл и проект: skl variant <скилл> <проект>'));
   const key = act.skillRef(item);
   const answer = change({ on, what: key, detail: L(`a version for ${id}`, `версия для ${id}`), goal: id }, () => act.variant(key, id));
   return { ...answer, data: { key: answer.result, from: key, project: id, ...answer.data }, say: () => (answer.say(), on.apply && console.log(L(`Edit it in the library: skills/${answer.result}, then: skl sync ${id} --apply`, `Правь в библиотеке: skills/${answer.result}, затем: skl sync ${id} --apply`))) };
+}
+
+function variantForAll(key, on) {
+  const answer = change({ on, what: key, detail: L('a version for published packs', 'версия для опубликованных паков') }, () => act.publicVersion(key));
+  return { ...answer, data: { key: answer.result, from: key, project: null, ...answer.data }, say: () => (answer.say(), console.log(L(`Published packs will give out skills/${answer.result} under the name ${nameOf(key)}. Your projects keep ${key}`, `Опубликованные паки отдадут skills/${answer.result} под именем ${nameOf(key)}. В твоих проектах останется ${key}`))) };
 }
 
 // A clash of two texts that a person or an agent has finished by hand.

@@ -1,10 +1,11 @@
 import { useState, type ReactNode } from 'react';
 import { ago, L } from '../i18n';
+import { undone } from '../model';
+import { SaveLibrary } from '../publish';
 import { setTheme, theme } from '../theme';
 import { useStore } from '../store';
 import { Btn, Confirm, Page, Section, Segment, Tabs } from '../ui';
 import { Window } from './control';
-import { SaveLibrary } from './overview';
 
 export function Settings() {
   const { path, go } = useStore();
@@ -48,8 +49,8 @@ function Journal() {
   return (
     <div className="box">
       {s.log.map(e => (
-        <div className="row" key={e.id}><div className={`grow ${e.undone ? 'undone' : ''}`}><b>{e.what}</b> <span className="dim">{e.detail}</span></div><span className="dim nowrap">{ago(e.at)}</span>
-          {e.canUndo && <Btn kind="small" onClick={() => act('undo', { id: e.id }, L('Undone', 'Возвращено'))}>{L('Undo', 'Вернуть')}</Btn>}</div>
+        <div className="row" key={e.id}><div className={`grow breaks ${e.undone ? 'undone' : ''}`}><b>{e.what}</b> <span className="dim">{e.detail}</span></div><span className="dim nowrap">{ago(e.at)}</span>
+          {e.canUndo && <Btn kind="small" onClick={() => act<{ remains: string[] }>('undo', { id: e.id }, undone)}>{L('Undo', 'Вернуть')}</Btn>}</div>
       ))}
     </div>
   );

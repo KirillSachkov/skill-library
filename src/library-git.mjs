@@ -6,12 +6,12 @@ import { config, isFlat, LIB, rootOf } from './config.mjs';
 import { fail } from './errors.mjs';
 import { inside, writeJson } from './files.mjs';
 import { L } from './lang.mjs';
-import { OWN } from './store.mjs';
-import { git } from './sources.mjs';
+import { OWN, PACKS } from './store.mjs';
+import { git, outrun } from './sources.mjs';
 
 // What belongs to a library. In its own repository files that are already in Git are saved too;
 // a new file outside these parts stays unpublished until its owner adds it.
-const PARTS = ['skills.json', 'skills.lock.json', OWN, 'RULES.md', 'captions.json', 'README.md', '.gitignore', '.gitattributes'];
+const PARTS = ['skills.json', 'skills.lock.json', OWN, PACKS, 'RULES.md', 'captions.json', 'README.md', '.gitignore', '.gitattributes'];
 // Flat folders inside the library belong to it as well as your skills.
 const parts = () => {
   const flat = Object.keys(config.projects).map(rootOf).filter(at => at && isFlat(at) && inside(at, LIB));
@@ -86,11 +86,22 @@ function joined(base, ours, theirs) {
     all[group] = {};
     for (const key of [...new Set([...Object.keys(o ?? {}), ...Object.keys(t ?? {})])].sort()) {
       const [was, mine, other] = [b?.[key], o?.[key], t?.[key]].map(v => JSON.stringify(v));
-      const value = group === 'versions' && mine && other ? [...new Set([...o[key], ...t[key]])] : mine === was ? t?.[key] : o?.[key];
+      const both = mine && other && mine !== was && other !== was;
+      const value = group === 'versions' && mine && other ? [...new Set([...o[key], ...t[key]])] : group === 'published' && both ? newer(o[key], t[key]) : mine === was ? t?.[key] : o?.[key];
       if (value !== undefined) all[group][key] = value;
     }
   }
   return all;
+}
+
+// Both computers have sent the pack: the commit that stands later in the repository is the present one.
+// A sending that broke off is remembered while it may still be the last.
+function newer(ours, theirs) {
+  const at = record => record?.number ?? 0;
+  const later = (a, b) => (at(b) > at(a) ? b : a);
+  const { next, ...record } = later(ours, theirs);
+  const open = later(ours.next, theirs.next);
+  return at(open) > at(record) ? { ...record, next: open } : record;
 }
 
 export const toSave = () => separate();
@@ -101,6 +112,21 @@ export function save(message) {
     git(['add', '--', ...parts().filter(p => fs.existsSync(path.join(LIB, p)))], LIB);
     git(['commit', '-q', '-m', message], LIB);
   }
-  if (now.remote) git(['push', '-q'], LIB);
+  if (now.remote)
+    try {
+      git(['push', '-q'], LIB);
+    } catch (e) {
+      if (!outrun(e)) throw e;
+      fail(L('Another computer has saved the library meanwhile. What you have is saved here, nothing is sent yet. First fetch the other changes: skl pull. Then repeat: skl save --apply', 'За это время библиотеку сохранил другой компьютер. Твоё сохранено здесь, но ещё не отправлено. Сначала забери его изменения: skl pull. Потом повтори: skl save --apply'), 'behind');
+    }
   return state();
+}
+// The program's own records alone, as a commit of their own: what was sent is known only after the library is saved.
+export function saveRecords(message) {
+  if (state().dirty.includes(RECORDS)) {
+    git(['add', '--', RECORDS], LIB);
+    git(['commit', '-q', '-m', message, '--', RECORDS], LIB);
+  }
+  const now = state();
+  if (now.remote && now.ahead) git(['push', '-q'], LIB);
 }

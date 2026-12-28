@@ -6,10 +6,12 @@ import { spawnSync } from 'node:child_process';
 import { DEVICE_DIR, LIB, lock, readJson } from './config.mjs';
 import { fail } from './errors.mjs';
 import { hash, writeJson } from './files.mjs';
+import { follow, news } from './foreign.mjs';
 import { L } from './lang.mjs';
-import { address } from './packs.mjs';
+import { recordedAddress } from './packs.mjs';
+import { isCalled } from './safe.mjs';
 import { open as findings } from './scan.mjs';
-import { fetchSource, head, skillsIn, withNotices } from './sources.mjs';
+import { fetchSource, head, reason, skillsIn, withNotices } from './sources.mjs';
 import { current, draft, has, keys, merge, openClash, sourceDir, stage, version } from './store.mjs';
 import { msg } from './texts.mjs';
 
@@ -25,7 +27,7 @@ const save = list => writeJson(FILE, { ...readJson(FILE, {}), [LIB]: list });
 const skillsOf = source =>
   keys()
     .filter(key => lock.origins[key]?.from.includes('/'))
-    .map(key => ({ key, ...lock.origins[key], ...address(lock.origins[key].from) }))
+    .map(key => ({ key, ...lock.origins[key], ...recordedAddress(lock.origins[key].from) }))
     .filter(s => s.source === source);
 // Versions of a common skill that has changed since they were made.
 const behind = () =>
@@ -33,21 +35,23 @@ const behind = () =>
     .map(key => ({ key, from: lock.origins[key]?.from, base: lock.origins[key]?.base }))
     .filter(v => v.from && !v.from.includes('/') && v.base && has(v.from) && current(v.from) !== v.base);
 
+// only: an address as it is written or as it is shown, with a password hidden, or the key of a version.
+const called = only => Object.keys(lock.sources).filter(source => isCalled(source, only));
 // Compares every source with its latest version and remembers what was shown.
 export function look(only, back) {
   const versions = behind().filter(v => !only || v.key === only);
-  if (only && !lock.sources[only] && !has(only)) fail(msg.noSource(only, Object.keys(lock.sources).join(', ')));
-  if (back && !lock.before[only]) fail(only ? msg.noPrevious(only) : msg.nameSource());
+  if (only && !called(only).length && !has(only)) fail(msg.noSource(only, Object.keys(lock.sources).join(', ')));
+  if (back && !(only && called(only).some(source => lock.before[source]))) fail(only ? msg.noPrevious(only) : msg.nameSource());
   const list = shown();
   const failed = [];
   for (const [source, from] of Object.entries(lock.sources)) {
-    if (only && source !== only) continue;
+    if ((only && !isCalled(source, only)) || (back && !lock.before[source])) continue;
     delete list[source];
     try {
       const to = back ? lock.before[source] : head(source);
-      if (to !== from || skillsOf(source).some(s => s.commit !== to)) list[source] = { from, to, back: Boolean(back), at: new Date().toISOString(), ...compare(source, from, to) };
+      if (to !== from || skillsOf(source).some(s => s.commit !== to && !s.gone)) list[source] = { from, to, back: Boolean(back), at: new Date().toISOString(), ...compare(source, from, to) };
     } catch (e) {
-      failed.push({ source, why: String(e.stderr || e.message).trim().split('\n').at(-1) });
+      failed.push({ source, why: reason(e) });
     }
   }
   for (const key of Object.keys(list)) if (list[key].common && (!only || key === only)) delete list[key];
@@ -58,7 +62,7 @@ export function look(only, back) {
   }
   save(list);
   const seen = shown();
-  return { list: Object.fromEntries(Object.entries(seen).filter(([id]) => !only || id === only)), failed };
+  return { list: Object.fromEntries(Object.entries(seen).filter(([id]) => !only || isCalled(id, only))), failed };
 }
 
 // Whether the person has edited the skill and whether both changes fit together.
@@ -67,22 +71,26 @@ function join(key, before, after) {
   return { edited: true, clash: merge(key, before, sourceDir(key), after).clash };
 }
 
+// skills: [{ ref, name, patch, findings, edited, clash, left }] or [{ ref, name, gone: true, left }]. left: it is no longer in the pack of the author.
 function compare(source, from, to) {
   const skills = [];
-  for (const { key, name, commit } of skillsOf(source)) {
+  for (const { key, name, commit, gone } of skillsOf(source)) {
     const before = withNotices(source, commit, name);
     let after;
     try {
       after = withNotices(source, to, name);
     } catch {
-      skills.push({ ref: key, name: key, gone: true });
+      if (!gone) skills.push({ ref: key, name: key, gone: true });
       continue;
     }
     if (hash(before) === hash(after)) continue;
     skills.push({ ref: key, name: key, patch: patch(before, after), findings: findings(key, after), ...join(key, before, after) });
   }
   const had = new Set(skillsIn(fetchSource(source, from)));
-  return { skills, added: skillsIn(fetchSource(source, to)).filter(n => !had.has(n)) };
+  const pack = news(source, from, to);
+  // The author may take a skill out of the pack and go on changing it in the repository: its text comes all the same.
+  for (const s of skills) if (pack?.gone.some(g => g.key === s.ref)) s.left = true;
+  return { skills, added: skillsIn(fetchSource(source, to)).filter(n => !had.has(n)), ...(pack && { pack }) };
 }
 
 // Changed lines only: [{ file, lines: ['-old', '+new', ' same', '@'] }]
@@ -108,12 +116,13 @@ export function patch(before, after) {
 }
 
 // Takes what was shown. A skill where the same lines were changed on both sides keeps its text,
-// and the merged one waits in a folder until a person finishes it.
-export function accept(only) {
+// and the merged one waits in a folder until a person finishes it. all: new skills of packs join them too, every one or those with these addresses.
+export function accept(only, all) {
   const list = shown();
-  const ids = Object.keys(list).filter(id => !only || id === only);
+  const ids = Object.keys(list).filter(id => !only || isCalled(id, only));
   if (!ids.length) fail(L('Look at the changes first: skl update', 'Сначала посмотри изменения: skl update'));
   const clash = [];
+  const packs = [];
   const bring = (key, before, after, origin) => {
     const merged = hash(before) === current(key) ? { dir: after, clash: [] } : merge(key, before, sourceDir(key), after, [L('library', 'библиотека'), L('new', 'новое')]);
     if (merged.clash.length) return clash.push({ key, files: merged.clash, dir: openClash(key, merged, { origin }) });
@@ -129,20 +138,25 @@ export function accept(only) {
         try {
           after = withNotices(id, to, name);
         } catch {
-          // The author removed or renamed it: the library keeps its text.
+          // The author removed or renamed it: the library keeps its text, and the person has now heard about it.
+          lock.origins[key] = { ...lock.origins[key], gone: true };
           continue;
         }
         bring(key, withNotices(id, commit, name), after, { from: at, commit: to, base: hash(after) });
       }
       if (lock.sources[id] !== to) lock.before[id] = lock.sources[id];
       lock.sources[id] = to;
+      const pack = follow(id, from, to, all);
+      if (pack) packs.push(pack);
     }
     if (lock.skipped) delete lock.skipped[id];
   }
-  return { ids, clash };
+  return { ids, clash, packs };
 }
 
-export function skip(id) {
-  const update = shown()[id] ?? fail(L('Look at the changes first: skl update', 'Сначала посмотри изменения: skl update'));
-  lock.skipped = { ...lock.skipped, [id]: update.to };
+export function skip(only) {
+  const ids = Object.keys(shown()).filter(id => isCalled(id, only));
+  if (!ids.length) fail(L('Look at the changes first: skl update', 'Сначала посмотри изменения: skl update'));
+  const list = shown();
+  lock.skipped = { ...lock.skipped, ...Object.fromEntries(ids.map(id => [id, list[id].to])) };
 }

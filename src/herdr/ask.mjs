@@ -12,6 +12,7 @@ import { files, names, skillAt, stat, writeWhole } from '../files.mjs';
 import { mainFolder } from '../folders.mjs';
 import { lang } from '../lang.mjs';
 import { plan, print } from '../plan.mjs';
+import { visible } from '../safe.mjs';
 import { RULES } from '../scan.mjs';
 import { description, read } from '../skill-file.mjs';
 import { answer, run } from '../panel/worker.mjs';
@@ -44,10 +45,12 @@ export function stamp(places) {
   see(path.join(cfg.DEVICE_DIR, 'device.json'));
   see(path.join(cfg.DEVICE_DIR, 'updates.json'));
   if (library) {
-    ['skills.json', 'skills.lock.json', 'captions.json', '.git/index', '.git/logs/HEAD'].forEach(f => see(path.join(library, f)));
+    ['skills.json', 'skills.lock.json', 'captions.json', '.gitignore', '.git/index', '.git/logs/HEAD'].forEach(f => see(path.join(library, f)));
     const far = path.join(library, '.git', 'logs', 'refs', 'remotes', 'origin');
     if (stat(far)) fs.readdirSync(far).forEach(name => see(path.join(far, name)));
     inside(path.join(library, 'skills'));
+    // A published pack is behind after an edit of any file it is built from, at any depth.
+    for (const dir of ['skills', 'packs'].map(d => path.join(library, d))) if (stat(dir)?.isDirectory()) files(dir).forEach(f => see(path.join(dir, f)));
   }
   foldersOf(cfg.USER, 'global').forEach(inside);
   for (const root of new Set([...Object.values(projects), ...places])) {
@@ -149,7 +152,7 @@ const ASKS = {
     cfg.open();
     const { data } = skills.get([address], {});
     fs.rmSync(data.folder, { recursive: true, force: true });
-    return { skills: data.skills.map(({ name, ref, description, flaws, findings, have }) => ({ name, ref, description, flaws: flaws || null, have, findings: findings.map(f => ({ level: f.level, file: f.file, title: RULES[f.rule][1]() })) })) };
+    return { skills: data.skills.map(({ name, ref, description, flaws, findings, have }) => ({ name, ref, description, flaws: flaws || null, have, findings: findings.map(f => ({ level: f.level, file: visible(f.file), title: RULES[f.rule][1]() })) })) };
   },
   // The same way as from a terminal: written down, checked and put in place. agree: the person has seen what the check found.
   add({ target, refs, agree }) {
@@ -158,8 +161,9 @@ const ASKS = {
     if (![0, 1].includes(done.status)) throw new Error(JSON.parse(done.stdout || '{}').error ?? (done.stderr || done.stdout).trim());
   },
   // The big panel opens the browser itself and ends some time after its page is closed.
-  panel() {
-    spawn(process.execPath, [path.join(PACKAGE, 'bin', 'skl.mjs'), 'ui'], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+  // page: where it opens, as packs/team/publish.
+  panel({ page }) {
+    spawn(process.execPath, [path.join(PACKAGE, 'bin', 'skl.mjs'), 'ui', ...(/^[\w@./-]+$/.test(page ?? '') ? [page] : [])], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
   },
 };
 

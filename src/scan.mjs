@@ -5,6 +5,7 @@ import path from 'node:path';
 import { lock } from './config.mjs';
 import { digest, files, inside, real, stat } from './files.mjs';
 import { L } from './lang.mjs';
+import { visible } from './safe.mjs';
 
 // stop – not installed without the person's consent, look – shown.
 export const RULES = {
@@ -35,9 +36,10 @@ const MEDIA = /\.(png|jpe?g|gif|webp|avif|ico|bmp|pdf|docx?|xlsx?|pptx?|mp[34]|w
 const PROGRAM = [Buffer.from('7f454c46', 'hex'), Buffer.from('cffaedfe', 'hex'), Buffer.from('cafebabe', 'hex'), Buffer.from('MZ'), Buffer.from('#!')];
 
 // Links that Git wrote as text are passed as leftover: they lead outside the repository.
-export function scan(ref, dir) {
+// every: all lines of a rule. Before installing the first one in a file is enough, the file is read anyway.
+export function scan(ref, dir, every = false, list = files(real(dir))) {
   const base = real(dir);
-  return files(base).flatMap(file => {
+  return list.flatMap(file => {
     const at = path.join(base, file);
     const found = [];
     const add = (rule, line, text, print) =>
@@ -46,7 +48,7 @@ export function scan(ref, dir) {
         level: RULES[rule][0],
         file,
         line,
-        text: text.trim().slice(0, 200),
+        text: visible(text.trim().slice(0, 200)),
         key: digest(`${ref}\0${rule}\0${file}\0${print}`),
       });
     if (stat(at).isSymbolicLink()) {
@@ -63,8 +65,8 @@ export function scan(ref, dir) {
     }
     const lines = body.toString('utf8').split('\n');
     for (const [rule, pattern] of Object.entries(LINES)) {
-      const i = lines.findIndex(l => pattern.test(l));
-      if (i >= 0) add(rule, i + 1, lines[i], print);
+      const found = lines.flatMap((l, i) => (pattern.test(l) ? [i] : []));
+      for (const i of every ? found : found.slice(0, 1)) add(rule, i + 1, lines[i], print);
     }
     return found;
   });

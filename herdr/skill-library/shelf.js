@@ -164,7 +164,17 @@ export function search(lines, text) {
   return [...hit.filter(named), ...hit.filter(x => !named(x))];
 }
 // What authors have changed and the person has not taken yet.
-export const news = s => s.updates.filter(u => u.skills.length);
+export const news = s => s.updates.filter(u => u.skills.length || u.pack);
+export function newsText({ skills, pack }) {
+  // A skill may leave the pack of the author and still change in his repository.
+  const changed = skills.filter(x => !(x.gone && x.left)).length;
+  const list = x => x.map(y => y.name).join(', ');
+  return [
+    changed && L(`changed: ${count(changed, ['skill', 'skills'], ['', '', ''])}`, `изменилось: ${count(changed, ['', ''], ['скилл', 'скилла', 'скиллов'])}`),
+    pack?.added.length && L(`new: ${list(pack.added)}`, `новые: ${list(pack.added)}`),
+    pack?.gone.length && L(`gone: ${list(pack.gone)}`, `ушли: ${list(pack.gone)}`),
+  ].filter(Boolean).join(' · ') || L('the pack is put together anew', 'пак собран иначе');
+}
 
 export const useOf = (s, x) =>
   x.usage?.count
@@ -251,6 +261,33 @@ export function consequences(s, places) {
       out.push({ kind, title: kind === 'comes' ? L(`Comes: ${skills(list.length)}`, `Встанет: ${skills(list.length)}`) : wide ? L(`Own copies go, the global ones serve instead: ${skills(list.length)}`, `Уйдут свои копии, вместо них глобальные: ${skills(list.length)}`) : L(`Goes: ${skills(list.length)}`, `Уйдёт: ${skills(list.length)}`), where: names(at), what: names(list) });
   }
   return out;
+}
+
+// --- A pack for everybody
+
+// The mark of a pack; null: it stands only in this library.
+export const publicOf = ({ publish: far, from }) =>
+  far ? { word: !far.sent ? L('not sent', 'не отправлен') : far.behind ? L('behind', 'отстаёт') : L('published', 'опубликован'), waits: far.behind } : from ? { word: L(`by ${from}`, `от ${from}`), waits: false } : null;
+export const late = s => s.packs.filter(p => p.publish?.behind);
+export const planPage = id => `packs/${id}/publish`;
+
+// What came of an action, for the line under the list. page: where the panel opens to finish it.
+export function sentText({ pack, result, job, error }) {
+  if (result === 'sent') return { text: L(`${pack} is sent`, `${pack} отправлен`) };
+  if (result === 'same') return { text: L(`The repository of ${pack} already holds this`, `В репозитории ${pack} уже лежит то же самое`) };
+  if (result === 'failed') return { bad: true, text: error };
+  const look = job.findings.filter(f => !f.accepted).length;
+  const why = [...job.stops.map(x => x.text), ...(look ? [L(`places to look at: ${look}`, `мест посмотреть: ${look}`)] : [])].join('; ');
+  return { bad: true, text: L(`${pack} is not sent: ${why}`, `${pack} не отправлен: ${why}`), page: planPage(pack) };
+}
+export function savedText({ packs: list = [], unrecorded }) {
+  const which = test => list.filter(test).map(x => x.pack);
+  const [sent, stays] = [which(x => x.result === 'sent'), which(x => x.held)];
+  if (unrecorded && !stays.length) return { bad: true, text: unrecorded };
+  if (!sent.length && !stays.length) return { text: L('The library is saved', 'Библиотека сохранена') };
+  // The line is narrow, so what did not go comes first.
+  const text = [L('Saved', 'Сохранено'), stays.length && L(`Not sent: ${stays.join(', ')}`, `Не ушли: ${stays.join(', ')}`), sent.length && L(`Sent: ${sent.join(', ')}`, `Ушли: ${sent.join(', ')}`), unrecorded].filter(Boolean).join('. ');
+  return stays.length ? { bad: true, text, page: planPage(stays[0]) } : { text };
 }
 
 // --- The library's own Git

@@ -1,16 +1,21 @@
-// pack new, add, drop, rename, delete, edit
+// pack new, add, drop, rename, delete, edit, publish
 import * as act from '../actions.mjs';
 import { titleOf } from '../apply.mjs';
 import { config } from '../config.mjs';
 import { fail } from '../errors.mjs';
 import { L } from '../lang.mjs';
 import { table } from '../print.mjs';
+import { cures, standing } from '../publish.mjs';
+import { publish, sayCures, sayFixes, stays } from './publish.mjs';
 import { change } from './targets.mjs';
 
 export function pack([action, name, ...rest], on) {
   if (!action || action === 'list') {
-    const list = Object.entries(config.packs).map(([id, p]) => ({ id, ...p, places: act.packPlaces(id) }));
-    return { data: list, say: () => table(list.map(p => [p.id, p.skills.length, p.places.map(titleOf).join(', ') || '–', p.when ?? '']), '') };
+    const far = standing();
+    const list = Object.entries(config.packs).map(([id, p]) => ({ id, ...p, places: act.packPlaces(id), published: far.find(f => f.pack === id) ?? null }));
+    const repository = ({ published: p, from }) => (p ? `${p.to}${!p.sent ? L(', not sent yet', ', ещё не отправлен') : p.behind ? L(', behind', ', отстаёт') : ''}` : from ? L(`from ${from}`, `из ${from}`) : '');
+    const shared = far.length || list.some(p => p.from);
+    return { data: list, say: () => (table(list.map(p => [p.id, p.skills.length, p.places.map(titleOf).join(', ') || '–', ...(shared ? [repository(p) || '–'] : []), p.when ?? '']), ''), sayFixes(far), sayCures(cures())) };
   }
   if (!name) fail(L(`Name a pack: skl pack ${action} <pack>`, `Назови пак: skl pack ${action} <пак>`));
   const what = L(`Pack ${name}`, `Пак ${name}`);
@@ -29,7 +34,7 @@ export function pack([action, name, ...rest], on) {
       return run(L('described', 'описание'), () => act.packEdit(name, on));
     case 'rename':
       if (!rest[0]) fail(L('Name the new pack name', 'Назови новое имя пака'));
-      return run(`→ ${rest[0]}`, () => act.packRename(name, rest[0]));
+      return stays(name, rest[0], () => run(`→ ${rest[0]}`, () => act.packRename(name, rest[0])));
     case 'delete': {
       const places = config.packs[name] ? act.packPlaces(name) : [];
       if (places.length && !on.remove && !on.unpack)
@@ -39,9 +44,11 @@ export function pack([action, name, ...rest], on) {
             `Пак стоит: ${places.map(titleOf).join(', ')}. Добавь --remove, чтобы убрать его скиллы, или --unpack, чтобы оставить их по одному`,
           ),
         );
-      return run(L('deleted', 'удалён'), () => act.packDelete(name, on.unpack));
+      return stays(name, null, () => run(L('deleted', 'удалён'), () => act.packDelete(name, on.unpack)));
     }
+    case 'publish':
+      return publish(name, on);
     default:
-      return fail(L(`No action ${action}: new, add, drop, edit, rename, delete`, `Нет действия ${action}: new, add, drop, edit, rename, delete`));
+      return fail(L(`No action ${action}: new, add, drop, edit, rename, delete, publish`, `Нет действия ${action}: new, add, drop, edit, rename, delete, publish`));
   }
 }

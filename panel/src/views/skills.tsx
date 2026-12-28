@@ -6,8 +6,8 @@ import { authorOf, groupName, groupOf, isUnused, news, places, sourceName, targe
 import { Matrix } from '../matrix';
 import { SkillCard, SkillRow, SourceSide, useSkillMenu, Where } from '../skill-parts';
 import { useStore } from '../store';
-import type { Clash, Skill, Update } from '../types';
-import { Btn, Chips, Diff, Empty, FindingRow, Icon, IconBtn, Link, Menu, Page, Search, Segment, Tabs } from '../ui';
+import type { PackNews, Skill, Taken, Update } from '../types';
+import { Btn, Check, Chips, Diff, Empty, FindingRow, Icon, IconBtn, Link, Menu, Page, Search, Segment, Tabs } from '../ui';
 
 const KINDS = ['all', 'own', 'author', 'versions', 'name', 'old'] as const;
 type Kind = (typeof KINDS)[number];
@@ -123,7 +123,15 @@ function Updates() {
 
 function Version({ u }: { u: Update }) {
   const { act, go, busy } = useStore();
-  const accept = () => act<{ clash: Clash[] }>('update', { source: u.id }, r => (r.clash.length ? L(`Finish by hand: ${r.clash.map(c => c.key).join(', ')}`, `Закончи вручную: ${r.clash.map(c => c.key).join(', ')}`) : L('Accepted', 'Принято')));
+  // New skills of a pack come only when the person has chosen them.
+  const [take, setTake] = useState(new Set<string>());
+  const flip = (ref: string) => setTake(new Set(take.has(ref) ? [...take].filter(x => x !== ref) : [...take, ref]));
+  const accept = () => act<Taken>('update', { source: u.id, take: [...take] }, r => {
+    const left = r.pack?.added ?? [];
+    return [r.clash.length ? L(`Finish by hand: ${r.clash.map(c => c.key).join(', ')}`, `Закончи вручную: ${r.clash.map(c => c.key).join(', ')}`) : L('Accepted', 'Принято'),
+      left.length && L(`Not taken: ${left.map(x => x.name).join(', ')}. Later: ${left[0].command}`, `Не взяты: ${left.map(x => x.name).join(', ')}. Взять потом: ${left[0].command}`)].filter(Boolean).join('. ');
+  });
+  const newcomers = u.added.filter(n => !u.pack?.added.some(x => x.name === n));
   return (
     <section>
       <div className="section-head"><h2 className="mono">{sourceName(u.id)}</h2>{u.common ? <span className="dim">{L(`the common ${u.common} has changed`, `изменился общий ${u.common}`)}</span> : <span className="mono dim">{u.from.slice(0, 7)} → {u.to.slice(0, 7)}</span>}</div>
@@ -132,6 +140,7 @@ function Version({ u }: { u: Update }) {
           <details key={x.ref} className="fold">
             <summary className="row"><Icon n="next" /><b className="mono grow clip">{x.ref}</b>
               {x.gone ? <span className="tag">{L('the author has no more of it', 'у автора его больше нет')}</span> : <span className="dim nowrap wide-only">{(x.patch ?? []).map(p => p.file).slice(0, 2).join(', ')}{(x.patch?.length ?? 0) > 2 ? ` +${x.patch!.length - 2}` : ''}</span>}
+              {x.left && !x.gone && <span className="tag">{L('left the pack', 'вышел из пака')}</span>}
               {x.clash?.length ? <span className="tag wait">{L('same lines', 'те же строки')}</span> : x.edited ? <span className="tag ok">{L('edits stay', 'правки сохранятся')}</span> : null}
               {x.findings?.length ? <span className="tag wait">{L('Look', 'Посмотри')}</span> : null}</summary>
             <div className="inside">
@@ -142,8 +151,9 @@ function Version({ u }: { u: Update }) {
             </div>
           </details>
         ))}
-        {!u.skills.length && <div className="row dim">{L('Your skills have not changed', 'Твои скиллы в ней не изменились')}</div>}
-        {u.added.length > 0 && <div className="row dim two-lines">{L('New in the repository', 'Новые в репозитории')}: {u.added.join(', ')}</div>}
+        {u.pack && <PackChange p={u.pack} take={take} flip={flip} />}
+        {!u.skills.length && !u.pack && <div className="row dim">{L('Your skills have not changed', 'Твои скиллы в ней не изменились')}</div>}
+        {newcomers.length > 0 && <div className="row dim two-lines">{L('New in the repository', 'Новые в репозитории')}: {newcomers.join(', ')}</div>}
         <div className="row actions">
           <Btn kind="primary small" busy={busy === 'update'} onClick={accept}>{u.back ? L('Go back', 'Вернуть') : L('Accept', 'Принять')}</Btn>
           {!u.back && <Btn kind="small" onClick={() => act('skip', { source: u.id }, L('Skipped until the next one', 'Пропущено до следующего'))}>{L('Skip', 'Пропустить')}</Btn>}
@@ -152,6 +162,26 @@ function Version({ u }: { u: Update }) {
       </div>
     </section>
   );
+}
+
+// The author has put the pack together anew: nothing joins it here or leaves it without the person's word.
+function PackChange({ p, take, flip }: { p: PackNews; take: Set<string>; flip: (ref: string) => void }) {
+  const { go } = useStore();
+  const list = (names: string[]) => names.join(', ');
+  return <>
+    <div className="row group"><Icon n="pack" /><b className="grow clip">{L(`The pack ${p.name}`, `Пак ${p.name}`)}</b><Link onClick={() => go('packs', p.name)}>{L('Open', 'Открыть')}</Link></div>
+    {p.flaw && <div className="row breaks"><span className="error">{p.flaw}</span></div>}
+    {p.when && <div className="row"><div className="grow"><b>{L('New purpose', 'Новое назначение')}</b><div className="dim">{p.when}</div></div></div>}
+    {p.added.map(x => (
+      <label className="row top" key={x.ref}><Check on={take.has(x.ref)} label={L(`Take ${x.name}`, `Взять ${x.name}`)} onChange={() => flip(x.ref)} />
+        <div className="grow breaks"><b className="mono">{x.name}</b> <span className="tag ok">{L('new in the pack', 'новый в паке')}</span><div className="dim">{x.description}</div>
+          {x.needs.length > 0 && <div className="dim">{L('Does not work without', 'Не работает без')}: {list(x.needs)}</div>}
+          {x.neededBy.length > 0 && <div className="wait-text">{L('Needed by', 'Без него не работают')}: {list(x.neededBy)}</div>}
+          {x.findings.map(f => <div key={f.key} className="after"><b className="wait-text">{f.title}</b><pre className="code">{f.text}</pre><span className="mono dim">{f.file}{f.line ? `:${f.line}` : ''}</span></div>)}</div></label>
+    ))}
+    {p.gone.map(x => <div className="row" key={x.key}><div className="grow"><b className="mono">{x.name}</b><div className="dim">{L('The author has taken it out of the pack. In yours it stays until you take it out', 'Автор убрал его из пака. В твоём он останется, пока не уберёшь сам')}</div></div><span className="tag">{L('gone', 'ушёл')}</span></div>)}
+    {p.needs.map(x => <div className="row dim" key={x.name + x.need}>{x.on ? L(`${x.name} now needs ${x.need}`, `${x.name} теперь не работает без ${x.need}`) : L(`${x.name} no longer needs ${x.need}`, `${x.name} больше не требует ${x.need}`)}</div>)}
+  </>;
 }
 
 function Trash() {

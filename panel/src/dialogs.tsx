@@ -92,7 +92,7 @@ export function Rename({ id, name }: { id: string; name: string }) {
   const { close, act, go } = useStore();
   const [to, setTo] = useState(name);
   const save = async () => {
-    const answer = await act<{ id: string; mentions: string[] }>('rename', { from: id, to }, r => r.mentions.length ? L(`Renamed. The old name is still in: ${r.mentions.join(', ')}`, `Переименован. Старое имя осталось в: ${r.mentions.join(', ')}`) : L('Renamed', 'Переименован'));
+    const answer = await act<{ id: string; mentions: string[]; along: string | null; copied: boolean }>('rename', { from: id, to }, r => [L('Renamed', 'Переименован'), r.along && (r.copied ? L(`The text for everybody is copied: ${r.along}`, `Текст для всех скопирован: ${r.along}`) : L(`The text for everybody goes along: ${r.along}`, `Текст для всех переименован вместе с ним: ${r.along}`)), r.mentions.length && L(`The old name is still in: ${r.mentions.join(', ')}`, `Старое имя осталось в: ${r.mentions.join(', ')}`)].filter(Boolean).join('. '));
     if (answer) (close(), go('skill', answer.id));
   };
   return (

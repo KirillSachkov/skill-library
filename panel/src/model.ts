@@ -39,7 +39,11 @@ export const places = (s: State, id: string) => s.targets.filter(t => t.want.som
 export const isGlobal = (s: State, id: string) => globalOf(s).want.some(w => w.ref === id);
 export const packPlaces = (s: State, pack: string) => s.targets.filter(t => t.packs.includes(pack));
 // A version that changes nothing here does not ask for attention.
-export const news = (s: State) => s.updates.filter(x => x.skills.length);
+export const news = (s: State) => s.updates.filter(x => x.skills.length || x.pack);
+// Every published pack whose repository lacks something the library has.
+// A step back does not take away what a published pack has sent.
+export const undone = (r: { remains: string[] }) => [L('Undone', 'Возвращено'), ...r.remains].join('. ');
+export const behind = (s: State) => s.packs.filter(p => p.publish?.behind);
 export const newsOf = (s: State, id: string) => news(s).find(u => u.skills.some(x => x.ref === id));
 export const isOver = (t: Target) => Boolean(t.chars.limit && t.chars.chars > t.chars.limit);
 export const isUnused = (x: Skill) => x.usage?.state === 'unused';
