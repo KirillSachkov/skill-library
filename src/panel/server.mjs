@@ -50,6 +50,9 @@ export async function serve({ key, port }) {
       send(res, 500, { error: e.message });
     }
   });
+  // The panel never closes an idle connection first. A page that comes back to it after a long action would send the next one
+  // into a connection that is just being closed, and some browsers do not repeat such a request.
+  server.keepAliveTimeout = 0;
   const listen = p => new Promise((ok, no) => server.once('error', no).listen(p, '127.0.0.1', ok));
   // The usual port keeps the address the same between launches; a busy one is not an error.
   await listen(port ?? PORT).catch(e => {

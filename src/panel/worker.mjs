@@ -171,9 +171,9 @@ const ACTIONS = {
 
   // --- Skills
   rename({ from, to }) {
-    const { mentions, along } = write({ what: skill(from), detail: `→ ${to}` }, () => act.rename(from, to));
+    const { mentions, along, copied } = write({ what: skill(from), detail: `→ ${to}` }, () => act.rename(from, to));
     const { label } = parse(from);
-    return { id: label ? `${to}@${label}` : to, mentions, along };
+    return { id: label ? `${to}@${label}` : to, mentions, along, copied };
   },
   // A skill past the library: it comes in, goes away or stays as it is.
   adopt({ target: id = 'global', name, from }) {

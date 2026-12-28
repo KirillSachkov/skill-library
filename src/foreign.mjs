@@ -10,6 +10,7 @@ import { look as read } from './install.mjs';
 import { L } from './lang.mjs';
 import { readDescription } from './pack-files.mjs';
 import { address, isMinus, recordedAddress } from './packs.mjs';
+import { isCalled } from './safe.mjs';
 import { accept, open, scan } from './scan.mjs';
 import { seen } from './seen.mjs';
 import { description } from './skill-file.mjs';
@@ -21,8 +22,11 @@ import { msg } from './texts.mjs';
 
 // Someone's skill is read first and taken after: a copy of the author's version comes to the library.
 export function bring(text, agree) {
-  const { source, name } = address(text);
-  const there = keys().find(key => lock.origins[key]?.from === text);
+  // A repository that is written down already may be named as it is shown, with its password hidden.
+  const at = text.lastIndexOf('@');
+  const source = Object.keys(lock.sources).find(s => isCalled(s, text.slice(0, at))) ?? address(text).source;
+  const { name } = recordedAddress(`${source}${text.slice(at)}`);
+  const there = keys().find(key => lock.origins[key]?.from === `${source}@${name}`);
   if (there) return there;
   const commit = lock.sources[source] ?? fail(msg.readSourceFirst(source, text));
   const dir = withNotices(source, commit, name);
@@ -36,7 +40,7 @@ export function bring(text, agree) {
   // What the person has already accepted for this address stays accepted for the skill.
   accept(key, scan(key, dir).filter(f => agree || !open(text, dir).some(o => o.rule === f.rule && o.file === f.file)));
   stage(key, draft(key, dir));
-  lock.origins[key] = { from: text, commit, base: hash(dir) };
+  lock.origins[key] = { from: `${source}@${name}`, commit, base: hash(dir) };
   return key;
 }
 
@@ -137,7 +141,7 @@ function untie(key, other) {
 }
 // Skills of the author have joined the pack, at once or one by one: what they need and who needs them comes along.
 export function joined(pack, fresh) {
-  const { from } = config.packs[pack];
+  const from = config.packs[pack].from && recorded(config.packs[pack].from);
   if (!from || !lock.sources[from] || !fresh.length) return;
   const mine = here(from);
   const { pack: theirs } = describedIn(fetchSource(from, lock.sources[from]));
@@ -192,7 +196,7 @@ export function follow(source, from, to, all) {
   const { name, flaw, when, added, gone, needs } = change;
   const stopped = s => s.findings.some(f => f.level === 'stop');
   const chosen = Array.isArray(all);
-  const fresh = all ? added.filter(s => (chosen ? all.includes(s.ref) : !stopped(s))) : [];
+  const fresh = all ? added.filter(s => (chosen ? all.some(ref => isCalled(s.ref, ref)) : !stopped(s))) : [];
   const mine = here(source);
   for (const n of needs) (n.on ? tie : untie)(mine.get(n.name), mine.get(n.need));
   if (when !== null) config.packs[name].when = when;

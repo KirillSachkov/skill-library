@@ -71,6 +71,8 @@ export function sayStanding(packs) {
   table(packs.map(far => [far.pack, far.page, stateOf(far)]));
   sayFixes(packs);
 }
+// An address with a password in it: what to do, in every list of packs.
+export const sayCures = list => list.forEach(c => console.log(`\n${c.text}`));
 export const sayFixes = packs => [...new Set(packs.map(p => p.fix).filter(Boolean))].forEach(fix => console.log(`  → ${fix}`));
 
 // The packs of "skl save": what goes or has gone, what stands and why.

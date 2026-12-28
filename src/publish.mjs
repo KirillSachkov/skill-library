@@ -4,9 +4,8 @@
 //   send    – pushes what was prepared
 //   publication – the whole step for one pack: the mark, its first files, the plan and, when it is agreed to, the sending
 // packs.<pack>.publish in skills.json is the person's decision. published.<address> in the lock is a fact, undo does not touch it:
-//   { pack, commit, number, skills, files, about, open, next }
+//   { pack, commit, number, skills, files, about, next }
 // number – how many commits the repository had with this one: its history is one line, so of two records the greater is the newer.
-// open – the skills that went out from their text for everybody.
 // next – the record that was on its way when the answer has not come.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -18,8 +17,10 @@ import { decide, exclusive } from './journal.mjs';
 import { L } from './lang.mjs';
 import { state } from './library-git.mjs';
 import { judge, licensesIn, mit } from './licenses.mjs';
-import { build, prints } from './pack-build.mjs';
+import { goingOpen, haveGone } from './opened.mjs';
+import { build, members, prints } from './pack-build.mjs';
 import { DESCRIPTION, readDescription, READMES, stub } from './pack-files.mjs';
+import { holdsPassword, withoutUser } from './safe.mjs';
 import { accept } from './scan.mjs';
 import { seen as shownLast, setSeen } from './seen.mjs';
 import { git, outrun, readAddress, reason, url } from './sources.mjs';
@@ -68,9 +69,20 @@ export function standing(own) {
   return published().map(pack => {
     const far = lag(pack);
     if (far.behind) own ??= Boolean(state()?.own);
-    return { pack, ...far, fix: !far.behind ? null : own ? 'skl save --apply' : `skl pack publish ${pack} --apply` };
+    return { pack, ...far, fix: !far.behind || holdsPassword(far.to) ? null : own ? 'skl save --apply' : `skl pack publish ${pack} --apply` };
   });
 }
+
+// Addresses in skills.json that hold a password, with the way to take it out: [{ pack, field, text }]. Everything else works meanwhile.
+const cure = (pack, to) =>
+  L(`The address of the pack ${pack} holds a password or a token, nothing goes there. Name it without one: skl pack publish ${pack} --to ${withoutUser(to)}. Or stop publishing: skl pack publish ${pack} --off --apply. Git keeps the password itself, and this one has to be replaced: it stands in the history of the library`, `В адресе пака ${pack} стоит пароль или токен, туда ничего не уйдёт. Назови адрес без него: skl pack publish ${pack} --to ${withoutUser(to)}. Или перестань публиковать: skl pack publish ${pack} --off --apply. Пароль хранит сам Git, а этот нужно сменить: он остался в истории библиотеки`);
+export const cures = () =>
+  Object.entries(config.packs).flatMap(([pack, { publish, from }]) => [
+    ...(publish && holdsPassword(publish) ? [{ pack, field: 'publish', text: cure(pack, publish) }] : []),
+    ...(from && holdsPassword(from)
+      ? [{ pack, field: 'from', text: L(`The address the pack ${pack} came from holds a password or a token. In ${short(path.join(LIB, 'skills.json'))} write it without: "from": "${withoutUser(from)}". Git keeps the password itself, and this one has to be replaced: it stands in the history of the library`, `В адресе, откуда пришёл пак ${pack}, стоит пароль или токен. В файле ${short(path.join(LIB, 'skills.json'))} запиши его без пароля: "from": "${withoutUser(from)}". Пароль хранит сам Git, а этот нужно сменить: он остался в истории библиотеки`) }]
+      : []),
+  ]);
 
 // After a step back: the marks that went, and the packs whose public copy now differs from the library.
 export function remains({ changes }) {
@@ -93,9 +105,10 @@ export function remains({ changes }) {
 export function destination(pack, named) {
   const had = config.packs[pack].publish;
   if (!named && !had) fail(L(`Say where to publish the pack: skl pack publish ${pack} --to owner/repo`, `Скажи, куда публиковать пак: skl pack publish ${pack} --to владелец/репозиторий`));
+  if (!named && holdsPassword(had)) fail(cure(pack, had), 'password');
   const { source, folder } = named ? readAddress(named) : { source: had };
   if (folder) fail(L('A pack goes to a repository, not to a folder: --to owner/repo', 'Пак уходит в репозиторий, а не в папку: --to владелец/репозиторий'));
-  const to = [had, ...Object.keys(lock.published ?? {})].find(k => k && same(k, source)) ?? source;
+  const to = [had, ...Object.keys(lock.published ?? {})].find(k => k && !holdsPassword(k) && same(k, source)) ?? source;
   const other = published().find(p => p !== pack && same(config.packs[p].publish, to));
   if (other) fail(L(`${to} already belongs to the pack ${other}. Every pack has a repository of its own`, `${to} уже занят паком ${other}. У каждого пака свой репозиторий`));
   // The mark was taken off, and the repository still holds that pack.
@@ -135,7 +148,9 @@ export function firstFiles(pack, to, { license, author }) {
   const now = packDir(pack);
   const has = file => now && fs.existsSync(path.join(now, file));
   const add = new Map();
-  if (config.packs[pack].publish || recordOf(to)) readmeStays(pack, to);
+  const had = config.packs[pack].publish;
+  // Nothing has gone to an address with a password: it was written by hand.
+  if ((had && !holdsPassword(had)) || recordOf(to)) readmeStays(pack, to);
   else for (const [file, lang] of Object.entries(READMES)) if (!has(file)) add.set(file, stub(lang, { name: pack, when: config.packs[pack].when ?? '' }));
   if (!now || !licensesIn(now).length) add.set('LICENSE', licenseText(license, author));
   return put(pack, now, add);
@@ -252,7 +267,7 @@ export function prepare(pack, to, { hidden = false, consent = [], author = ident
   if (repo.head && !was) notEmpty(to, repo);
   if (!repo.head && repo.branches.length) otherBranches(to, repo);
 
-  const { dir, places, skills, stops, findings, notes } = build(pack, { to, author, opened: [...(was?.open ?? []), ...(was?.next?.open ?? [])], sent: Object.keys({ ...was?.skills, ...was?.next?.skills }) });
+  const { dir, places, skills, stops, findings, notes } = build(pack, { to, author });
   const agreed = findings.filter(f => !f.accepted && consent.includes(f.key));
   if (agreed.length) {
     accept(to, agreed);
@@ -304,7 +319,7 @@ export function prepare(pack, to, { hidden = false, consent = [], author = ident
     blocked: Boolean(stops.length || open.length),
     // Everything a plan promises: the files, where they go, who reads them there and whose name stands on them.
     print: digest(JSON.stringify([to, next, repo.head, there.exists, visibility, author])),
-    git: { repo, commit, gh: there.gh, record: { pack, commit, number: Number(repo.run(['rev-list', '--count', commit])), ...prints(pack) } },
+    git: { repo, commit, gh: there.gh, sent: members(pack), record: { pack, commit, number: Number(repo.run(['rev-list', '--count', commit])), ...prints(pack) } },
   };
 }
 
@@ -414,13 +429,14 @@ function messageOf(pack, changes, first) {
 
 // The commit is written down before it goes, so that a repeat knows it for its own whether or not the answer has come.
 // Returns false when the repository already holds exactly this.
-export function send({ to, pack, create: absent, visibility, branch, message, git: { repo, commit, gh, record } }) {
+export function send({ to, pack, create: absent, visibility, branch, message, git: { repo, commit, gh, record, sent } }) {
   const { next, ...was } = recordOf(to) ?? {};
+  const facts = JSON.stringify([lock.published, lock.opened]);
+  goingOpen(to, sent);
   if (!message) {
-    if (next || JSON.stringify(was) !== JSON.stringify(record)) {
-      setRecord(to, record);
-      saveLock();
-    }
+    haveGone(to, sent);
+    if (next || JSON.stringify(was) !== JSON.stringify(record)) setRecord(to, record);
+    if (JSON.stringify([lock.published, lock.opened]) !== facts) saveLock();
     return false;
   }
   setRecord(to, { ...was, next: record });
@@ -439,6 +455,7 @@ export function send({ to, pack, create: absent, visibility, branch, message, gi
       race ? 'race' : 'network',
     );
   }
+  haveGone(to, sent);
   setRecord(to, record);
   saveLock();
   return true;
