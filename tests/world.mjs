@@ -7,6 +7,7 @@ import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { hash } from '../src/files.mjs';
+import { mit } from '../src/licenses.mjs';
 
 export const PACKAGE = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 export const SKL = path.join(PACKAGE, 'bin', 'skl.mjs');
@@ -174,6 +175,29 @@ export function world(t, { library = 'inside' } = {}) {
     commit(other);
     return `${pathToFileURL(other).href}@build`;
   };
+  return w;
+}
+export const MIT = mit(2020, 'Ann Author');
+
+// The pack "team": wiki is the person's own, build belongs to the author and needs test.
+export function team(t, options) {
+  const w = world(t, options);
+  write(path.join(w.author, 'LICENSE'), MIT);
+  const now = commit(w.author);
+  const lock = w.lock();
+  lock.sources[w.src] = now;
+  for (const name of ['build', 'test']) {
+    const at = path.join(w.lib, 'skills', name);
+    write(path.join(at, 'LICENSE'), MIT);
+    Object.assign(lock.origins[name], { commit: now, base: hash(at) });
+  }
+  write(path.join(w.lib, 'skills.lock.json'), JSON.stringify(lock));
+  w.settings.packs.team = { when: 'a team writes code', skills: ['wiki', 'build', 'test'] };
+  w.save();
+  w.pub = (...args) => w.skl(['pack', 'publish', 'team', ...args]);
+  w.stop = (...args) => w.skl(['pack', 'publish', 'team', ...args], 1);
+  w.wiki = text => skill(path.join(w.lib, 'skills/wiki'), text);
+  w.mark = () => w.json().packs.team.publish;
   return w;
 }
 export { assert, fs, path };

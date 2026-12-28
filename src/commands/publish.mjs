@@ -55,11 +55,54 @@ function say(job, on) {
   const open = job.findings.filter(f => !f.accepted);
   sayFindings(L('Will go out with your consent', 'Уйдёт с твоего согласия'), on.accept ? job.findings.filter(f => f.accepted) : []);
   if (job.stops.length || open.length) console.log(`\n${L('Nothing is written or sent until this is settled', 'Пока это не решено, ничего не запишется и не уйдёт')}`);
-  for (const s of job.stops) console.log(`  ${s.text}${s.fix ? `\n    → ${s.fix}` : ''}`);
-  if (job.foreign) sayForeign(job);
-  sayFindings(L('Look at these places', 'Посмотри эти места'), open);
+  sayStops(job);
   if (open.length) console.log(L('Correct the text, or let it out as it is: the same command with --accept. The consent holds until the line changes', 'Исправь текст или выпусти как есть: та же команда с --accept. Согласие действует, пока строка не изменится'));
   if (!job.blocked) console.log(`\n${msg.thisIsPlan()}`);
+}
+
+function sayStops(job) {
+  for (const s of job.stops) console.log(`  ${s.text}${s.fix ? `\n    → ${s.fix}` : ''}`);
+  if (job.foreign) sayForeign(job);
+  sayFindings(L('Look at these places', 'Посмотри эти места'), job.findings.filter(f => !f.accepted));
+}
+
+// How far the public copy is behind, from the records alone: ~ wiki, + notes
+const changed = far =>
+  [
+    ...[['+', far.added], ['~', far.changed], ['–', far.removed]].flatMap(([sign, names]) => names.map(n => `${sign} ${n}`)),
+    ...(far.files ? [L('its own files', 'свои файлы')] : []),
+    // Another list of skills is another description too, and that is said already.
+    ...(far.about && !far.added.length && !far.removed.length ? [L('its description', 'описание')] : []),
+  ].join(', ') || L('the last sending broke off', 'прошлая отправка оборвалась');
+
+const stateOf = far => (!far.sent ? L('not sent yet', 'ещё не отправлен') : far.behind ? `${L('behind', 'отстаёт')}: ${changed(far)}` : L('up to date', 'свежий'));
+
+// Every published pack in one line: its address, how far it is behind and what sends the rest.
+export const standingLine = far => `${far.pack} → ${far.page} – ${stateOf(far)}`;
+export function sayStanding(packs) {
+  if (!packs.length) return;
+  console.log(`\n${L('Published packs', 'Публичные паки')}`);
+  table(packs.map(far => [far.pack, far.page, stateOf(far)]));
+  sayFixes(packs);
+}
+export const sayFixes = packs => [...new Set(packs.map(p => p.fix).filter(Boolean))].forEach(fix => console.log(`  → ${fix}`));
+
+// The packs of "skl save": what goes or has gone, what stands and why.
+export function sayPacks(packs, title) {
+  if (!packs.length) return;
+  console.log(`\n${title}:`);
+  const waits = p => ['stopped', 'failed'].includes(p.result);
+  for (const { pack, page, lag, result, job, error } of [...packs.filter(p => !waits(p)), ...packs.filter(waits)]) {
+    console.log(`${waits({ result }) ? '\n' : ''}  ${pack} → ${page}  ${result === 'sent' ? job.message.split('\n')[0] : changed(lag)}`);
+    if (result === 'same') console.log(`  ${L('The repository already holds this, nothing to send', 'В репозитории уже лежит то же самое, отправлять нечего')}`);
+    if (result === 'failed') console.log(`  ${L('Not sent', 'Не отправлен')}: ${error}`);
+    if (result !== 'stopped') continue;
+    console.log(`  ${L('Stopped, nothing of it is sent', 'Остановлен, ничего из него не уйдёт')}:`);
+    sayStops(job);
+    if (job.findings.some(f => !f.accepted)) console.log(L(`  Correct the text in the library, or let it out as it is: skl pack publish ${pack} --accept`, `  Исправь текст в библиотеке или выпусти как есть: skl pack publish ${pack} --accept`));
+    else console.log(L(`  To look at everything: skl pack publish ${pack}`, `  Посмотреть всё: skl pack publish ${pack}`));
+  }
+  if (packs.some(waits)) console.log(L('\nThe library is saved in any case, and the next skl save --apply tries these packs again', '\nБиблиотека сохраняется в любом случае, а эти паки попробует отправить следующий skl save --apply'));
 }
 
 // One thing in many places is one question.

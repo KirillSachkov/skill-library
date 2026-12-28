@@ -1,33 +1,8 @@
 // A pack in a public repository of its own: what goes there, what stops it, and what happens when something breaks midway.
 import test from 'node:test';
-import { hash } from '../src/files.mjs';
-import { mit } from '../src/licenses.mjs';
-import { assert, commit, exists, fs, git, path, read, skill, world, write } from './world.mjs';
+import { assert, commit, exists, fs, git, MIT, path, read, skill, team, world, write } from './world.mjs';
 
 const { match, doesNotMatch, equal, deepEqual, ok } = assert;
-const MIT = mit(2020, 'Ann Author');
-
-// The pack "team": wiki is the person's own, build belongs to the author and needs test.
-function team(t, options) {
-  const w = world(t, options);
-  write(path.join(w.author, 'LICENSE'), MIT);
-  const now = commit(w.author);
-  const lock = w.lock();
-  lock.sources[w.src] = now;
-  for (const name of ['build', 'test']) {
-    const at = path.join(w.lib, 'skills', name);
-    write(path.join(at, 'LICENSE'), MIT);
-    Object.assign(lock.origins[name], { commit: now, base: hash(at) });
-  }
-  write(path.join(w.lib, 'skills.lock.json'), JSON.stringify(lock));
-  w.settings.packs.team = { when: 'a team writes code', skills: ['wiki', 'build', 'test'] };
-  w.save();
-  w.pub = (...args) => w.skl(['pack', 'publish', 'team', ...args]);
-  w.stop = (...args) => w.skl(['pack', 'publish', 'team', ...args], 1);
-  w.wiki = text => skill(path.join(w.lib, 'skills/wiki'), text);
-  w.mark = () => w.json().packs.team.publish;
-  return w;
-}
 
 test('publish shows everything first and writes nothing, then fills the empty repository', t => {
   const w = team(t);
@@ -146,6 +121,23 @@ test('gh creates the repository, public or private, and only with --apply', posi
   match(w.skl(['pack', 'publish', 'quiet', '--to', 'me/quiet', '--private']), /will be created: private/);
   w.skl(['pack', 'publish', 'quiet', '--to', 'me/quiet', '--private', '--apply']);
   equal(read(path.join(hub.dir('me/quiet'), 'visibility')), 'PRIVATE');
+});
+
+test('only a publication creates a repository: a save does not, and a repeat of a closed one stays closed', posix, t => {
+  const w = team(t, { library: 'own' });
+  const hub = github(w);
+  const gh = path.join(w.root, 'bin/gh');
+  const works = read(gh);
+  write(gh, works.replace("action === 'create') {", "action === 'create') {\n  die(1, 'try again later');"));
+  match(w.skl(['pack', 'publish', 'team', '--to', 'me/team', '--private', '--apply'], 2), /not created: try again later[\s\S]*skl pack publish team --private --apply/);
+  write(gh, works);
+  match(w.skl(['save', '--apply'], 1), /There is no repository me\/team[\s\S]*skl pack publish team/);
+  ok(!exists(hub.dir('me/team')));
+  w.pub('--private', '--apply');
+  equal(read(path.join(hub.dir('me/team'), 'visibility')), 'PRIVATE');
+  w.wiki('v2');
+  w.skl(['save', '--apply']);
+  match(git(hub.dir('me/team'), 'show', 'HEAD:skills/wiki/SKILL.md'), /v2/);
 });
 
 test('without gh or a login the person hears how to create the repository', posix, t => {
@@ -292,6 +284,23 @@ test('usual words of documents are not findings', t => {
     'postgres://postgres:postgres@localhost:5432/db', 'a shop for the hub, dev mode', 'grep "BEGIN RSA PRIVATE KEY"', 'max_tokens: 100000000',
   ].join('\n'));
   deepEqual(w.data(['pack', 'publish', 'team', '--to', r.to]).findings, []);
+});
+
+test('the plan names the words it did not look for, until they are in the private list', t => {
+  const w = team(t);
+  const r = w.remote();
+  w.vars.USER = 'dev';
+  w.settings.projects.bluefin = { skills: [] };
+  w.save();
+  const plan = w.pub('--to', r.to);
+  match(plan, /too common to look for as words: hub, shop\. [^\n]*"private"[^\n]*skills\.json/);
+  match(plan, /user name of this computer, dev,[^\n]*"private"/);
+  doesNotMatch(plan, /bluefin/);
+  w.settings.private = ['Shop'];
+  w.save();
+  const { notes } = w.data(['pack', 'publish', 'team', '--to', r.to]);
+  equal(notes.length, 1);
+  match(notes[0], /too common[^\n]*: hub\./);
 });
 
 test('consent holds for the line and not for its neighbours', t => {
