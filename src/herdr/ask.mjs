@@ -12,7 +12,7 @@ import { files, names, skillAt, stat, writeWhole } from '../files.mjs';
 import { mainFolder } from '../folders.mjs';
 import { lang } from '../lang.mjs';
 import { plan, print } from '../plan.mjs';
-import { RULES } from '../scan.mjs';
+import { RULES, visible } from '../scan.mjs';
 import { description, read } from '../skill-file.mjs';
 import { answer, run } from '../panel/worker.mjs';
 
@@ -151,7 +151,7 @@ const ASKS = {
     cfg.open();
     const { data } = skills.get([address], {});
     fs.rmSync(data.folder, { recursive: true, force: true });
-    return { skills: data.skills.map(({ name, ref, description, flaws, findings, have }) => ({ name, ref, description, flaws: flaws || null, have, findings: findings.map(f => ({ level: f.level, file: f.file, title: RULES[f.rule][1]() })) })) };
+    return { skills: data.skills.map(({ name, ref, description, flaws, findings, have }) => ({ name, ref, description, flaws: flaws || null, have, findings: findings.map(f => ({ level: f.level, file: visible(f.file), title: RULES[f.rule][1]() })) })) };
   },
   // The same way as from a terminal: written down, checked and put in place. agree: the person has seen what the check found.
   add({ target, refs, agree }) {

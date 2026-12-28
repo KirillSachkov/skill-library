@@ -11,6 +11,7 @@ import { address, isAddress } from './packs.mjs';
 import { declaredName } from './skill-file.mjs';
 import { msg } from './texts.mjs';
 
+// The program recognizes some answers of Git by their words, so they come in English on every computer.
 export const git = (args, cwd, timeout = 120000, env) =>
   execFileSync('git', args, {
     cwd,
@@ -18,8 +19,11 @@ export const git = (args, cwd, timeout = 120000, env) =>
     timeout,
     maxBuffer: 1 << 28,
     stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_SSH_COMMAND: process.env.GIT_SSH_COMMAND ?? 'ssh -oBatchMode=yes', ...env },
+    env: { ...process.env, LANGUAGE: 'en', GIT_TERMINAL_PROMPT: '0', GIT_SSH_COMMAND: process.env.GIT_SSH_COMMAND ?? 'ssh -oBatchMode=yes', ...env },
   }).trimEnd();
+
+// A push was refused because somebody else had pushed before.
+export const outrun = e => /\[rejected\]|non-fast-forward|fetch first|cannot lock ref/.test(String(e.stderr));
 
 export const url = source => (source.includes('://') ? source : `https://github.com/${source}.git`);
 export const plainUrl = u =>

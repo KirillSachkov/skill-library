@@ -7,7 +7,7 @@ import { fail } from './errors.mjs';
 import { inside, writeJson } from './files.mjs';
 import { L } from './lang.mjs';
 import { OWN, PACKS } from './store.mjs';
-import { git } from './sources.mjs';
+import { git, outrun } from './sources.mjs';
 
 // What belongs to a library. In its own repository files that are already in Git are saved too;
 // a new file outside these parts stays unpublished until its owner adds it.
@@ -112,7 +112,13 @@ export function save(message) {
     git(['add', '--', ...parts().filter(p => fs.existsSync(path.join(LIB, p)))], LIB);
     git(['commit', '-q', '-m', message], LIB);
   }
-  if (now.remote) git(['push', '-q'], LIB);
+  if (now.remote)
+    try {
+      git(['push', '-q'], LIB);
+    } catch (e) {
+      if (!outrun(e)) throw e;
+      fail(L('Another computer has saved the library meanwhile. What you have is saved here, nothing is sent yet. First fetch the other changes: skl pull. Then repeat: skl save --apply', 'За это время библиотеку сохранил другой компьютер. Твоё сохранено здесь, но ещё не отправлено. Сначала забери его изменения: skl pull. Потом повтори: skl save --apply'), 'behind');
+    }
   return state();
 }
 // The program's own records alone, as a commit of their own: what was sent is known only after the library is saved.

@@ -1,18 +1,19 @@
-// The whole way of a person in an empty home folder: the installer, daily use, update, removal, the way back.
+// The whole way of a person in an empty home folder: the installer, daily use, a public pack that another computer
+// installs and follows, update, removal, the way back.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { exec, execSync, spawn } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const box = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'skl-package-')));
 const home = path.join(box, 'home folder');
 fs.mkdirSync(home);
-const env = { ...process.env, SKL_HOME: home, SKL_CONFIG_DIR: path.join(box, 'config'), SKL_CACHE_DIR: path.join(box, 'cache'), SKL_LANG: 'en' };
-const run = (command, cwd = box) => execSync(command, { cwd, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] });
+const env = { ...process.env, SKL_HOME: home, SKL_CONFIG_DIR: path.join(box, 'config'), SKL_CACHE_DIR: path.join(box, 'cache'), SKL_LANG: 'en', GIT_AUTHOR_NAME: 'Ann', GIT_AUTHOR_EMAIL: 'ann@example.com', GIT_COMMITTER_NAME: 'Ann', GIT_COMMITTER_EMAIL: 'ann@example.com' };
+const run = (command, cwd = box, as = env) => execSync(command, { cwd, env: as, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] });
 
 const windows = process.platform === 'win32';
 const [{ filename }] = JSON.parse(run(`npm pack --json --pack-destination "${box}"`, root));
@@ -21,7 +22,8 @@ const { version } = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 
 
 // The installer, as its one line runs it, with a global npm folder of its own.
 const global = path.join(box, 'global');
-fs.mkdirSync(windows ? global : path.join(global, 'lib', 'node_modules'), { recursive: true });
+const place = prefix => fs.mkdirSync(windows ? prefix : path.join(prefix, 'lib', 'node_modules'), { recursive: true });
+place(global);
 Object.assign(env, { npm_config_prefix: global, SKL_PACKAGE: archive, HOME: home });
 const bin = windows ? global : path.join(global, 'bin');
 const searched = Object.keys(env).find(k => k.toUpperCase() === 'PATH');
@@ -40,6 +42,40 @@ run(`"${skl}" add global mine --apply`);
 run(`"${skl}" status --check`);
 run(`"${skl}" doctor`);
 for (const dir of ['.agents', '.claude']) assert.ok(fs.existsSync(path.join(home, dir, 'skills', 'skill-library', 'SKILL.md')), dir);
+
+// A public pack. A bare repository stands for GitHub; everything else is what the person and the README of the pack say.
+const remote = path.join(box, 'team.git');
+run(`git init -q --bare -b main "${remote}"`);
+const to = pathToFileURL(remote).href;
+run(`"${skl}" pack new team --when "a team writes code" mine --apply`);
+assert.match(run(`"${skl}" pack publish team --to ${to}`), /skills\/mine\/SKILL\.md[\s\S]*--apply/);
+run(`"${skl}" pack publish team --to ${to} --apply`);
+
+// Another computer, with nothing on it. The commands are taken from README of the pack, only the address of the release is replaced.
+const readme = run('git show HEAD:README.md', remote);
+const [away, shop] = [path.join(box, 'other home'), path.join(box, 'shop')];
+for (const dir of [away, shop]) fs.mkdirSync(dir);
+run('git init -q', shop);
+const prefix = path.join(box, 'other global');
+place(prefix);
+const other = { ...env, HOME: away, SKL_HOME: away, SKL_CONFIG_DIR: path.join(box, 'other config'), SKL_CACHE_DIR: path.join(box, 'other cache'), npm_config_prefix: prefix };
+other[searched] = [windows ? prefix : path.join(prefix, 'bin'), ...others].join(path.delimiter);
+const told = start => {
+  const line = readme.split('\n').find(l => l.startsWith(start)) ?? assert.fail(`README of the pack has no ${start}`);
+  return run(line.replace(/ +#.*/, '').replace(/https:\S+\.tgz/, `"${archive}"`), shop, other);
+};
+for (const line of ['npm install -g', 'skl init', 'skl add .']) told(line);
+const copy = path.join(shop, '.agents', 'skills', 'mine', 'SKILL.md');
+assert.match(fs.readFileSync(copy, 'utf8'), /Always/);
+
+// The author edits the skill and saves the library; the reader asks for news.
+const original = path.join(library, 'skills', 'mine', 'SKILL.md');
+fs.appendFileSync(original, '\nOne more rule.\n');
+assert.match(run(`"${skl}" save --apply`), /team[\s\S]*Update mine/);
+assert.match(told('skl update'), /mine: SKILL\.md/);
+for (const line of ['skl update --apply', 'skl sync --apply']) told(line);
+assert.match(fs.readFileSync(copy, 'utf8'), /One more rule/);
+run('skl status --check', shop, other);
 
 // upgrade: a release page of our own says that a newer version exists.
 const page0 = http.createServer((req, res) => {
@@ -77,4 +113,4 @@ run(`"${skl}" status --check`);
 assert.equal(fs.realpathSync(path.join(home, '.agents', 'skills', 'mine')), path.join(library, 'skills', 'mine'));
 run(`"${skl}" uninstall --apply`);
 fs.rmSync(box, { recursive: true, force: true, maxRetries: 5 });
-console.log(`${filename}: installed, used, updated, removed, brought back and removed`);
+console.log(`${filename}: installed, used, published, updated, removed, brought back and removed`);

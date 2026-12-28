@@ -155,6 +155,23 @@ test('another computer knows after a pull what was sent, and sends nothing again
   equal(git(at, 'status', '--porcelain', '--branch'), '## main...origin/main');
 });
 
+test('another computer has saved meanwhile: the person hears what goes first, nothing is lost or sent', t => {
+  const w = published(t);
+  const { there, text } = second(w);
+  text('diary', 'v2');
+  there(['save', '--apply']);
+  w.text('wiki', 'v2');
+  const out = w.skl(['save', '--apply'], 2);
+  match(out, /Another computer has saved the library meanwhile[\s\S]*skl pull[\s\S]*skl save --apply/);
+  doesNotMatch(out, /rejected|hint|refs/);
+  equal(w.repos.team.log().length, 1);
+  w.skl(['pull']);
+  w.skl(['save', '--apply']);
+  match(w.library('diary'), /v2/);
+  deepEqual(w.repos.team.log(), ['Update wiki', 'Publish team']);
+  deepEqual(w.saved(), ['## main...origin/main', true]);
+});
+
 test('a file that Git ignores stands on one computer only, and both agree that the pack is fresh', t => {
   const w = published(t);
   write(path.join(w.lib, '.gitignore'), '.env\n');
@@ -204,6 +221,8 @@ test('both computers have sent: after a pull the newer sending is the one that i
 test('status, pack and doctor show the mark, the address and the lag, and ask no network', t => {
   const w = published(t);
   match(w.skl(['status']), /team +file:.*team\.git +up to date/);
+  // An agent finds the files of a pack from here.
+  equal(w.data(['status']).library, w.lib);
   // Whoever asks the repository leaves a trace here.
   const asked = path.join(w.root, 'asked');
   write(path.join(w.root, 'ssh.mjs'), `import fs from 'node:fs';\nfs.writeFileSync(${JSON.stringify(asked)}, '');\nprocess.exit(1);\n`);

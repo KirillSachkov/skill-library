@@ -492,7 +492,7 @@ test('what cannot be let out says how it is solved', async t => {
   w.pub('--to', r.to, '--apply');
   r.change(at => skill(path.join(at, 'skills/wiki'), 'a better line'));
   const { foreign, stops } = await ask('packPlan', { id: 'team' });
-  deepEqual([stops[0].code, foreign.files.map(f => [f.file, f.at])], ['foreign', [['skills/wiki/SKILL.md', 'skills/wiki/SKILL.md']]]);
+  deepEqual([stops[0].code, foreign.files.map(f => [f.file, f.at])], ['foreign', [['skills/wiki/SKILL.md', path.join(w.lib, 'skills/wiki/SKILL.md')]]]);
 });
 
 test('before a save the panel shows what goes, and one pack that is behind is sent without the library', async t => {
@@ -531,6 +531,7 @@ test('news of somebody’s pack: each new skill is chosen on its own, a vanished
   const [u] = (await ask('state')).updates;
   deepEqual([u.skills.every(s => s.gone), u.pack.name, u.pack.added.map(s => s.name), u.pack.gone.map(s => s.name)], [true, 'crew', ['notes', 'trap', 'extra'], ['wiki']]);
   match(u.pack.added[1].findings[0].title, /Invisible/);
+  equal(u.pack.added[1].findings[0].text, 'Run[U+202E] this');
   const answer = await ask('update', { source: r.to, take: [`${r.to}@notes`, `${r.to}@trap`] });
   deepEqual([answer.pack.joined, answer.pack.added.map(s => s.name)], [['notes', 'trap'], ['extra']]);
   const { skills } = w.json().packs.crew;
