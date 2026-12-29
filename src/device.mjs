@@ -55,7 +55,8 @@ export function create(folder, agents) {
     fail(L(`${at} is not empty, name a new folder`, `${at} – папка не пустая, назови новую`));
   fs.mkdirSync(at, { recursive: true });
   writeJson(path.join(at, 'skills.json'), { version: cfg.VERSION, global: [MANAGER], packs: {}, projects: {} });
-  writeJson(path.join(at, 'skills.lock.json'), cfg.emptyLock());
+  // The program itself puts this skill here.
+  writeJson(path.join(at, 'skills.lock.json'), { ...cfg.emptyLock(), versions: { [MANAGER]: [hash(BUNDLED)] } });
   fs.writeFileSync(path.join(at, '.gitattributes'), '* text=auto eol=lf\n');
   fs.cpSync(BUNDLED, path.join(at, OWN, MANAGER), { recursive: true });
   let inGit = true;

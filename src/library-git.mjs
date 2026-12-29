@@ -87,7 +87,7 @@ function joined(base, ours, theirs) {
     for (const key of [...new Set([...Object.keys(o ?? {}), ...Object.keys(t ?? {})])].sort()) {
       const [was, mine, other] = [b?.[key], o?.[key], t?.[key]].map(v => JSON.stringify(v));
       const both = mine && other && mine !== was && other !== was;
-      const value = group === 'versions' && mine && other ? [...new Set([...o[key], ...t[key]])] : group === 'published' && both ? newer(o[key], t[key]) : mine === was ? t?.[key] : o?.[key];
+      const value = ['versions', 'hidden'].includes(group) && mine && other ? [...new Set([...o[key], ...t[key]])] : group === 'published' && both ? newer(o[key], t[key]) : mine === was ? t?.[key] : o?.[key];
       if (value !== undefined) all[group][key] = value;
     }
   }
@@ -96,7 +96,7 @@ function joined(base, ours, theirs) {
 
 // Both computers have sent the pack: the commit that stands later in the repository is the present one.
 // A sending that broke off is remembered while it may still be the last.
-function newer(ours, theirs) {
+export function newer(ours, theirs) {
   const at = record => record?.number ?? 0;
   const later = (a, b) => (at(b) > at(a) ? b : a);
   const { next, ...record } = later(ours, theirs);

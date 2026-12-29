@@ -37,6 +37,7 @@ export function update([source], on) {
       for (const [name, u] of Object.entries(list)) {
         console.log(u.common ? `\n${name}: ${L(`${u.common} has changed`, `изменился ${u.common}`)}` : `\n${name}: ${u.from.slice(0, 8)} → ${u.to.slice(0, 8)}`);
         if (!u.common && github(name, u.from, u.to)) console.log(`  ${github(name, u.from, u.to)}`);
+        if (u.lost) console.log(`  ${L(`The text it was made from is not kept, so it is compared with ${u.common} whole`, `Текст, с которого она началась, не сохранился, поэтому она сравнивается с ${u.common} целиком`)}`);
         const { pack } = u;
         for (const s of u.skills) {
           console.log(`  ${s.name}: ${s.gone ? msg.authorRemoved() : s.patch.map(p => p.file).join(', ')}${s.left ? ` (${L('left the pack', 'вышел из пака')})` : ''}`);

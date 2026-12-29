@@ -3,21 +3,24 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { claimed } from './authors.mjs';
-import { config, lock } from './config.mjs';
-import { copyOne, digest, files, stat, temporaryDir } from './files.mjs';
+import { config, LIB, lock } from './config.mjs';
+import { copyOne, digest, files, hash, inside, real, skillAt, stat, temporaryDir } from './files.mjs';
+import { copiesIn } from './folders.mjs';
+import { hiddenByGit } from './git-rules.mjs';
 import { L } from './lang.mjs';
+import { msg } from './texts.mjs';
 import { FLOW, flowOf, plainFlow, problemText } from './flow.mjs';
 import { slug } from './github.mjs';
 import { hidden, personal, RULES as PERSONAL, search, shownBy } from './leaks.mjs';
 import { isNotice, judge, licensesIn } from './licenses.mjs';
 import { openedAt } from './opened.mjs';
 import { describe, DESCRIPTION, fill, marksOf, ownWords, pictures, READMES, unshown } from './pack-files.mjs';
-import { recordedAddress } from './packs.mjs';
-import { holdsPassword, visible, withoutUser } from './safe.mjs';
+import { recordedAddress, targets } from './packs.mjs';
+import { holdsPassword, named, visible, withoutUser } from './safe.mjs';
 import { isAccepted, RULES as DANGERS, scan } from './scan.mjs';
 import { description, flaws } from './skill-file.mjs';
 import { authorFolders } from './sources.mjs';
-import { authorship, has, heldBack, isHeld, nameOf, outgoing, outgoingPrint, OWN, packDir, PACKS, publicKey, ruleOf, sourceDir, staying } from './store.mjs';
+import { authorship, byFolders, has, heldBack, isHeld, nameOf, notesOf, outgoing, outgoingPrint, OWN, packDir, PACKS, publicKey, ruleOf, sameText, sourceDir, staying, written } from './store.mjs';
 
 // The skills of a pack as others will get them: name@public goes out in place of the skill, under its plain name.
 export function members(pack) {
@@ -44,6 +47,7 @@ export function prints(pack) {
 const OTHER = {
   license: () => L('The program does not know this license, only a person can read it', 'Этой лицензии программа не знает, прочесть её может только человек'),
   author: () => L('Somebody else has written this skill, or may have', 'Этот скилл написал другой автор или мог написать'),
+  secluded: () => L('Git hides this text in a project, and it was never public', 'Git скрывает этот текст в проекте, и публичным он ещё не был'),
   open: () => L('The public text is gone, the common one would go', 'Публичного текста больше нет, вместо него уйдёт общий'),
 };
 export const ruleText = rule => (PERSONAL[rule] ?? OTHER[rule] ?? DANGERS[rule][1])();
@@ -51,7 +55,7 @@ export const ruleText = rule => (PERSONAL[rule] ?? OTHER[rule] ?? DANGERS[rule][
 // { dir, places: file of the repository → its place in the library, skills, stops, findings, notes }
 // A stop is lifted by a change in the library, a finding also by the person's consent.
 // Every way out is printed as commands that lead out when they are run as they stand, one after another: tests/ways.test.mjs walks them.
-export function build(pack, { to, author }) {
+export function build(pack, { to, author, isPublic = () => false }) {
   const dir = path.join(temporaryDir('skl-pack-'), 'repository');
   fs.mkdirSync(dir);
   const places = new Map();
@@ -87,7 +91,7 @@ export function build(pack, { to, author }) {
       continue;
     }
     for (const key of neededBy(m)) if (!names.has(nameOf(key))) stop('needs', L(`${m.name} does not work without ${nameOf(key)}, and the pack does not have it`, `${m.name} не работает без ${nameOf(key)}, а в паке его нет`), `skl pack add ${pack} ${key} --apply`);
-    const about = place(m, { to, drop, dir, places, stop, find, notes, take });
+    const about = place(m, { to, drop, dir, places, stop, find, notes, take, isPublic });
     texts.set(m.name, about.published);
     skills.push(about.skill);
     const lost = m.open ? null : openedAt(to, m);
@@ -140,12 +144,14 @@ export function build(pack, { to, author }) {
   const unseen = drawn.size ? unshown(pack) : null;
   if (unseen) notes.push(unseen);
 
-  const some = (files, n = 8) => `${files.slice(0, n).map(visible).join(', ')}${files.length > n ? L(` and ${files.length - n} more`, ` и ещё ${files.length - n}`) : ''}`;
-  const left = [...(mine ? staying(mine, `${PACKS}/${pack}`) : []), ...skills.flatMap(s => staying(sourceDir(s.key), `${OWN}/${s.key}`))];
-  if (left.length) notes.push(L(`These files stay on this computer, because Git ignores them or because they hold keys, like .env: ${some(left)}`, `Эти файлы останутся на этом компьютере: их не берёт Git, или в них лежат ключи, как в .env: ${some(left)}`));
+  const folders = [...(mine ? [[mine, `${PACKS}/${pack}`]] : []), ...skills.map(s => [sourceDir(s.key), `${OWN}/${s.key}`])];
+  const left = folders.flatMap(([from, place]) => staying(from, place).map(f => [f, notesOf(place)(f.slice(place.length + 1))]));
+  const [listed, ignored] = [true, false].map(is => left.filter(([, byList]) => byList === is).map(([f]) => f));
+  if (ignored.length) notes.push(L(`These files do not go to the pack, because Git ignores them or because they hold keys, like .env: ${named(ignored)}`, `Эти файлы не идут в пак: их не берёт Git, или в них лежат ключи, как в .env: ${named(ignored)}`));
+  if (listed.length) notes.push(L(`These files are not published, because Git hides them where the skill comes from: ${named(listed)}. They are listed in "hidden" of skills.lock.json. If such a file is for everybody, write "!" before its name there`, `Эти файлы не публикуются: Git скрывает их там, откуда пришёл скилл: ${named(listed)}. Они перечислены в "hidden" файла skills.lock.json. Если такой файл можно всем, поставь там перед его именем "!"`));
   const who = personal({ to, author, names: [pack, ...names], sources: skills.map(s => s.source).filter(s => s && !holdsPassword(s)) });
   const blind = lookAll({ dir, places, drawn, published: new Map([...texts].map(([name, text]) => [name, shownBy(text, who)])), mine, pack, skills, find }, who);
-  if (blind.length) notes.push(L(`The program does not look inside PDF, Office files, archives, pictures and other binary files. Look at them yourself: ${some(blind, 12)}`, `Внутрь PDF, файлов Office, архивов, картинок и других двоичных файлов программа не смотрит. Посмотри их сам: ${some(blind, 12)}`));
+  if (blind.length) notes.push(L(`The program does not look inside PDF, Office files, archives, pictures and other binary files. Look at them yourself: ${named(blind, 12)}`, `Внутрь PDF, файлов Office, архивов, картинок и других двоичных файлов программа не смотрит. Посмотри их сам: ${named(blind, 12)}`));
   const { projects, user } = who.skipped;
   if (projects.length) notes.push(L(`Names of projects too common to look for as words: ${projects.join(', ')}. Only their folders and repositories were looked for. If a word must not become public, add it to "private" in skills.json: "private": ["${projects[0]}"]`, `Имена проектов, слишком обычные, чтобы искать их как слова: ${projects.join(', ')}. Искались только их папки и репозитории. Если слово не должно стать публичным, добавь его в "private" файла skills.json: "private": ["${projects[0]}"]`));
   if (user) notes.push(L(`The user name of this computer, ${user}, is too common to look for. If you go by another name that must not become public, add it to "private" in skills.json: "private": ["name"]`, `Имя пользователя этого компьютера, ${user}, слишком обычное, чтобы его искать. Если есть другое имя, которое не должно стать публичным, добавь его в "private" файла skills.json: "private": ["имя"]`));
@@ -159,7 +165,7 @@ const isLocal = source => /^file:/i.test(source);
 const openAddress = source => slug(withoutUser(source)) ?? withoutUser(source);
 
 // One skill with the license of its author.
-function place(m, { to, drop, dir, places, stop, find, notes, take }) {
+function place(m, { to, drop, dir, places, stop, find, notes, take, isPublic }) {
   const { name, key } = m;
   const from = sourceDir(key);
   const at = `${OWN}/${name}`;
@@ -167,6 +173,9 @@ function place(m, { to, drop, dir, places, stop, find, notes, take }) {
     copy(path.join(from, file), path.join(dir, at, file));
     places.set(`${at}/${file}`, `${OWN}/${key}/${file}`);
   }
+  // What the repository holds already is public.
+  const fresh = outgoing(from, `${OWN}/${key}`).filter(f => !isPublic(`${at}/${f}`, path.join(dir, at, f)));
+  for (const [file, project] of secluded(key, fresh)) find('secluded', `${at}/${file}`, { text: secludedText(key, file, project), what: file, print: hash(from, files(from).filter(f => f === file || (file.endsWith('/') && f.startsWith(file)))) });
   const flaw = flaws(from, name);
   if (flaw) notes.push(L(`Some agents will skip ${key}: ${flaw}`, `Часть агентов пропустит ${key}: ${flaw}`));
   const skill = { name, key, from: null, source: null, license: null, notice: null, description: description(from) ?? '' };
@@ -176,12 +185,13 @@ function place(m, { to, drop, dir, places, stop, find, notes, take }) {
     // By the person's word a skill from a folder is his own, and then the folder is named nowhere.
     const by = local ? { from: origin.from, sure: false } : claimed(key, to);
     if (by) {
-      const { source, name: theirName } = recordedAddress(by.from);
-      const open = isLocal(source) ? null : openAddress(source);
+      const { source, name: theirName } = by.from ? recordedAddress(by.from) : {};
+      const open = !source || isLocal(source) ? null : openAddress(source);
       const commands = take(m, open ? `${open}@${theirName}` : L('owner/repo@name', 'владелец/репозиторий@имя'));
-      find('author', `${at}/SKILL.md`, { text: open ? copiedText(key, by, commands) : localText(key, by.from, commands, local), what: by.from, print: by.from });
+      find('author', `${at}/SKILL.md`, { text: open ? copiedText(key, by, commands) : by.from ? localText(key, by.from, commands, local) : handText(key, commands), what: by.from ?? key, print: by.from ?? outgoingPrint(from, `${OWN}/${key}`) });
       if (open && by.sure) Object.assign(skill, { from: `${open}@${theirName}`, source: open });
       skill.doubt = by.sure ? null : open;
+      skill.unknown = !by.from;
     }
     // A license inside a skill of the person's own may mean that somebody else wrote it.
     const own = licensesIn(from);
@@ -219,6 +229,8 @@ const copiedText = (key, { from, sure }, commands) =>
   sure
     ? L(`${key} was copied from ${from}. Take it from the author: ${commands}. Or let it out if you may pass it on`, `${key} скопирован у ${from}. Возьми его у автора: ${commands}. Или выпусти, если его можно передавать другим`)
     : L(`Nobody knows who wrote ${key}: it is much like ${from} or was taken from a clone of that repository. If it is the same skill, take it from the author: ${commands}. If it is yours, or you may pass it on, let it out`, `Кто написал ${key}, неизвестно: он очень похож на ${from} или взят из копии этого репозитория. Если это тот же скилл, возьми его у автора: ${commands}. Если он твой или его можно передавать другим, выпусти`);
+const handText = (key, commands) =>
+  L(`Nobody knows who wrote ${key}: its folder was put into the library by hand. If it is yours, or you may pass it on, let it out, and this is not asked again. If somebody else wrote it, take it from the author's repository: ${commands}`, `Кто написал ${key}, неизвестно: его папку положили в библиотеку вручную. Если он твой или его можно передавать другим, выпусти, больше об этом спроса не будет. Если его написал другой, возьми скилл из репозитория автора: ${commands}`);
 const localText = (key, from, commands, itself) =>
   (itself ? L(`${key} came from a folder of this computer: ${from}`, `${key} пришёл из папки на этом компьютере: ${from}`) : L(`Nobody knows where ${key} came from, and its text is much like a skill from a folder of this computer: ${from}`, `Откуда взялся ${key}, неизвестно, а его текст очень похож на скилл из папки на этом компьютере: ${from}`)) +
   L(`. If it is yours, let it out: it goes as your own, and the folder is named nowhere. If somebody else wrote it, take it from the author's repository: ${commands}`, `. Если он твой, выпусти: он уйдёт как твой собственный, а папка не названа нигде. Если его написал другой, возьми скилл из репозитория автора: ${commands}`);
@@ -234,6 +246,27 @@ function judgeLicense(list, skill, refuse, find) {
   const text = fs.readFileSync(doubt, 'utf8').trim().split('\n').find(l => l.trim())?.trim().slice(0, 160) ?? '';
   find('license', file, { text, print: list.map(([at]) => digest(fs.readFileSync(at, 'utf8'))).join() });
 }
+
+// Files with a text that nobody has seen yet, while Git of a project hides it: the library has written down that it came so,
+// or a project of this computer still keeps it hidden and the library took it before it began to write that down. [file or folder/, the project or null]
+function secluded(key, fresh) {
+  const from = sourceDir(key);
+  const { opened, doubted } = notesOf(`${OWN}/${key}`);
+  const name = nameOf(key);
+  const found = new Map(fresh.filter(doubted).map(f => [f, null]));
+  for (const target of fresh.length ? targets() : []) {
+    if (!target.root || !stat(target.root)) continue;
+    const { looked, aside } = copiesIn(target, name);
+    for (const at of new Set([...looked, ...aside.map(a => a.at)].filter(skillAt).map(real).filter(p => !inside(p, LIB)))) {
+      const same = fresh.filter(f => !opened(f) && !found.has(f) && sameText(path.join(at, f), path.join(from, f)));
+      for (const f of same.length ? hiddenByGit(at, same) : []) found.set(f, target.id === 'global' ? msg.global() : target.id);
+    }
+  }
+  return byFolders([...found.keys()], files(from)).map(f => [f, [...found].find(([file]) => file === f || (f.endsWith('/') && file.startsWith(f)))[1]]);
+}
+const secludedText = (key, file, project) =>
+  (project ? L(`Git hides this file in ${project}`, `В проекте ${project} Git скрывает этот файл`) : L('Git hid this text where it comes from', 'Там, откуда пришёл этот текст, Git его скрывал')) +
+  L(`. If it is not for others, write it down in skills.lock.json: "hidden": { "${OWN}/${key}": [${JSON.stringify(written(file))}] }. If it is, let it out, or write ${JSON.stringify(`!${file}`)} there, and nobody asks again`, `. Если он не для других, запиши его в skills.lock.json: "hidden": { "${OWN}/${key}": [${JSON.stringify(written(file))}] }. Если для всех, выпусти или запиши туда ${JSON.stringify(`!${file}`)}, тогда спроса больше не будет`);
 
 // The text keeps its bytes, only the line endings of Git on Windows go: the repository must not depend on the computer.
 function copy(from, to) {

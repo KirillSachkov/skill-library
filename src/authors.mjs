@@ -2,6 +2,7 @@
 //   lock.authors – key → owner/repo@name: the lock of "npx skills" in the project it was taken from has named the author
 //   lock.doubts  – key → owner/repo@name: nobody knows, but it was taken from a clone of that repository, or the text is much like that author's skill
 // Neither is an origin: nothing is updated from there, but a published pack does not call such a skill the person's own.
+// Without both a folder that somebody has put into the library by hand is asked about once: cameByHand() of src/store.mjs.
 import fs from 'node:fs';
 import path from 'node:path';
 import { config, LIB, lock, USER } from './config.mjs';
@@ -12,7 +13,7 @@ import { recordedAddress, targets } from './packs.mjs';
 import { holdsPassword, withoutUser } from './safe.mjs';
 import { declaredName } from './skill-file.mjs';
 import { plainUrl, remoteOf, url } from './sources.mjs';
-import { authorship, current, keys, line, nameOf, sourceDir, version } from './store.mjs';
+import { authorship, cameByHand, current, keys, line, nameOf, setHand, sourceDir, version } from './store.mjs';
 
 // --- What "npx skills" has written down
 
@@ -133,7 +134,7 @@ function named(key) {
   return null;
 }
 
-// { from, sure } or null when the library follows the author or nothing speaks against the person's own work.
+// { from, sure } or null when the library follows the author or nothing speaks against the person's own work. from: null – there is nobody to name.
 // to: where the pack goes. A repository of the same owner is not somebody else's.
 export function claimed(key, to) {
   if (authorship(key)) return null;
@@ -141,8 +142,11 @@ export function claimed(key, to) {
   if (known) return { from: known, sure: true };
   const doubt = recorded(lock.doubts, key) ?? line(key).map(alike).find(Boolean);
   const owner = doubt && ownerOf(recordedAddress(doubt).source);
-  return doubt && !(owner && owner === ownerOf(to)) ? { from: doubt, sure: false } : null;
+  if (doubt) return owner && owner === ownerOf(to) ? null : { from: doubt, sure: false };
+  return line(key).some(cameByHand) ? { from: null, sure: false } : null;
 }
+// The person has said that the skill is theirs, or that they may pass it on: for every address, so nobody asks again.
+export const ownWork = key => line(key).filter(cameByHand).forEach(k => setHand(k, 'mine'));
 
 // A skill has just come from a folder. What is known about its author now is written down: later the project may be gone,
 // and the skill it is like may be deleted or renamed.

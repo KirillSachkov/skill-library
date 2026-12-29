@@ -45,7 +45,7 @@ The skills of a pack go to a repository of its own that everybody can read, and 
 5. **Plan.** `skl pack publish <pack> --to <owner/repo>`. When it is stopped, it names every reason:
    - A finding is a place in a file that should not become public. Show the user each one, with its file and line, and what you propose: correct the text for everybody; keep it at home and give the public another text (below); or let it out as it is. A line that is useful to the user at home calls for another text. `--accept` lets out everything the last plan has shown, so it follows only the user's word about these very places; what is new since then stops the sending again. A real key is taken out of the text, and the user is told to replace it.
    - A skill that another one needs, or one whose author gives no license to pass it on: `skl pack add` and `skl pack drop` change what becomes public, so the user chooses.
-   - A skill that somebody else has written, or may have. The user knows that it is their own or may be passed on: let it out. Otherwise the author's one takes its place, in this order:
+   - A skill that somebody else has written, or may have, or whose folder came into the library by hand, so that nobody knows whose it is. The user knows that it is their own or may be passed on: let it out. Otherwise the author's one takes its place, in this order:
 
      ```sh
      skl pack drop <pack> <skill> --apply
@@ -54,8 +54,9 @@ The skills of a pack go to a repository of its own that everybody can read, and 
      ```
    - A skill that came from a folder of this computer: the same two ways. Let out, it goes as the user's own, and the folder is named nowhere.
    - A skill whose public text is gone: the common text would go in its place. `skl variant <skill> public --apply` makes a text for everybody again; leave in it only what is for everybody.
-   - A skill whose `SKILL.md` Git of the library ignores: the plan names the rule. Ask whether the skill is meant for others: take the rule out, or `skl pack drop` it.
-   - An address with a password in it: `skl pack publish <pack> --to <address without it>`, and tell the user to replace the password, it stands in the history of the library.
+   - A skill whose `SKILL.md` Git of the library ignores: the plan names the rule, or the list `hidden` in `skills.lock.json`. Ask whether the skill is meant for others: take the rule or the list of this skill out, or `skl pack drop` it.
+   - A file that Git hides in a project. Not for others: write it down in `hidden` of `skills.lock.json`, as the plan says, and no pack takes it. For everybody: let it out. A file that stays and should go: `!` before its name in `hidden`.
+   - An address with a password in it: `skl pack publish <pack> --to <address without it>`; any other written address: `skl doctor --apply`. Then tell the user to replace the password, it stands in the history of the library.
    - There is no repository and the program cannot create it: give the user the link from the answer.
 
    What you have noticed in step 3 is shown beside the findings, with the same three ways out.

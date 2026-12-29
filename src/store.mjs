@@ -6,7 +6,8 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { CACHE_DIR, DEVICE_DIR, LIB, lock } from './config.mjs';
 import { fail } from './errors.mjs';
-import { copyOne, files, hash, normal, real, skillAt, stat, temporaryDir } from './files.mjs';
+import { bare, copyOne, files, hash, normal, real, skillAt, stat, temporaryDir } from './files.mjs';
+import { hiddenByGit, hiddenByItself, ownGits, plain } from './git-rules.mjs';
 import { L } from './lang.mjs';
 import { msg } from './texts.mjs';
 
@@ -20,6 +21,8 @@ const prints = new Map();
 const stagedPacks = new Map();
 // Files that Git ignores, by the folder that was asked about: '' – the whole library, skills/wiki – a skill with a Git of its own.
 const ignored = new Map();
+// A folder made by draft() → the files that Git hid where it came from.
+const secluded = new Map();
 // Texts of a pack's folder that were staged and replaced before the writing: undo may lead back to them.
 const passed = [];
 
@@ -36,14 +39,22 @@ export function current(key) {
 }
 
 // A folder of its own to prepare the new content in.
-export function draft(key, from) {
+export function draft(key, from, hidden) {
   const out = path.join(temporaryDir('skl-'), key);
   fs.cpSync(real(from) ?? from, out, { recursive: true, verbatimSymlinks: true, filter: clean });
+  return carry(out, from, hidden);
+}
+// The copy knows what Git hid in the folder it was made from: stage() writes it down. hidden: these names, when that folder is gone.
+export function carry(out, from, hidden = hiddenIn(from)) {
+  secluded.set(out, hidden);
   return out;
 }
 const clean = f => !['__pycache__', '.DS_Store', '.git'].includes(path.basename(f));
 
 export function stage(key, dir) {
+  hide(`${OWN}/${key}`, dir);
+  // The skill comes back by a command: it is not a folder that somebody has put there.
+  if (dir && lock.byHand?.[key] === 'gone' && !skillAt(ownDir(key))) delete lock.byHand[key];
   staged.set(key, dir);
   prints.delete(key);
   if (dir) remember(key, current(key));
@@ -54,6 +65,7 @@ export function unstage() {
   stagedPacks.clear();
   passed.length = 0;
   ignored.clear();
+  secluded.clear();
 }
 export function writeStaged() {
   for (const [key, dir] of staged) {
@@ -95,6 +107,7 @@ export function packDir(pack) {
   return stat(at)?.isDirectory() ? at : null;
 }
 export function stagePack(pack, dir) {
+  hide(`${PACKS}/${pack}`, dir);
   if (stagedPacks.get(pack)) passed.push(stagedPacks.get(pack));
   stagedPacks.set(pack, dir);
 }
@@ -114,15 +127,21 @@ function byRules(names) {
   const run = spawnSync('git', ['check-ignore', '--no-index', '-z', '--stdin'], { cwd: LIB, encoding: 'utf8', input: names.join('\0'), maxBuffer: 1 << 26 });
   return run.status || run.error ? [] : run.stdout.split('\0').filter(Boolean);
 }
+// Two files with one content, whatever line endings Git on Windows has given them. A link is not a text.
+export function sameText(a, b) {
+  const [x, y] = [a, b].map(at => (stat(at)?.isFile() ? normal(fs.readFileSync(at)) : null));
+  return Boolean(x && y && x.equals(y));
+}
+// Whether Git of the library sees nothing of a folder in it: a Git of its own, inside or behind a link, is asked too.
+const apart = at => Boolean(stat(at)) && (stat(at).isSymbolicLink() || ownGits(at).length > 0);
 // place: where the folder stands in the library, skills/wiki.
 function ignoredIn(place) {
+  if (ignored.has(place)) return ignored.get(place);
   const at = path.join(LIB, place);
-  const link = Boolean(stat(at)?.isSymbolicLink());
-  // Git of the library sees nothing inside a folder with a Git of its own or behind a link: that Git is asked too.
-  const own = link || Boolean(stat(path.join(at, '.git')));
-  const key = own ? place : '';
-  if (!ignored.has(key)) ignored.set(key, new Set((own ? ofOwnGit(at, place, link) : ofLibrary()).map(f => f.normalize('NFC'))));
-  return ignored.get(key);
+  const own = apart(at);
+  if (!own && !ignored.has('')) ignored.set('', plain(ofLibrary()));
+  ignored.set(place, own ? plain(ofOwnGit(at, place, stat(at).isSymbolicLink())) : ignored.get(''));
+  return ignored.get(place);
 }
 // Where Git ignores the whole library, it says nothing about its files.
 function ofLibrary() {
@@ -131,7 +150,7 @@ function ofLibrary() {
 }
 function ofOwnGit(at, place, link) {
   const all = files(at);
-  const theirs = ask(real(at) ?? at, ['--', '.']);
+  const theirs = [...new Set(['', ...ownGits(real(at) ?? at)])].flatMap(sub => ask(path.join(real(at) ?? at, sub), ['--', '.']).map(f => (sub ? `${sub}/${f}` : f)));
   // A link may lead into a folder that its project ignores whole.
   const own = link && all.every(f => theirs.includes(f)) ? [] : theirs;
   // Git answers nothing about a path behind a link, so another name stands in its place.
@@ -141,14 +160,100 @@ function ofOwnGit(at, place, link) {
 }
 const stays = place => {
   const list = ignoredIn(place);
-  return f => KEYS.test(f) || list.has(`${place}/${f}`.normalize('NFC'));
+  const noted = noting(lock.hidden?.[place]);
+  return f => KEYS.test(f) || noted(f) || list.has(`${place}/${f}`.normalize('NFC'));
 };
+// lock.hidden – skills/wiki@shop → the files that Git hid in the folder the text came from, "cache/" for all of a folder.
+// A rule may stand where the text does not take it along: in .git/info/exclude, in the project around the skill, in a rule about the former place.
+// So the files are named, and no pack takes them. The repository of the library does: the person's other computers need them,
+// and a sync there would take a file that the library does not have for a former one.
+// "!notes.txt" – the person has said that this one is for everybody: the name stays, or the other computer and the next text would bring it back.
+// "?config.json" – the library held such a file openly, and a text came for it that Git hides: it is asked about before it goes out.
+// A name that begins with such a sign itself has a backslash before it, as in .gitignore: written() and read().
+const MARK = /^[!?]/;
+export const written = file => file.replace(/^[!?\\]/, '\\$&');
+const read = name => name.replace(/^\\([!?\\])/, '$1');
+// What stands in a new list, for the windows: { sign: '', '!' or '?', file }.
+export const noted = name => (MARK.test(name) ? { sign: name[0], file: name.slice(1) } : { sign: '', file: read(name) });
+const noting = (list = []) => {
+  const among = names => f => names.some(n => f === n || (n.endsWith('/') && f.startsWith(n)));
+  const names = [...plain(list)].map(noted);
+  const [opened, doubted, hides] = ['!', '?', ''].map(sign => among(names.filter(n => n.sign === sign).map(n => n.file)));
+  const said = f => opened(f.normalize('NFC'));
+  return Object.assign(f => hides(f.normalize('NFC')) && !said(f), { opened: said, doubted: f => doubted(f.normalize('NFC')) && !said(f) });
+};
+export const notesOf = place => noting(lock.hidden?.[place]);
+
+// The files of a folder that Git hides.
+export function hiddenIn(from) {
+  if (secluded.has(from)) return secluded.get(from);
+  if (!stat(from)) return [];
+  const [group, name, ...deeper] = path.relative(LIB, from).split(path.sep);
+  const all = files(real(from) ?? from).filter(f => !KEYS.test(f));
+  if ([OWN, PACKS].includes(group) && name && !deeper.length) return all.filter(stays(`${group}/${name}`));
+  return hiddenByGit(real(from) ?? from).filter(f => !KEYS.test(f));
+}
+const libraryInGit = () => !spawnSync('git', ['rev-parse', '--git-dir'], { cwd: LIB }).status;
+
+// Writes down what stays of a new text, so that it does not leave under the new name, in another version of the skill or without its Git.
+// A name once written stays: the copy of another project knows nothing about it.
+function hide(place, dir) {
+  if (!dir) return void (lock.hidden && delete lock.hidden[place]);
+  const at = path.join(LIB, place);
+  const others = versionsOf(place);
+  const doubts = others.map(o => notesOf(o.place).doubted);
+  const names = new Set([...(secluded.get(dir) ?? []), ...(apart(at) ? hiddenIn(at) : []), ...others.flatMap(o => hiddenIn(o.dir))]);
+  const here = files(dir);
+  const open = openFiles(others);
+  const list = here.filter(f => names.has(f) && !open(f));
+  // Another version that is staged after this one asks this folder.
+  secluded.set(dir, list);
+  const doubted = here.filter(f => open(f) && !notesOf(place).opened(f) && ((names.has(f) && !open(f, path.join(dir, f))) || doubts.some(d => d(f))));
+  note(place, doubted.map(f => `?${f}`));
+  if (!list.length) return;
+  // Rules of the library may reach the new place too, and those inside the folder go along with it.
+  const ruled = byRules(['skills.json', ...list.map(f => `${place}/${f}`)]);
+  const deaf = ruled.includes('skills.json') || !libraryInGit();
+  const reached = plain(deaf ? [] : [...ruled, ...hiddenByItself(dir, here).map(f => `${place}/${f}`)]);
+  const left = list.filter(f => !reached.has(`${place}/${f}`.normalize('NFC')));
+  note(place, byFolders(left, here).map(written));
+}
+function note(place, names) {
+  if (names.length) lock.hidden = bare({ ...lock.hidden, [place]: [...new Set([...(lock.hidden?.[place] ?? []), ...names])].sort() });
+}
+// A folder with a lot in it, node_modules, is one name when all of it stays.
+export function byFolders(list, all) {
+  const above = f => f.split('/').slice(0, -1).map((_, i, way) => `${way.slice(0, i + 1).join('/')}/`);
+  const count = names => names.reduce((sum, f) => (above(f).forEach(d => sum.set(d, (sum.get(d) ?? 0) + 1)), sum), new Map());
+  const [some, every] = [count(list), count(all)];
+  return [...new Set(list.map(f => above(f).find(d => some.get(d) > 20 && some.get(d) === every.get(d)) ?? f))];
+}
+// All versions of one skill in the library, by the place of one, skills/wiki@shop: [{ place, dir }].
+const versionsOf = place => (place.startsWith(`${OWN}/`) ? keys().filter(key => nameOf(key) === nameOf(place.slice(OWN.length + 1))).map(key => ({ place: `${OWN}/${key}`, dir: sourceDir(key) })) : []);
+// The library holds such a file for everybody already, in one of the versions: a project that keeps its copy out of its own Git hides nothing.
+// With at the text there has to be the same too. A new text is asked about before it goes out: see secluded in src/pack-build.mjs.
+function openFiles(versions) {
+  const open = new Map();
+  for (const { dir } of versions) {
+    const closed = new Set(hiddenIn(dir));
+    for (const f of files(dir)) if (!KEYS.test(f) && !closed.has(f)) open.set(f.normalize('NFC'), [...(open.get(f.normalize('NFC')) ?? []), path.join(dir, f)]);
+  }
+  return (f, at) => {
+    const there = open.get(f.normalize('NFC')) ?? [];
+    return at ? there.some(one => sameText(one, at)) : there.length > 0;
+  };
+}
 // The files of a folder that may leave, and those that stay, by their places in the library.
 export function outgoing(dir, place) {
   const stay = stays(place);
   return files(dir).filter(f => !stay(f));
 }
 export const staying = (dir, place) => files(dir).filter(stays(place)).map(f => `${place}/${f}`);
+// The marks go along when a skill gets another key: under it no other version tells them.
+export function passNotes(from, to) {
+  const list = lock.hidden?.[`${OWN}/${from}`];
+  if (list) lock.hidden = bare({ ...lock.hidden, [`${OWN}/${to}`]: list });
+}
 // A copy of a skill without what stays: for a text that is going to leave.
 export function shared(key, name = key) {
   const from = sourceDir(key);
@@ -159,10 +264,12 @@ export function shared(key, name = key) {
   return out;
 }
 export const isHeld = key => stays(`${OWN}/${key}`)('SKILL.md');
-export const heldBack = key => L(`Git of the library ignores ${OWN}/${key}/SKILL.md, so the skill cannot leave this computer`, `Git библиотеки не берёт ${OWN}/${key}/SKILL.md, поэтому скилл не может уйти с этого компьютера`);
+const byList = key => noting(lock.hidden?.[`${OWN}/${key}`])('SKILL.md');
+export const heldBack = key => byList(key) ? L(`Git hides ${OWN}/${key}/SKILL.md where the skill comes from, so it is not published`, `Git скрывает ${OWN}/${key}/SKILL.md там, откуда пришёл скилл, поэтому он не публикуется`) : L(`Git of the library ignores ${OWN}/${key}/SKILL.md, so the skill cannot leave this computer`, `Git библиотеки не берёт ${OWN}/${key}/SKILL.md, поэтому скилл не может уйти с этого компьютера`);
 // Where the rule is written that keeps the file: .gitignore:3.
 export function ruleOf(key) {
   const at = ownDir(key);
+  if (byList(key)) return L('"hidden" of skills.lock.json', '"hidden" файла skills.lock.json');
   for (const [cwd, file] of [[LIB, `${OWN}/${key}/SKILL.md`], [real(at) ?? at, 'SKILL.md']]) {
     const run = spawnSync('git', ['check-ignore', '-v', '--no-index', file], { cwd, encoding: 'utf8' });
     const [, rule] = run.stdout?.match(/^(.+:\d+):.*\t/) ?? [];
@@ -172,6 +279,8 @@ export function ruleOf(key) {
 }
 // The fingerprint of what leaves.
 export const outgoingPrint = (dir, place) => hash(dir, outgoing(dir, place));
+// What a version was made from. open: the same text without the files that stay on one computer, for the others to compare with.
+export const startOf = (from, value = current(from), dir = sourceDir(from)) => ({ from, base: value, ...(dir && { open: outgoingPrint(dir, `${OWN}/${from}`) }) });
 
 // --- Versions
 // lock.versions keeps the fingerprints of every text the library had under a key, the newest first.
@@ -180,10 +289,27 @@ export const outgoingPrint = (dir, place) => hash(dir, outgoing(dir, place));
 const KEEP = 200;
 const kept = value => path.join(CACHE_DIR, 'versions', value);
 export function remember(key, value, dir) {
+  markHand(key);
+  // A library that no command has written yet, of an older version: everything in it was here before the program began to ask.
+  if (untouched()) for (const k of keys()) if (!staged.has(k)) lock.versions[k] ??= [current(k)];
   const list = lock.versions[key] ?? [];
   if (list[0] !== value) lock.versions[key] = [value, ...list.filter(v => v !== value)].slice(0, KEEP);
   if (dir) keep(value, dir);
 }
+// The skills of authors say nothing: they came with their origins.
+const untouched = () => !Object.keys(lock.versions).some(key => !lock.origins[key]);
+// lock.byHand – key → how the folder came past the commands of the program, so nobody was asked whose it is:
+//   "ask" – nobody has said it yet, "mine" – the person has, "gone" – the skill was deleted, and what stands under its name now is another one
+// The versions are the trace of every command, so without them nothing but a hand could have put the folder here.
+export function cameByHand(key) {
+  const said = lock.byHand?.[key];
+  if (said) return said === 'ask' || (said === 'gone' && skillAt(ownDir(key)));
+  if (lock.origins[key] || untouched() || lock.versions[key]?.length || !skillAt(ownDir(key))) return false;
+  // It went out as the person's own before the program began to ask.
+  return !Object.values(lock.published ?? {}).some(p => Object.hasOwn(p?.skills ?? {}, nameOf(key)));
+}
+export const setHand = (key, value) => (lock.byHand = bare({ ...lock.byHand, [key]: value }));
+export const markHand = key => void (!lock.byHand?.[key] && cameByHand(key) && setHand(key, 'ask'));
 function keep(value, dir) {
   if (fs.existsSync(kept(value))) return;
   fs.mkdirSync(path.dirname(kept(value)), { recursive: true });
@@ -284,7 +410,7 @@ export function clashes() {
     .filter(c => c.library === LIB);
 }
 export function marksLeft(dir) {
-  return files(dir).filter(f => /^(<{7}|>{7}) /m.test(fs.readFileSync(path.join(dir, f), 'latin1')));
+  return files(dir).filter(f => stat(path.join(dir, f)).isFile() && /^(<{7}|>{7}) /m.test(fs.readFileSync(path.join(dir, f), 'latin1')));
 }
 export const closeClash = key => fs.rmSync(path.join(CLASH, key), { recursive: true, force: true });
 

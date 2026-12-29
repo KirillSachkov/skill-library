@@ -12,7 +12,7 @@ node tests/stand.mjs            # .evidence/stand: a library with the packs dev 
 skl status                      # “Everything matches the library.”
 ```
 
-The stand answers in English; `export SKL_LANG=ru` for the other half of the walk. `skl version` names only the number of the release: the revision is `git rev-parse HEAD`. `.evidence/` is yours alone, one for each worktree; once more from nothing: `node tests/stand.mjs`. Another stand beside it, a second computer or the base: `node tests/stand.mjs <empty folder>`.
+The stand answers in English; `export SKL_LANG=ru` for the other half of the walk. `skl version` names only the number of the release: the revision is `git rev-parse HEAD`. Begin a script of your own with `. .evidence/stand/env.sh && [ -n "$SKL_CONFIG_DIR" ] || exit 1`: without it `skl` is the installed program, and it writes to the owner's library and sends it. `.evidence/` is yours alone, one for each worktree; once more from nothing: `node tests/stand.mjs`. Another stand beside it, a second computer or the base: `node tests/stand.mjs <empty folder>`.
 
 Stop: end the panel, `rm -rf .evidence/stand`.
 

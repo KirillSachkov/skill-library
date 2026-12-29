@@ -9,6 +9,7 @@ function published(t) {
   const w = team(t, { library: 'own' });
   skill(path.join(w.lib, 'skills/notes'));
   skill(path.join(w.lib, 'skills/diary'));
+  w.made('notes', 'diary');
   w.settings.packs.notes = { when: 'something is written down', skills: ['wiki', 'notes'] };
   w.save();
   w.cloud = repository(path.join(w.root, 'cloud'));

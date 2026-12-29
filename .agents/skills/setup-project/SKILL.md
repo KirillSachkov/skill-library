@@ -28,14 +28,15 @@ Take the default unless a fact speaks against it.
 
 | Decision | Default |
 | --- | --- |
-| Merge | Waits for the owner's «вливай». Another value only by the owner's words |
+| Stage | **Draft** while nobody depends on the program, **In use** from its first real user or the first data that cannot be made again. A draft takes Main delivery, one local check command and no CI, whatever the rows below say |
+| Merge | Live or Show, by the owner's words; not said → Show |
 | After the merge | Release at once. The agent starts it: a key of the live server stays out of GitHub. A project whose CI deploys by itself keeps that, and the agent follows the run |
 | Delivery | **PR** when changes already come through PRs, or when a merge or a release reaches other people and a mistake there is costly. **Main** otherwise, and wherever there is no CI and none may be added: the merge gate needs at least one job. The checks run here before the push |
 | Workplace | A worktree of the task, `~/Worktrees/<repo>/<task>`. A project whose rules keep every session in one checkout stays so |
 | Checks | One command that runs all that is fast and needs no network. Several commands today → one line that joins them, a script when it does not fit a line |
-| CI | The same command on GitHub. None yet: propose a workflow for a PR project, leave a local tool without |
+| CI | The same command on GitHub, by [the rules of CI](../pipeline/ci.md): up to ten minutes, no second run of the same tree, red only for a fault. None yet: propose a workflow for a PR project, leave a local tool without |
 | Verification | `verify-app` with `docs/agents/verify.md`. A `verify-<project>` skill that exists stays |
-| Routes | Always full: the list of `pipeline`, plus the places here where a mistake is costly or cannot be taken back. Small, in a tool only the owner uses: every change that a revert undoes completely |
+| Routes | Small, except the list of `pipeline` and the places here where a mistake is costly or cannot be taken back |
 | Release | The way that exists. None → «выпуска нет: main и есть рабочая версия» |
 
 An existing rule that differs from `pipeline`: keep it when a fact of this project stands behind it, drop it when it only repeats or contradicts without a reason.
@@ -51,8 +52,9 @@ Work the way this project delivers changes. Take the shape from the templates be
 | File | From | Notes |
 | --- | --- | --- |
 | `docs/agents/project-settings.md` | [project-settings.md](project-settings.md) | Only what this project decides. What `pipeline` already says stays there. Release commands you could not run are named in the report |
+| `docs/agents/compass.md` | [compass.md](compass.md) | The goal from the owner's words. Five to ten principles, each from a decision already recorded; none recorded → leave the section out. Show it whole in step 3 |
 | `docs/agents/verify.md` | [verify.md](verify.md) | Every command in it has been run by you, and one state of its table seen in the program. What could not run goes under "Cannot be shown here" |
-| `docs/agents/testing.md` | [testing.md](testing.md) | From the tests that exist. A project document that says it already → point there instead |
+| `docs/agents/testing.md` | [testing.md](testing.md) | From the tests that exist; what the rules of tests call worthless goes into the proposal, not into the page. A project document that says it already → point there instead |
 | `docs/agents/issue-tracker.md` | [issue-tracker.md](issue-tracker.md) | Common rules come from `task-kit rules put <project>`; put the template's text below them. Another tracker than GitHub: templates in [`setup-matt-pocock-skills`](https://github.com/mattpocock/skills/tree/main/skills/engineering/setup-matt-pocock-skills) of the author |
 | `docs/agents/triage-labels.md` | [triage-labels.md](triage-labels.md) | As is |
 | `docs/agents/domain.md` | [domain.md](domain.md) | With the places where this project keeps its words and decisions |
@@ -65,7 +67,15 @@ Work the way this project delivers changes. Take the shape from the templates be
 { "checks": ["test"], "product": ["src/*", "package*.json", "!*.md"] }
 ```
 
-Copy the names of checks from `gh pr checks <PR>`: a matrix job carries its value, `test (ubuntu-latest)`. Text that is part of the program, such as a skill it installs, belongs to `product`.
+Copy the names of checks from `gh pr checks <PR>`: a matrix job carries its value, `test (ubuntu-latest)`. A last job gathers the others → list only that one. Text that is part of the program, such as a skill it installs, belongs to `product`.
+
+**The hook that gives a task back after a compaction** is set once per computer, for every project: `resume.py` of the `pipeline` skill, from a folder the owner trusts, on `SessionStart` with the matcher `compact`. In `~/.claude/settings.json` and in `~/.codex/hooks.json` the entry is the same:
+
+```json
+{ "matcher": "^compact$", "hooks": [{ "type": "command", "command": "python3 \"$HOME/<library>/skills/pipeline/resume.py\"", "timeout": 10 }] }
+```
+
+Codex runs a new hook only after the owner has trusted it with `/hooks`: say so in the report.
 
 **Root instructions** are an entry: what the project is, where to start for each kind of task, and the few rules that always hold. Add these rows to its table, or make one; a rule that now lives in the settings leaves the root file:
 

@@ -11,7 +11,7 @@ import { config, lock, saveLock, short } from '../config.mjs';
 import { checkAgents } from '../device.mjs';
 import { fail } from '../errors.mjs';
 import { hash, stat } from '../files.mjs';
-import { flowOf } from '../flow.mjs';
+import { aftermath } from '../flow.mjs';
 import { ownFolder, readers, SHARED } from '../folders.mjs';
 import * as install from '../install.mjs';
 import { decide, exclusive } from '../journal.mjs';
@@ -20,10 +20,11 @@ import { address, isAddress, nameIn, parse, targetId } from '../packs.mjs';
 import { sayFindings, sayRepository, table } from '../print.mjs';
 import * as scan from '../scan.mjs';
 import { withNotices } from '../sources.mjs';
-import { ownDir, publicKey } from '../store.mjs';
+import { visible } from '../safe.mjs';
+import { hiddenIn, ownDir, publicKey } from '../store.mjs';
 import { msg } from '../texts.mjs';
 import * as trash from '../trash.mjs';
-import { change } from './targets.mjs';
+import { change, sayHidden } from './targets.mjs';
 
 const skillsText = n => count(n, ['skill', 'skills'], ['скилл', 'скилла', 'скиллов']);
 const again = () => L('Repeat with --apply', 'Повтори с --apply');
@@ -90,6 +91,8 @@ export function create([name], on) {
   };
 }
 
+// The skill is taken with such a link: an agent that opens it finds nothing, here and in the project alike.
+const sayDead = list => list.length && console.log(`${L('Links that lead nowhere, correct them or delete them:', 'Ссылки, которые никуда не ведут, исправь их или удали:')}\n${list.map(d => `  ${visible(d.file)} → ${visible(d.to)}`).join('\n')}`);
 const sayAuthor = source => source && console.log(L(`It came from ${source}. To follow the author instead: skl get ${source}`, `Он пришёл от ${source}. Чтобы следить за автором: skl get ${source}`));
 
 // sync takes the skills of a project by itself. Here the person names one: it is taken now, committed or not.
@@ -99,15 +102,17 @@ export function adopt([only, name], on) {
   if (!id || !name) fail(L('Name a project and its skill: skl adopt <project> <skill>', 'Назови проект и его скилл: skl adopt <проект> <скилл>'));
   const from = act.local(id, name, on.from);
   const lines = act.outward(from);
+  const dead = act.deadLinks(from);
   const source = sourceAt(from, name);
   const say = () => {
     if (lines.length) {
       console.log(L('These lines lead outside the skill folder, they will not work in other places:', 'Эти строки ведут за пределы папки скилла, в других местах они не сработают:'));
       lines.forEach(l => console.log(`  ${l}`));
     }
+    sayDead(dead);
     sayAuthor(source);
   };
-  const data = { project: id, name, from, outward: lines, source };
+  const data = { project: id, name, from, outward: lines, dead, source };
   const answer = change({ on, what: name, detail: L(`from ${titleOf(id)} to the library`, `из ${titleOf(id)} в библиотеку`), undo: false, concerns: (t, n) => t.id === id && n === name }, () => act.adopt(id, name, on.from));
   const { key } = answer.result;
   return { ...answer, data: { ...data, key, ...answer.data }, say: () => (console.log(`${short(from)} → skills/${key}`), say(), answer.say()) };
@@ -119,12 +124,15 @@ function adoptFolder(folder, on) {
   const left = act.leftBehind(from, name);
   const findings = scan.open(name, from);
   const source = sourceAt(from, name);
+  const [dead, stays] = [act.deadLinks(from), hiddenIn(from)];
   const about = () => {
     sayAuthor(source);
+    sayDead(dead);
+    sayHidden(stays.map(f => ({ sign: '', file: `skills/${name}/${f}` })));
     if (left.length) console.log(L(`Other files of the folder are not taken: ${left.slice(0, 5).join(', ')}${left.length > 5 ? ` and ${left.length - 5} more` : ''}`, `Остальные файлы папки не берутся: ${left.slice(0, 5).join(', ')}${left.length > 5 ? ` и ещё ${left.length - 5}` : ''}`));
     sayFindings(findings);
   };
-  const data = { name, from, left, findings, source };
+  const data = { name, from, left, findings, source, dead, hidden: stays };
   if (!on.apply) return { data, say: () => (console.log(L(`${short(from)} → skills/${name}, the folder stays`, `${short(from)} → skills/${name}, папка останется`)), about(), console.log(again())) };
   exclusive(() => decide({ what: name, detail: L('to the library', 'в библиотеку') }, () => act.takeFolder(from, name)));
   return { data, say: () => (about(), console.log(L(`In the library. Install it: skl add <target> ${name}`, `В библиотеке. Поставить: skl add <цель> ${name}`))) };
@@ -147,12 +155,15 @@ export function remove([item], on) {
   const places = act.where(ref);
   const needed = act.neededBy(ref);
   const packs = Object.keys(config.packs).filter(k => config.packs[k].skills.includes(ref));
-  const orders = packs.map(k => [k, flowOf(k)]).filter(([, f]) => f.order && !f.loose.includes(parse(ref).name)).map(([k]) => `packs/${k}/flow.json`);
+  // Another version of the skill may stay in the pack, and then the order names it still.
+  const orders = packs.filter(k => !config.packs[k].skills.some(r => r !== ref && nameIn(r) === nameIn(ref))).map(k => aftermath(k, [nameIn(ref)])).filter(Boolean);
+  const follow = orders.filter(o => o.follows).map(o => o.file);
   const about = [
     places.length ? L(`It stands in: ${places.map(titleOf).join(', ')}`, `Стоит: ${places.map(titleOf).join(', ')}`) : L('It stands nowhere', 'Нигде не стоит'),
     needed.length && L(`Needed by: ${needed.join(', ')}`, `Нужен для: ${needed.join(', ')}`),
     packs.length && L(`Leaves the packs: ${packs.join(', ')}`, `Уйдёт из паков: ${packs.join(', ')}`),
-    orders.length && L(`The order of work follows the change: ${orders.join(', ')}`, `Порядок работы меняется вслед: ${orders.join(', ')}`),
+    follow.length && L(`The order of work follows the change: ${follow.join(', ')}`, `Порядок работы меняется вслед: ${follow.join(', ')}`),
+    ...orders.map(o => o.text),
     L(`It waits in the trash for ${trash.DAYS} days`, `В корзине он лежит ${trash.DAYS} дней`),
   ].filter(Boolean).join('\n');
   if (!on.apply) return preview({ ref, places, neededBy: needed }, about);

@@ -1,0 +1,28 @@
+name: Mac
+# By hand only: gh workflow run mac.yml --ref <branch|tag>. GitHub may have no free Mac for hours, and a run by itself would mark a healthy commit red.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [20, 24]
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ matrix.node }}
+          package-manager-cache: false
+      - run: npm test
+      # The package as a person gets it: installed from an archive into an empty home folder.
+      - run: node tests/package.mjs

@@ -8,21 +8,21 @@ import * as dev from '../device.mjs';
 import { skillAt } from '../files.mjs';
 import { mainFolder, ownFolder } from '../folders.mjs';
 import { herdr } from '../herdr/place.mjs';
-import { exclusive } from '../journal.mjs';
+import { decide, exclusive } from '../journal.mjs';
 import { L } from '../lang.mjs';
 import * as repo from '../library-git.mjs';
 import { validate } from '../packs.mjs';
 import { plan } from '../plan.mjs';
 import { table } from '../print.mjs';
 import * as program from '../program.mjs';
-import { standing } from '../publish.mjs';
+import { clearPasswords, cures, standing } from '../publish.mjs';
 import { clashes } from '../store.mjs';
 import { finish, goodbye } from './library.mjs';
 import { standingLine } from './publish.mjs';
 
 const again = () => L('Repeat with --apply', 'Повтори с --apply');
 
-// --- doctor: what is where, what is wrong and what repairs it. Reads only.
+// --- doctor: what is where, what is wrong and what repairs it. With --apply it takes passwords out of the written addresses, otherwise it only reads.
 
 function look() {
   const checks = [];
@@ -50,6 +50,8 @@ function look() {
 
   for (const far of standing()) add(far.behind ? 'warn' : 'ok', 'pack', L(`Published pack ${standingLine(far)}`, `Опубликованный пак ${standingLine(far)}`), far.fix);
 
+  for (const { what, fix, advice } of cures()) add('warn', 'password', `${what}. ${advice}`, fix);
+
   const blind = cfg.AGENTS.filter(id => !skillAt(path.join(ownFolder(id, 'global') ? path.join(cfg.USER, ownFolder(id, 'global')) : mainFolder(cfg.USER), dev.MANAGER)));
   if (blind.length) add('warn', 'agents', L(`${blind.map(title).join(', ')}: no managing skill, so requests in plain words will not reach the library`, `${blind.map(title).join(', ')}: нет управляющего скилла, просьбы обычными словами до библиотеки не дойдут`), `skl add global ${dev.MANAGER} --apply`);
   else add('ok', 'agents', L(`Agents: ${cfg.AGENTS.map(title).join(', ')}`, `Агенты: ${cfg.AGENTS.map(title).join(', ')}`));
@@ -73,8 +75,13 @@ function look() {
   return checks;
 }
 
-export function doctor() {
-  const checks = look();
+export function doctor(_, on) {
+  let checks = look();
+  const cured = on.apply && checks.some(c => c.id === 'password');
+  if (cured) {
+    exclusive(() => decide({ what: L('Addresses', 'Адреса'), detail: L('written without passwords', 'записаны без паролей'), undo: false }, clearPasswords));
+    checks = look();
+  }
   const bad = checks.some(c => c.level === 'bad');
   const places = dev.storage();
   return {
@@ -82,6 +89,7 @@ export function doctor() {
     data: { version: dev.packageVersion(), node: process.version, ok: !bad, checks, storage: places },
     say() {
       console.log(`Skill Library ${dev.packageVersion()}, Node.js ${process.version}\n`);
+      if (cured) console.log(L('The addresses are written without passwords now. Replace the passwords themselves: they stand in the history of the library and in the journal of this computer\n', 'Адреса теперь записаны без паролей. Сами пароли смени: они остались в истории библиотеки и в журнале этого компьютера\n'));
       for (const c of checks) {
         console.log(`${{ ok: '✓', warn: '!', bad: '✗' }[c.level]} ${c.text}`);
         if (c.fix) console.log(`    → ${c.fix}`);

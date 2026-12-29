@@ -33,7 +33,7 @@ function say(job, on) {
   if (job.created.length) console.log(L(`The library gets: ${job.created.join(', ')}. To say more in README, edit it there`, `В библиотеке появится: ${job.created.join(', ')}. Рассказать в README больше можно там же`));
   sayReplaced(job, on);
   console.log(`\n${L('Skills', 'Скиллы')}: ${job.skills.length}`);
-  table(job.skills.map(s => [s.name, s.key === s.name ? '' : `skills/${s.key}`, s.source ?? (s.doubt ? L(`yours or by ${s.doubt}`, `твой или от ${s.doubt}`) : L('yours', 'твой')), licenseOf(s)]));
+  table(job.skills.map(s => [s.name, s.key === s.name ? '' : `skills/${s.key}`, s.source ?? (s.doubt ? L(`yours or by ${s.doubt}`, `твой или от ${s.doubt}`) : s.unknown ? L('whose is unknown', 'чей, неизвестно') : L('yours', 'твой')), licenseOf(s)]));
   // The first time every file is new. Later only what changes is worth reading.
   console.log(`\n${L('Files', 'Файлы')}: ${job.files.length}${job.empty ? '' : L(`, change: ${job.changes.length}`, `, меняется: ${job.changes.length}`)}`);
   for (const { file, change } of job.changes) console.log(`  ${SIGN[change]} ${file}`);

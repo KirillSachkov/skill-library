@@ -27,7 +27,7 @@ export const flowWords = lang => WORDS[lang];
 const esc = text => String(text).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`).replace(/[\p{Cc}]/gu, ' ');
 
 // The font of the reader is not known here, so a line is taken a little wider than in any of them.
-const WIDE = [[/[ilIj.,:;'’|!()[\]]/, 0.33], [/[ftr\-–"«»/]/, 0.44], [/\s/, 0.3], [/[mwMWЖШЩЮФМЫжшщюфмы@—%]/, 0.95], [/[A-ZА-ЯЁ]/, 0.76], [/[a-zа-яё0-9]/, 0.6]];
+const WIDE = [[/[ilIj.,:;'’|!()[\]]/, 0.33], [/[ftr\-–"«»/]/, 0.44], [/\s/, 0.3], [/[MWЖШЩЮФ@—%]/, 1.08], [/[mwМЫжшщюфмы]/, 0.95], [/[A-ZА-ЯЁ]/, 0.76], [/[a-zа-яё0-9]/, 0.6]];
 const letter = c => WIDE.find(([fits]) => fits.test(c))?.[1] ?? 1.05;
 const widthOf = (text, size, bold) => [...text].reduce((sum, c) => sum + letter(c), 0) * size * (bold ? 1.05 : 1);
 const MONO_WIDE = 0.63;

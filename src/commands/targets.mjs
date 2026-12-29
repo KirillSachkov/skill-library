@@ -9,20 +9,22 @@ import { usage } from '../context.mjs';
 import { checkAgents, findAgents, unknownHere } from '../device.mjs';
 import { fail } from '../errors.mjs';
 import { bare, skillAt, temporaryDir } from '../files.mjs';
+import { aftermath } from '../flow.mjs';
 import * as foreign from '../foreign.mjs';
 import { PAST } from '../inspect.mjs';
 import { decide, exclusive, record } from '../journal.mjs';
 import { L } from '../lang.mjs';
-import { isAddress, isMinus, packItem, targetId } from '../packs.mjs';
+import { isAddress, isMinus, packItem, targetId, targets } from '../packs.mjs';
 import { gitNote, label, plan } from '../plan.mjs';
 import { advise, sayRepository, table } from '../print.mjs';
 import { cures, standing } from '../publish.mjs';
 import { report } from '../report.mjs';
 import { found, sayFound } from './found.mjs';
+import { named } from '../safe.mjs';
 import { sayCures, sayStanding } from './publish.mjs';
 import { setSeen } from '../seen.mjs';
 import { details } from '../skill-file.mjs';
-import { clashes, nameOf, PUBLIC } from '../store.mjs';
+import { clashes, nameOf, noted, PUBLIC } from '../store.mjs';
 import { msg } from '../texts.mjs';
 
 export function status([only], on) {
@@ -97,10 +99,28 @@ export function change({ on, what, detail, goal, undo, names, concerns }, mutate
       for (const c of changes) if (c.key.startsWith('config/')) console.log(spoken(c));
       // The files of a pack that stays are changed here only by follow() and welcome() of src/flow.mjs.
       for (const { key, before, after } of changes) if (key.startsWith('pack/') && before && after) console.log(L(`packs/${key.slice(5)}/flow.json: the order of work follows the change`, `packs/${key.slice(5)}/flow.json: порядок работы меняется вслед`));
+      // An order that names a skill that has left or got another name, and that the program does not touch.
+      for (const { key, before, after } of changes) {
+        const [, pack] = key.match(/^config\/packs\/(.+)$/) ?? [];
+        if (!pack || !before || !after) continue;
+        const [was, now] = [before, after].map(text => new Set(JSON.parse(text).skills.map(nameOf)));
+        const told = aftermath(pack, [...was].filter(name => !now.has(name)));
+        if (told?.text) console.log(told.text);
+      }
+      sayHidden(changes.filter(c => c.key.startsWith('lock/hidden/') && c.after).flatMap(({ key, before, after }) => {
+        const had = before ? JSON.parse(before) : [];
+        return JSON.parse(after).filter(f => !had.includes(f)).map(noted).map(({ sign, file }) => ({ sign, file: `${key.slice('lock/hidden/'.length)}/${file}` }));
+      }));
       if (away.length) console.log(L(`Leave their places, copies go to the trash: ${away.map(short).join(', ')}`, `Уйдут с места, копии в корзину: ${away.map(short).join(', ')}`));
       plan.say();
     },
   };
+}
+
+export function sayHidden(list) {
+  const [files, doubted] = ['', '?'].map(sign => list.filter(n => n.sign === sign).map(n => n.file));
+  if (files.length) console.log(L(`Git hides these files where the skill comes from. The library remembers that and does not publish them: ${named(files)}`, `Эти файлы скрыты от Git там, откуда пришёл скилл. Библиотека это запомнит и не опубликует их: ${named(files)}`));
+  if (doubted.length) console.log(L(`Git hides the new text of these files, and the library held them openly. You are asked before it is published: ${named(doubted)}`, `Новый текст этих файлов скрыт от Git, а в библиотеке они были открыты. Перед публикацией программа спросит о нём: ${named(doubted)}`));
 }
 
 // A new project is told in words, other changes of skills.json as they are written there.
@@ -225,6 +245,9 @@ export function settle([only, name], on) {
   const { keep } = on;
   if (!id || !name || !keep)
     fail(L('Name a place, a skill and the choice: skl settle <target> <skill> --keep all | here | library', 'Назови место, скилл и выбор: skl settle <цель> <скилл> --keep all | here | library'));
+  // Two versions of one skill meet in a place: then the choice is one of their keys.
+  const rivals = targets(id)[0].rivals.get(name)?.map(s => s.ref) ?? [];
+  if (!(rivals.length ? rivals : Object.keys(KEEP)).includes(keep)) fail(rivals.length ? L(`Choose one: ${rivals.join(', ')}`, `Выбери одну: ${rivals.join(', ')}`) : L('Choose: library, all, here or mine', 'Выбери: library, all, here или mine'));
   if (!on.apply) return { data: { target: id, name, keep }, say: () => console.log(`${KEEP[keep]?.() ?? L(`${keep} stays here`, `Здесь останется ${keep}`)}\n${L('Repeat with --apply', 'Повтори с --apply')}`) };
   const everywhere = ['all', 'mine'].includes(keep);
   return change({ on, what: name, detail: L(`settled in ${titleOf(id)}`, `выбор в ${titleOf(id)}`), concerns: (t, n) => n === name && (everywhere || t.id === id) }, () => act.settle(id, name, keep, on.from));

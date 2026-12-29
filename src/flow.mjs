@@ -217,14 +217,14 @@ function wrongAt(text) {
 }
 
 // The list of the pack has changed: what the order says about its skills follows. called: old name → new one, for a rename.
-// Returns where the skills that left stood, for welcome().
+// Returns where the skills that left stood, for welcome(): order – the skills of the step before that.
 export function follow(pack, before, called = new Map()) {
   const now = new Set((config.packs[pack]?.skills ?? []).map(nameOf));
   const gone = new Set(before.map(nameOf).filter(name => !now.has(name)));
   const left = [];
   if (gone.size)
     edit(pack, (skills, step) => {
-      skills.forEach((name, at) => gone.has(name) && !called.has(name) && left.push({ name, step, at }));
+      skills.forEach((name, at) => gone.has(name) && !called.has(name) && left.push({ name, step, at, order: skills }));
       return skills.flatMap(s => (!gone.has(s) ? [s] : called.has(s) ? [called.get(s)] : []));
     });
   return left;
@@ -232,25 +232,48 @@ export function follow(pack, before, called = new Map()) {
 // A removed skill has come back to the pack: it takes its places in the order again, in the steps that are still there.
 export function welcome(pack, places) {
   edit(pack, (skills, step) => {
-    const next = [...skills];
-    for (const { name, at } of places.filter(p => p.step === step)) if (!next.includes(name)) next.splice(at, 0, name);
-    return next;
+    return places.filter(p => p.step === step).reduce(putBack, skills);
   });
+}
+// Beside the neighbour it had: others may have left the step or returned to it meanwhile. An older record knows the number only.
+export function putBack(skills, { name, at, order = [] }) {
+  if (skills.includes(name)) return skills;
+  const mine = order.indexOf(name);
+  const before = order.slice(0, Math.max(mine, 0)).findLast(n => skills.includes(n));
+  const after = order.slice(mine + 1).find(n => skills.includes(n));
+  const to = before ? skills.indexOf(before) + 1 : after ? skills.indexOf(after) : Math.min(at, skills.length);
+  return [...skills.slice(0, to), name, ...skills.slice(to)];
+}
+
+// The lists of skills in the text: { text, steps, at, stays }. stays: why the program does not touch this file. null when there is nothing to read.
+function lists(pack) {
+  const text = textIn(pack);
+  if (text === null) return null;
+  try {
+    const { steps, format } = JSON.parse(text);
+    if (!Array.isArray(steps)) return null;
+    const stays = isLink(pack) ? L('it is a link', 'это ссылка') : format > FORMAT ? L('it is written for a newer version of the program', 'он записан для более новой программы') : null;
+    return { text, steps, at: places(text), stays };
+  } catch {
+    return null;
+  }
+}
+// What a pack says when these skills leave it or get another name. null – its order does not name them.
+export function aftermath(pack, names) {
+  const found = lists(pack);
+  const named = names.filter(name => found?.steps.some(s => Array.isArray(s?.skills) && s.skills.includes(name)));
+  if (!named.length) return null;
+  const file = `${PACKS}/${pack}/${FLOW}`;
+  return found.stays
+    ? { file, follows: false, text: L(`${file} stays as it is: ${found.stays}. It names ${named.join(', ')}, correct it yourself`, `${file} не изменится: ${found.stays}. В нём назван ${named.join(', ')}, исправь его сам`) }
+    : { file, follows: true };
 }
 
 // Only the lists of skills are written anew, the rest of the text stays as the person has it.
 function edit(pack, change) {
-  const text = textIn(pack);
-  if (text === null || isLink(pack)) return;
-  let steps;
-  let at;
-  try {
-    ({ steps } = JSON.parse(text));
-    at = places(text);
-  } catch {
-    return;
-  }
-  if (!Array.isArray(steps)) return;
+  const found = lists(pack);
+  if (!found || found.stays) return;
+  const { text, steps, at } = found;
   let next = text;
   for (const [i, step] of [...steps.entries()].reverse()) {
     const skills = step?.skills;
