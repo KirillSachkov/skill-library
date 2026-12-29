@@ -17,7 +17,7 @@ import { EDITS, expand, isAddress, isMinus, isPack, nameIn, packItem, parse, tar
 import { holdsPassword, visible } from './safe.mjs';
 import { declaredName, description as says, details, rename as renameFile, setManual } from './skill-file.mjs';
 import { git, remoteOf } from './sources.mjs';
-import { base, carry, clashes, closeClash, completed, current, draft, freeKey, has, hiddenIn, keys, keysIn, layFiles, markHand, marksLeft, openClash, OWN, ownDir, packDir, PACKS, passNotes, publicKey, remember, setHand, shared, sourceDir, stage, stagePack, startOf, version } from './store.mjs';
+import { base, carry, clashes, closeClash, completed, current, draft, freeKey, has, hiddenIn, isText, keepHere, keys, keysIn, layFiles, markHand, marksLeft, openClash, OWN, ownDir, packDir, PACKS, passNotes, publicKey, remember, setHand, shared, sourceDir, stage, stagePack, startOf, version, willKeep } from './store.mjs';
 import { msg } from './texts.mjs';
 import * as trash from './trash.mjs';
 
@@ -386,6 +386,7 @@ export const deadLinks = dir => files(dir).map(f => [f, path.join(dir, f)]).filt
 const written = (target, name, key, dir, fill = []) => {
   const value = hash(dir);
   remember(key, value);
+  willKeep(value);
   return () => {
     for (const { missing, from, at } of fill) layFiles(missing, from, at);
     remember(key, value, dir);
@@ -411,6 +412,7 @@ export function moveOut(id, name, to, folder) {
 const keepText = (key, dir) => {
   const value = hash(dir);
   remember(key, value);
+  willKeep(value);
   return () => remember(key, value, dir);
 };
 
@@ -485,7 +487,9 @@ export function settle(id, name, keep, folder, look) {
   const dir = folder || !found.mine ? chosen('settle', id, name, folder) : found.mine;
   // A copy that came without the files Git hides takes nothing out of the library.
   const own = mark?.key ?? found.skill?.ref ?? name;
-  const before = mark && !(has(mark.key) && mark.version === current(mark.key)) ? base(mark.key, mark.version) : null;
+  // Another computer may have written the mark: then its text is this library's one, less the files that stay on one of them.
+  const present = Boolean(mark && has(mark.key) && isText(current(mark.key), mark.version));
+  const before = mark && !present ? base(mark.key, mark.version) : null;
   const complete = from => (from || has(own) ? completed(own, dir, from ?? undefined) : { dir, missing: [] });
   const whole = complete(before);
   const fill = [...(found.fill ?? []).filter(f => f.at !== dir), ...(whole.missing.length ? [{ at: dir, missing: whole.missing, from: before ?? sourceDir(own) }] : [])];
@@ -514,7 +518,7 @@ export function settle(id, name, keep, folder, look) {
       }
       text = merged.dir;
     }
-  } else if (keep === 'all' && mark?.key === key && has(key) && mark.version !== current(key))
+  } else if (keep === 'all' && mark?.key === key && has(key) && !present)
     fail(L(`The version ${id} started from is not kept. Compare the two and choose: --keep mine or --keep library`, `Версия, от которой правил ${id}, не сохранилась. Сравни обе и выбери: --keep mine или --keep library`));
   if (text !== dir) carry(text, dir);
   const had = has(key) ? keysIn(key) : [];
@@ -544,8 +548,11 @@ export function resolve({ key, dir, place, origin, hidden = [] }) {
   if (left.length) fail(L(`Marks <<<<<<< are still in: ${left.join(', ')}`, `Метки <<<<<<< ещё остались в: ${left.join(', ')}`));
   stage(key, draft(key, dir, hidden));
   if (origin) lock.origins[key] = origin;
-  if (place) remember(key, place.version);
+  if (place) remember(key, place.version), willKeep(place.version);
   return () => {
+    // The copy whose edit is in the finished text now.
+    const mine = place && rootOf(place.target) && everyCopy(place.target, place.name).find(p => skillAt(p) && hash(real(p)) === place.version);
+    if (mine) keepHere(place.version, real(mine));
     const root = place && rootOf(place.target);
     if (root) marks.set(root, place.name, { key, version: place.version });
     closeClash(key);

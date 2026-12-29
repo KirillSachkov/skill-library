@@ -13,7 +13,7 @@ import { ignoring, openToGit, ownGits } from './git-rules.mjs';
 import { accepted } from './project-git.mjs';
 import { flaws } from './skill-file.mjs';
 import { named } from './safe.mjs';
-import { base, completed, current, has, isCurrent, isText, knows, merge, nameOf, onlyThere, ownDir, ownKeys, sourceDir, without } from './store.mjs';
+import { base, completed, current, has, isCurrent, isOurs, isText, knows, merge, nameOf, ownDir, ownKeys, sameText, sourceDir } from './store.mjs';
 import { msg, states } from './texts.mjs';
 import { workspaceRow, workspaceSkills } from './workspaces.mjs';
 
@@ -126,7 +126,8 @@ function judge(row, place) {
   const value = p => hash(lone.get(p)?.dir ?? p);
   const texts = folders(there).map(value);
   const strange = folders(there).filter(p => isEdit(place, name, value(p), skill.ref, texts));
-  if (strange.length) return changed(row, place, strange, lone);
+  // The place gets one text, so a copy that nobody can bring back is a text to choose from as well.
+  if (strange.length) return changed(row, place, folders(there).filter(p => strange.includes(p) || !proven(name, p, lone)), lone);
   if (!there.every(p => fits(p, there, row))) return mark(row, 'occupied', null, { stop: true, advice: msg.freePlace() });
   if (!row.shared && !row.links.some(l => l.use)) mark(row, 'elsewhere', null, { todo: 'remove' });
   else compare(row, there, lone);
@@ -160,8 +161,19 @@ const textPut = put => (has(put.key) && put.version === current(put.key) ? sourc
 const fillOf = lone => [...lone].map(([at, { missing, from }]) => ({ at, missing, from }));
 const missingIn = list => named([...new Set(list.flatMap(c => c.missing))]);
 
+// Whether nothing is lost when this copy goes: the library here has had its text. A copy without the files Git hides has a part of such a text.
+const proven = (name, p, lone) => lone.get(p)?.same || isOurs(name, hash(lone.get(p)?.dir ?? p));
+// Files of a copy that stand otherwise in the texts it can be compared with: the present one and the one that was put there.
+function unlike(p, key, put) {
+  const texts = [has(key) && sourceDir(key), put && textPut(put)].filter(Boolean);
+  const link = at => (stat(at)?.isSymbolicLink() ? fs.readlinkSync(at) : null);
+  const same = (a, b) => (link(b) === null ? sameText(a, b) : link(a) === link(b));
+  const other = list => files(p).filter(f => !list.some(dir => same(path.join(dir, f), path.join(p, f))));
+  return [other(texts), other(texts.slice(0, 1)), ['SKILL.md']].find(list => list.length);
+}
+
 // A copy is about to be replaced or taken away. Missing files are laid into it first, then it is a text the library knows.
-// What nobody else has does not go with it: a history of its own and a file that the library here never had stop the work.
+// What nobody else has does not go with it: a history of its own and a text that the library here never had stop the work.
 function makeRoom(row, place, there, lone, key) {
   const fresh = p => !lone.has(p) && has(key) && isCurrent(key, hash(p));
   const stands = p => row.todo === 'install' && !row.isLink && fresh(p) && (p === row.at ? row.shared : row.links.some(l => l.at === p && l.use && (row.copies || !row.shared)));
@@ -169,8 +181,8 @@ function makeRoom(row, place, there, lone, key) {
   const stop = (code, detail, more) => void mark(row, code, detail, { todo: null, stop: true, warn: false, ...more });
   const git = goes.flatMap(p => ownGits(p).map(sub => path.join(p, sub, '.git')))[0];
   if (git) return stop('own-git', git, { advice: msg.freeGit(git) });
-  const lonely = has(key) ? goes.map(p => ({ at: p, files: onlyThere(key, p) })).filter(x => x.files.length) : [];
-  if (lonely.length) return stop('only-here', named([...new Set(lonely.flatMap(x => x.files))]), { mine: lonely[0].at, advice: msg.choose(place.target.id, row.name) });
+  const only = goes.filter(p => !proven(row.name, p, lone));
+  if (only.length) return stop('only-here', named([...new Set(only.flatMap(p => unlike(p, key, place.marks.get(row.name))))]), { mine: only[0], advice: msg.choose(place.target.id, row.name) });
   if (!lone.size) return;
   row.fill = fillOf(lone);
   const list = [...lone].filter(([, c]) => c.same);
@@ -231,13 +243,8 @@ function notListed(row, place, there) {
   const mine = folders(there);
   const put = place.marks.get(name);
   const lone = put ? lonely(place, name, put.key, mine) : new Map();
-  // makeRoom() names what holds such a copy: a history of its own, or files that nobody else has.
-  const held = p => {
-    if (ownGits(p).length && knows(name, hash(p))) return true;
-    const only = has(put?.key ?? name) ? onlyThere(put?.key ?? name, p) : [];
-    return only.length > 0 && knows(name, without(p, only.map(file => ({ file }))));
-  };
-  const known = p => removable(p, name) || Boolean(lone.get(p)?.same) || (mine.includes(p) && held(p));
+  // makeRoom() names what holds such a copy: a history of its own, or a text that nobody else has.
+  const known = p => removable(p, name) || Boolean(lone.get(p)?.same) || (mine.includes(p) && knows(name, hash(p)) && (ownGits(p).length > 0 || !proven(name, p, lone)));
   const safe = there.every(p => known(p) || (p !== row.at && real(p) === real(row.at) && known(row.at)));
   const managed = place.marks.has(name) || there.some(p => leadsHere(p, name));
   const leave = () => (Object.assign(row, { todo: 'remove' }), makeRoom(row, place, there, lone, put?.key ?? name));

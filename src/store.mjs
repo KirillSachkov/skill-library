@@ -336,22 +336,15 @@ export function layFiles(list, from, to) {
     copyOne(path.join(from, f), path.join(to, f));
   }
 }
-// lock.partial – the fingerprint of a text → { text, without }: what another computer gets of it, because these files stay on this one, and
-// the fingerprint it has there. Written before every saving: notePartial() in src/library-git.mjs. It speaks to the other computers only:
+// lock.partial – the fingerprint of a text → the fingerprint of what another computer gets of it, because some files
+// stay on this one. Written before every saving: notePartial() in src/library-git.mjs. It speaks to the other computers only:
 // this one has had the whole text, so for it a file that is gone is gone, and a text without it is another text.
-const partial = value => (lock.partial?.[value] && !hadHere(value) ? lock.partial[value].text : undefined);
-const lesser = value => lock.partial?.[value]?.text ?? value;
+const partial = value => (hadHere(value) ? undefined : lock.partial?.[value]);
+const lesser = value => lock.partial?.[value] ?? value;
 // value: a text that stands here, version: one that is written down. When the library here never had that one, another computer has
 // written it, and the two are the same text once the files that stay on one computer are left aside.
 export const isText = (value, version) => Boolean(value && version) && (value === version || (!hadHere(version) && lesser(value) === lesser(version)));
 export const isCurrent = (key, value) => value === current(key) || partial(value) === current(key);
-// Files of a copy that some computer has kept out of the library's Git. This library never had them, so they may be the only ones here.
-export function onlyThere(key, dir) {
-  const names = new Set((lock.versions[key] ?? []).filter(partial).flatMap(v => lock.partial[v].without));
-  if (!names.size) return [];
-  const here = plain(files(sourceDir(key)));
-  return files(real(dir) ?? dir).filter(f => names.has(f.normalize('NFC')) && !here.has(f.normalize('NFC')));
-}
 // The fingerprint of a text without these files: [{ file, body }], body – the text another computer has instead.
 export function without(dir, list) {
   if (!dir) return null;
@@ -464,9 +457,24 @@ function keep(value, dir) {
     fs.rmSync(next, { recursive: true, force: true });
   }
 }
-// The library had this text under one of these names, so a copy of it can be replaced without a loss.
+// Somebody's library has written this text down under one of these names. Whether a copy of it may go says isOld().
 export const knows = (name, value) =>
   Object.entries(lock.versions).some(([key, list]) => key.split('@')[0] === name && list.some(v => isText(value, v)));
+
+// Whether the library here has had this text or can bring it back: only then a copy of it may go without a word.
+// The records alone do not prove it: another computer has written them, and it may have a file that never came here.
+const found = new Map();
+// Texts of copies that the decision under way is going to keep: its plan is shown before that.
+const promised = new Set();
+export const willKeep = value => void promised.add(value);
+export function isOurs(name, value) {
+  const among = Object.keys(lock.versions).filter(key => nameOf(key) === name);
+  if (hadHere(value) || promised.has(value) || among.some(key => has(key) && current(key) === value)) return true;
+  const id = `${name} ${value}`;
+  if (!found.has(id)) found.set(id, among.some(key => version(key, value)));
+  return found.get(id);
+}
+export const isOld = (name, value) => knows(name, value) && isOurs(name, value);
 
 // The folder with an earlier text, or null when it is nowhere: the cache first, then the Git of the library.
 export const version = (key, value) => textOf(value, [...new Set([key, key.split('@')[0]])].map(name => `${OWN}/${name}`), skillAt);

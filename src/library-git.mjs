@@ -209,13 +209,9 @@ function notePartial(held) {
     const gone = files.filter(f => f.body === undefined);
     for (const value of lock.versions[key].slice(0, LATEST).filter(v => !next[v] && isKept(v))) {
       const text = without(version(key, value), value === now ? files : gone);
-      if (text !== value) next[value] = { text, without: gone.map(f => f.file.normalize('NFC')).sort() };
+      if (text !== value) next[value] = text;
     }
   }
-  // A file that this Git holds by now comes to every computer, so a library that lacks it has lost it by a deletion.
-  const inGit = new Set(list(['-c', '--', OWN]).map(f => f.normalize('NFC')));
-  for (const [key, values] of Object.entries(lock.versions))
-    for (const v of values) if (next[v]?.without.some(f => inGit.has(`${OWN}/${key}/${f}`))) next[v] = { ...next[v], without: next[v].without.filter(f => !inGit.has(`${OWN}/${key}/${f}`)) };
   if (JSON.stringify(sorted(next)) === JSON.stringify(sorted(lock.partial))) return;
   lock.partial = bare(next);
   saveLock();

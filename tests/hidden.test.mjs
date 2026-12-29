@@ -169,7 +169,7 @@ test('a project that holds the file openly may delete it', t => {
 });
 
 // A second computer: the library and shop come there from their repositories. on(who) says whose program runs.
-function twoComputers(t, { before = () => {}, ...options } = {}) {
+function twoComputers(t, { before = w => commit(w.lib), ...options } = {}) {
   const w = hiding(t, options);
   const cloud = name => {
     const at = repository(path.join(w.root, `cloud-${name}`));
@@ -179,7 +179,6 @@ function twoComputers(t, { before = () => {}, ...options } = {}) {
   const [hub, shop] = [cloud('library'), cloud('shop')];
   git(w.lib, 'remote', 'add', 'origin', hub);
   before(w);
-  if (git(w.lib, 'status', '--porcelain').trim()) commit(w.lib);
   git(w.lib, 'push', '-q', '-u', 'origin', 'main');
   git(w.shop, 'push', '-q', shop, 'main');
   const env = w.env;
@@ -260,7 +259,7 @@ for (const [name, answer] of [['takes it to the library', 'all'], ['puts the cop
     w.skl(['sync', '--apply']);
     w.skl(['status', 'shop', '--check']);
     skill(path.join(second.lib, 'skills/wiki'), lines(['seven', 'SEVEN']));
-    match(w.skl(['sync', '--apply'], 1), /the library does not have \.env from this copy/);
+    match(w.skl(['sync', '--apply'], 1), /the library does not have \.env as it is in this copy/);
     equal(read(own), 'TOKEN=1\n');
     w.skl(['settle', 'shop', 'wiki', '--keep', answer, '--apply']);
     w.skl(['sync', '--apply']);
@@ -274,7 +273,7 @@ test('the only .env of the second computer survives when the skill leaves, and t
   const { w, second } = twoComputers(t, withoutKeys);
   const own = path.join(second.copy, '.env');
   write(own, 'TOKEN=1\n');
-  match(w.skl(['drop', 'shop', 'wiki', '--apply'], 1), /\.env from this copy/);
+  match(w.skl(['drop', 'shop', 'wiki', '--apply'], 1), /\.env as it is in this copy/);
   ok(exists(own));
   w.skl(['settle', 'shop', 'wiki', '--keep', 'library', '--apply']);
   ok(!exists(second.copy));
@@ -286,7 +285,7 @@ test('the only .env of the second computer survives when its copy gives way to t
   const { w, second } = twoComputers(t, { ...withoutKeys, more: { copies: true } });
   const own = path.join(w.claude(second.shop, 'wiki'), '.env');
   write(own, 'TOKEN=1\n');
-  match(w.skl(['set', 'shop', 'files', 'links', '--apply'], 1), /\.env from this copy/);
+  match(w.skl(['set', 'shop', 'files', 'links', '--apply'], 1), /\.env as it is in this copy/);
   ok(exists(own));
   w.skl(['sync', '--apply'], 1);
   ok(exists(own));
@@ -377,6 +376,76 @@ test('.env that was let in later and then deleted does not stop the second compu
   w.skl(['pull']);
   w.skl(['sync', '--apply']);
   ok(!exists(path.join(second.copy, '.env')));
+});
+
+// --- A text that this library never had is not proven old, whatever another computer has written about it
+
+// local.json came to the library's repository with an empty token. The first computer has filled it in and keeps that text for itself.
+const filledIn = { file: 'local.json', text: '{ "token": "" }\n', before: w => {
+  w.skl(['save', '--apply']);
+  write(w.kept(), KEY);
+  w.skl(['sync', '--apply']);
+  w.skl(['save', '--apply'], 1);
+  commit(w.shop);
+  ok(!git(w.lib, 'show', 'HEAD:skills/wiki/local.json').includes('4f9'));
+} };
+const KEY = `{ "token": "${['sk', 'ant', 'api03', '4f9Kq2LxW8vRt6Yb3NcZ7mHd5JsPg1Ea'].join('-')}" }\n`;
+
+for (const answer of ['all', 'library'])
+  test(`the key of the first computer is typed on the second one, where the library holds the file without it: --keep ${answer}`, t => {
+    const { w, second } = twoComputers(t, filledIn);
+    const own = path.join(second.copy, 'local.json');
+    write(own, KEY);
+    w.skl(['sync', '--apply']);
+    equal(read(own), KEY);
+    skill(path.join(second.lib, 'skills/wiki'), lines(['seven', 'SEVEN']));
+    const stop = w.skl(['sync', '--apply'], 1);
+    match(stop, /leave alone +wiki +the library does not have local\.json as it is in this copy/);
+    doesNotMatch(stop, /4f9Kq/);
+    equal(read(own), KEY);
+    w.skl(['settle', 'shop', 'wiki', '--keep', answer, '--apply']);
+    w.skl(['sync', '--apply']);
+    match(w.installed(second.shop, 'wiki'), /SEVEN/);
+    equal(read(own) === KEY, answer === 'all');
+    if (answer === 'library') match(w.skl(['restore']), /wiki/);
+    else equal(read(path.join(second.lib, 'skills/wiki/local.json')), KEY);
+  });
+
+for (const moved of [false, true])
+  for (const answer of moved ? ['mine', 'library'] : ['all', 'library'])
+    test(`the first computer goes over to the key of the second${moved ? ', and the library has a new text' : ''}: --keep ${answer}`, t => {
+      const { w, second, on } = twoComputers(t, withoutKeys);
+      write(path.join(second.copy, '.env'), 'TOKEN=2\n');
+      w.skl(['sync', '--apply']);
+      w.skl(['save', '--apply']);
+      on(w);
+      w.skl(['pull']);
+      fs.copyFileSync(path.join(second.shop, '.agents/skills.lock.json'), path.join(w.shop, '.agents/skills.lock.json'));
+      w.skl(['sync', '--apply']);
+      const own = path.join(w.copy, '.env');
+      equal(read(own), 'TOKEN=1\n');
+      if (moved) skill(path.join(w.lib, 'skills/wiki'), lines(['seven', 'SEVEN']));
+      write(own, 'TOKEN=2\n');
+      const stop = w.skl(['sync', '--apply'], 1);
+      match(stop, /leave alone +wiki +the library does not have \.env as it is in this copy/);
+      doesNotMatch(stop, /TOKEN/);
+      equal(read(own), 'TOKEN=2\n');
+      w.skl(['settle', 'shop', 'wiki', '--keep', answer, '--apply']);
+      w.skl(['sync', '--apply']);
+      w.skl(['status', 'shop', '--check']);
+      const left = answer === 'library' ? 'TOKEN=1\n' : 'TOKEN=2\n';
+      for (const at of [own, w.kept()]) equal(read(at), left);
+      if (answer === 'library') match(w.skl(['restore']), /wiki/);
+    });
+
+test('one agent’s copy was edited, the other one holds a key that this library never had: the person chooses', t => {
+  const { w, second } = twoComputers(t, { ...withoutKeys, more: { copies: true } });
+  const own = path.join(w.claude(second.shop, 'wiki'), '.env');
+  w.skl(['sync', '--apply']);
+  write(own, 'TOKEN=1\n');
+  w.edit(second.shop, 'wiki', lines(['one', 'ONE']));
+  w.skl(['sync', '--apply'], 1);
+  equal(read(own), 'TOKEN=1\n');
 });
 
 // --- On the computer that has the whole text a file that is gone is gone
