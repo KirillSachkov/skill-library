@@ -264,7 +264,7 @@ function secluded(key, fresh) {
 }
 const secludedText = (key, file, project) =>
   (project ? L(`Git hides this file in ${project}`, `В проекте ${project} Git скрывает этот файл`) : L('Git hid this text where it comes from', 'Там, откуда пришёл этот текст, Git его скрывал')) +
-  L(`. If it is not for others, write it down in skills.lock.json: "hidden": { "${OWN}/${key}": [${JSON.stringify(written(file))}] }. If it is, let it out, or write "!${file}" there, and nobody asks again`, `. Если он не для других, запиши его в skills.lock.json: "hidden": { "${OWN}/${key}": [${JSON.stringify(written(file))}] }. Если для всех, выпусти или запиши туда "!${file}", тогда спроса больше не будет`);
+  L(`. If it is not for others, write it down in skills.lock.json: "hidden": { "${OWN}/${key}": [${JSON.stringify(written(file))}] }. If it is, let it out, or write ${JSON.stringify(`!${file}`)} there, and nobody asks again`, `. Если он не для других, запиши его в skills.lock.json: "hidden": { "${OWN}/${key}": [${JSON.stringify(written(file))}] }. Если для всех, выпусти или запиши туда ${JSON.stringify(`!${file}`)}, тогда спроса больше не будет`);
 
 // The text keeps its bytes, only the line endings of Git on Windows go: the repository must not depend on the computer.
 function copy(from, to) {

@@ -927,6 +927,17 @@ test('a hidden file whose name begins with a sign of the list stays here, and th
   ok(lock.hidden['skills/lint'].includes('\\!key.txt'));
   write(path.join(w.lib, 'skills.lock.json'), JSON.stringify({ ...lock, hidden: { 'skills/lint': [...lock.hidden['skills/lint'], '!!key.txt'] } }));
   deepEqual(files(), ['skills/lint/!key.txt']);
+  // What the question says to write is right for JSON as it stands.
+  if (process.platform === 'win32') return;
+  write(path.join(at, '\\both.txt'), NOTE);
+  write(path.join(w.lib, 'skills/lint/\\both.txt'), NOTE);
+  exclude(w.shop, '\\\\both.txt');
+  const [{ text }] = plan(w, r, 1).findings;
+  const [, home, all] = text.match(/: \[(".*")\] \}.* write (".*") there/);
+  for (const [said, go] of [[home, false], [all, true]]) {
+    write(path.join(w.lib, 'skills.lock.json'), JSON.stringify({ ...lock, hidden: { 'skills/lint': [...lock.hidden['skills/lint'], JSON.parse(said)] } }));
+    equal(plan(w, r).files.includes('skills/lint/\\both.txt'), go, said);
+  }
 });
 
 test('rules behind a link and names with a letter of two characters hide a file too', t => {
