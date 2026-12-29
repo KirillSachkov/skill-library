@@ -1,7 +1,5 @@
 # Tests worth their time
 
-`tdd` says how a good test is written; this page says which ones a project keeps.
-
 ## Worth keeping
 
 A test is worth the fault it catches. Name that fault in one sentence, break the code that way, see the test go red. No such fault → no test.
@@ -17,7 +15,7 @@ A full path through the browser is for journeys whose failure costs money, acces
 
 ## Removing
 
-Say which test still catches the fault, break the code and see that one go red; or say why the behaviour is gone. History (`git log -S`) tells what the test was born from. A commit of its own. For some tests [ask first](owner-gate.md).
+Say which test still catches the fault, break the code and see that one go red; or say why the behaviour is gone. History (`git log -S`) tells what the test was born from. A commit of its own. For some tests [ask first](SKILL.md#ask).
 
 ## Flaky
 

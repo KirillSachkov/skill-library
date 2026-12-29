@@ -2,7 +2,7 @@
 
 `land.py` lies beside this page; run it from the project's folder. Its rules are in `docs/agents/pipeline.json`.
 
-**Open** with `pr` after the review, on the small route after the look. The end is Show → `--draft`, and `land.py merge` refuses it; after «вливай» → `gh pr ready`. The release will wait → the PR says `Refs #n` in place of `Closes #n`. A flaky check gets one rerun, a second failure is diagnosed from its log.
+**Open** with `pr` once you have used it yourself, before others prove it. The end is Show → `--draft`, and `land.py merge` refuses it; after «вливай» → `gh pr ready`. The release will wait → the PR says `Refs #n` in place of `Closes #n`. A flaky check gets one rerun, a second failure is diagnosed from its log.
 
 **Record** each judgement on the exact commit it judged, because GitHub cannot see it:
 
