@@ -21,6 +21,15 @@ export function ownGits(dir, sub = '') {
   return fs.readdirSync(path.join(dir, sub), { withFileTypes: true }).flatMap(e => (e.name === '.git' ? [sub] : e.isDirectory() ? ownGits(dir, sub ? `${sub}/${e.name}` : e.name) : []));
 }
 
+// Which of these files, there already or not, the next "git add" of a project would take. One that its Git holds has been let in.
+export function openToGit(root, names) {
+  const run = spawnSync('git', ['check-ignore', '--no-index', '-z', '--stdin'], { cwd: root, input: names.join('\0'), encoding: 'utf8' });
+  // 1: no rule names any of them. Anything above: no Git here.
+  if (run.error || run.status > 1) return [];
+  const closed = new Set([...run.stdout.split('\0'), ...ask(root, ['--literal-pathspecs', 'ls-files', '-z', '--', ...names]).split('\0')]);
+  return names.filter(f => !closed.has(f));
+}
+
 // What a repository says about itself. Asked once: the skills of one project lie in one folder. null – no repository here.
 const repositories = new Map();
 function repository(cwd) {

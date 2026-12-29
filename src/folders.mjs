@@ -5,7 +5,7 @@ import { ALL, alsoOf, folderOf } from './clients.mjs';
 import { AGENTS, config, isFlat, LIB, short } from './config.mjs';
 import { fail } from './errors.mjs';
 import { brokenLink, hash, inside, names, real, skillAt, stat } from './files.mjs';
-import { knows, layFiles, OWN } from './store.mjs';
+import { knows, OWN } from './store.mjs';
 import { msg } from './texts.mjs';
 
 export const mainFolder = root => (isFlat(root) ? root : path.join(root, '.agents', 'skills'));
@@ -121,14 +121,12 @@ export function remove(p, name) {
 }
 
 // The copy is prepared next to its place and moves in whole.
-// keep: [{ from, files }] – files of the copy that stands there now and that nobody else has.
-export function copy(from, to, name, keep = []) {
+export function copy(from, to, name) {
   fs.mkdirSync(path.dirname(to), { recursive: true });
   const next = fs.mkdtempSync(path.join(path.dirname(to), '.skill-'));
   try {
     const filter = f => !['__pycache__', '.DS_Store', '.git'].includes(path.basename(f));
     fs.cpSync(from, next, { recursive: true, verbatimSymlinks: true, filter });
-    for (const k of keep) layFiles(k.files, k.from, next);
     fs.chmodSync(next, 0o755);
     remove(to, name);
     fs.renameSync(next, to);

@@ -9,11 +9,11 @@ import { brokenLink, hash, inside, names, real, skillAt, stat } from './files.mj
 import { asideSkills, folderName, leadsToLibrary, linkFolders, mainFolder, meant, removable } from './folders.mjs';
 import * as marks from './marks.mjs';
 import { GLOBAL, where } from './packs.mjs';
-import { ownGits } from './git-rules.mjs';
+import { openToGit, ownGits } from './git-rules.mjs';
 import { accepted } from './project-git.mjs';
 import { flaws } from './skill-file.mjs';
 import { named } from './safe.mjs';
-import { base, completed, current, has, isCurrent, isText, knows, layFiles, merge, nameOf, onlyThere, ownDir, sameVersion, sourceDir, without } from './store.mjs';
+import { base, completed, current, has, isCurrent, isText, keysIn, knows, merge, nameOf, onlyThere, ownDir, sourceDir, without } from './store.mjs';
 import { msg, states } from './texts.mjs';
 import { workspaceRow, workspaceSkills } from './workspaces.mjs';
 
@@ -27,6 +27,7 @@ export function inspect(target) {
     const row = blank(name, place);
     try {
       judge(row, place);
+      exposed(row, place);
     } catch (e) {
       mark(row, 'unreadable', e.message, { todo: null, stop: Boolean(row.skill), warn: true });
     }
@@ -35,6 +36,19 @@ export function inspect(target) {
   rows.push(...uselessMinuses(place));
   if (place.sources.missing) rows.push(mark({ name: place.sources.missing, todo: null, warn: true }, 'part-absent'));
   return rows.sort((a, b) => (a.name < b.name ? -1 : 1));
+}
+
+// A file with keys that one project hides comes to every project with the skill, and there Git may take it with the next commit.
+function exposed(row, { target, isGlobal }) {
+  if (isGlobal || !row.skill || row.isLink || row.stop || !(row.todo === 'install' || row.code === 'ok') || !has(row.skill.ref)) return;
+  const keys = keysIn(row.skill.ref);
+  if (!keys.length) return;
+  const places = [...(row.shared ? [row.at] : []), ...(row.copies || !row.shared ? row.links.filter(l => l.use).map(l => l.at) : [])];
+  const open = openToGit(target.root, places.flatMap(p => keys.map(f => path.relative(target.root, path.join(p, f)).replaceAll(path.sep, '/'))));
+  if (!open.length) return;
+  const text = msg.openKeys(named(open));
+  if (row.todo) row.state += `. ${text}`;
+  else mark(row, 'open-key', text, { warn: true, advice: msg.closeKeys(open) });
 }
 
 // Everything to know about the target before judging one skill.
@@ -131,22 +145,21 @@ function lonely(place, name, key, copies) {
   }
   return found;
 }
-const textPut = put => (has(put.key) && sameVersion(put.version, current(put.key)) ? sourceDir(put.key) : base(put.key, put.version));
+const textPut = put => (has(put.key) && put.version === current(put.key) ? sourceDir(put.key) : base(put.key, put.version));
 const fillOf = lone => [...lone].map(([at, { missing, from }]) => ({ at, missing, from }));
 const missingIn = list => named([...new Set(list.flatMap(c => c.missing))]);
 
 // A copy is about to be replaced or taken away. Missing files are laid into it first, then it is a text the library knows.
-// What nobody else has does not go with it: a history of its own stops the work, hidden files stay in the new copy or stop it.
+// What nobody else has does not go with it: a history of its own and a file that the library here never had stop the work.
 function makeRoom(row, place, there, lone, key) {
   const fresh = p => !lone.has(p) && has(key) && isCurrent(key, hash(p));
   const stands = p => row.todo === 'install' && !row.isLink && fresh(p) && (p === row.at ? row.shared : row.links.some(l => l.at === p && l.use && (row.copies || !row.shared)));
   const goes = folders(there).filter(p => !stands(p));
+  const stop = (code, detail, more) => void mark(row, code, detail, { todo: null, stop: true, warn: false, ...more });
   const git = goes.flatMap(p => ownGits(p).map(sub => path.join(p, sub, '.git')))[0];
-  if (git) return mark(row, 'own-git', git, { todo: null, stop: true, warn: false, advice: msg.freeGit(git) });
-  const keep = goes.map(p => ({ from: p, files: has(key) ? onlyThere(key, p) : [] })).filter(k => k.files.length);
-  const names = named([...new Set(keep.flatMap(k => k.files))]);
-  if (keep.length && (row.todo !== 'install' || row.isLink)) return mark(row, 'only-here', names, { todo: null, stop: true, warn: false, mine: keep[0].from, advice: msg.choose(place.target.id, row.name) });
-  if (keep.length) Object.assign(row, { keep, state: `${row.state}. ${msg.keptHere(names)}` });
+  if (git) return stop('own-git', git, { advice: msg.freeGit(git) });
+  const lonely = has(key) ? goes.map(p => ({ at: p, files: onlyThere(key, p) })).filter(x => x.files.length) : [];
+  if (lonely.length) return stop('only-here', named([...new Set(lonely.flatMap(x => x.files))]), { mine: lonely[0].at, advice: msg.choose(place.target.id, row.name) });
   if (!lone.size) return;
   row.fill = fillOf(lone);
   const list = [...lone].filter(([, c]) => c.same);
@@ -320,7 +333,7 @@ function judgeEdit(row, place, strange, lone) {
   if (!accepted(target, dir)) return mark(row, 'draft', null, { warn: true, mine: dir });
   if (put.key !== skill.ref) return ask('edited');
   let text = whole(dir);
-  if (!sameVersion(put.version, current(skill.ref))) {
+  if (put.version !== current(skill.ref)) {
     const merged = joined(skill.ref, put.version, text);
     if (!merged || merged.clash.length) return ask('clash');
     text = merged.dir;
@@ -332,10 +345,7 @@ function judgeEdit(row, place, strange, lone) {
 export function joined(key, from, text, labels) {
   const before = base(key, from);
   if (!before) return null;
-  const merged = merge(key, before, sourceDir(key), text, labels);
-  // A file that the library's Git has not brought here is no deletion of the library.
-  layFiles(onlyThere(key, text, merged.dir), text, merged.dir);
-  return merged;
+  return merge(key, before, sourceDir(key), text, labels);
 }
 
 function compare(row, there, lone) {

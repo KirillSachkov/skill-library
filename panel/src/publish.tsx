@@ -262,7 +262,7 @@ function SaveDialog({ start }: { start?: Saving }) {
           {plan.asks.map(a => (
             <label className="row top" key={a.key}>
               <Check on={allowed.has(a.key)} label={L(`Save ${a.file}`, `Сохранить ${a.file}`)} onChange={() => setAllowed(old => flipped(old, a.key))} />
-              <div className="grow breaks"><b className="mono">{a.file}</b><div className="dim">.gitignore: <span className="mono">{a.ignore}</span></div>{a.held && <div className="dim">{L('The repository has its earlier text, without a key. To take it out too: skl save in a terminal', 'В репозитории есть прежний текст, без ключа. Убрать и его: skl save в терминале')}</div>}</div>
+              <div className="grow breaks"><b className="mono">{a.file}</b><div className="dim">.gitignore: <span className="mono">{a.ignore}</span>{a.held && <><br />{L('The repository has its earlier text, without a key. To take it out too: skl save in a terminal', 'В репозитории есть прежний текст, без ключа. Убрать и его: skl save в терминале')}</>}</div></div>
             </label>
           ))}
         </Part>}

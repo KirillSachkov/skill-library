@@ -8,7 +8,7 @@ import { fail } from './errors.mjs';
 import { bare, digest, inside, writeJson } from './files.mjs';
 import { L } from './lang.mjs';
 import { seen, setSeen } from './seen.mjs';
-import { contents, current, holdsKeys, keys, OWN, PACKS, sourceDir, version, without } from './store.mjs';
+import { contents, current, holdsKeys, isKept, keys, OWN, PACKS, remember, sourceDir, version, without } from './store.mjs';
 import { git, outrun } from './sources.mjs';
 
 // What belongs to a library. In its own repository files that are already in Git are saved too;
@@ -34,15 +34,15 @@ function changes(where) {
   }
   return { first, found };
 }
-// The text of a file as Git of the library has it, undefined when it has none.
+// The text of a file as Git of the library has it, the one added with "git add" first. undefined: it has none.
 const saved = file => {
-  const run = spawnSync('git', ['show', `HEAD:./${file}`], { cwd: LIB, maxBuffer: 1 << 28 });
+  const run = spawnSync('git', ['show', `:./${file}`], { cwd: LIB, maxBuffer: 1 << 28 });
   return run.status || run.error ? undefined : run.stdout;
 };
 
 // asks: files with keys that Git of the library does not have yet: new ones, and a key written into a file that had none. They are
 // not saved until the person says so, and everything else is. What Git holds already has been let in, by a consent or by an earlier
-// version of the program: keptKeys() names it. What the person has added with "git add" is let in too.
+// version of the program: keptKeys() names it. So has what the person has added with "git add", in the text that was added.
 // key: of the file with the text it has now; a consent is given to that text. held: Git has an earlier text of it.
 // ignore: the line of .gitignore that keeps the file here.
 export function state() {
@@ -53,7 +53,7 @@ export function state() {
     const mine = parts();
     const ours = f => mine.some(p => f === p || f.startsWith(`${p}/`));
     const { first, found } = changes(own ? ['.'] : mine);
-    const newKey = ({ code, file }) => (code === '??' ? ours(file) && holdsKeys(file) : code === ' M' && holdsKeys(file) && !holdsKeys(file, saved(file) ?? null));
+    const newKey = ({ code, file }) => (code === '??' ? ours(file) && holdsKeys(file) : code[1] === 'M' && holdsKeys(file) && !holdsKeys(file, () => saved(file)));
     const waits = own ? found.filter(newKey) : [];
     const far = word => Number(first.match(new RegExp(`${word} (\\d+)`))?.[1] ?? 0);
     return {
@@ -108,12 +108,17 @@ export function pull() {
 }
 // Git replaces a file that it ignores without a word, and that file is the only one of its kind.
 function sparing() {
-  const come = git(['diff', '--name-only', '-z', '--relative', '--diff-filter=d', '--merge-base', 'HEAD', '@{upstream}'], LIB).split('\0').filter(f => f && fs.existsSync(path.join(LIB, f)));
+  const come = git(['diff', '--name-only', '-z', '--relative', '--diff-filter=d', 'HEAD...@{upstream}'], LIB).split('\0').filter(f => f && fs.existsSync(path.join(LIB, f)));
   if (!come.length) return;
   const here = new Set(list(['-o']));
   const same = f => git(['hash-object', '--', f], LIB) === git(['rev-parse', `@{upstream}:./${f}`], LIB);
   const lost = come.filter(f => here.has(f) && !same(f));
-  const way = lost.map(f => `  mv "${path.join(LIB, f)}" "${path.join(LIB, f)}.mine"`).join('\n');
+  // Outside the library: in it the file would be one more to save.
+  const aside = f => {
+    const name = path.join(path.dirname(LIB), f.split('/').slice(1).join('-') || f);
+    return ['.mine', ...Array.from({ length: 99 }, (_, i) => `.mine${i + 2}`)].map(end => name + end).find(at => !fs.existsSync(at));
+  };
+  const way = lost.map(f => `  mv "${path.join(LIB, f)}" "${aside(f)}"`).join('\n');
   if (lost.length) fail(L(`Another computer has saved files that stand here too, with another text and outside Git: ${lost.join(', ')}. Yours would be lost. Put it aside, then repeat skl pull:\n${way}`, `Другой компьютер сохранил файлы, которые есть и здесь, с другим текстом и мимо Git: ${lost.join(', ')}. Твой текст пропал бы. Отложи его и повтори skl pull:\n${way}`));
 }
 function joined(base, ours, theirs) {
@@ -157,8 +162,10 @@ export function toSave() {
   show(now.asks);
   return { ...now, kept: keptKeys(now.asks) };
 }
+const JUNK = /(^|\/)(\.DS_Store$|__pycache__\/)/;
+const sorted = o => Object.fromEntries(Object.entries(o ?? {}).sort(([a], [b]) => (a < b ? -1 : 1)));
 // Files that no commit has: ignored ones and those that wait for a word. Whoever deletes the folder loses them.
-export const onlyHere = () => list(['-o', '--', OWN, PACKS]).filter(f => !/(^|\/)(\.DS_Store$|__pycache__\/)/.test(f));
+export const onlyHere = () => list(['-o', '--', OWN, PACKS]).filter(f => !JUNK.test(f));
 // accept: the keys of the files that the person lets in.
 export function save(message, accept = []) {
   const now = separate();
@@ -181,33 +188,33 @@ export function save(message, accept = []) {
     }
   return state();
 }
-// Writes lock.partial: what another computer gets of a skill when a part of it stays here. See isText() in src/store.mjs.
+// Writes lock.partial: what another computer gets of a skill when a part of it stays here. See the store.
+// Of the earlier texts only the latest are asked about, those this computer still has: another one may stand in a project.
+const LATEST = 10;
 function notePartial(held) {
   const away = new Map();
   const add = (file, body) => {
     const [, key, ...rest] = file.split('/');
     if (rest.length) away.set(key, [...(away.get(key) ?? []), { file: rest.join('/'), body }]);
   };
-  list(['-o', '-i', '--exclude-standard', '--', OWN]).forEach(f => add(f));
+  list(['-o', '-i', '--exclude-standard', '--', OWN]).filter(f => !JUNK.test(f)).forEach(f => add(f));
   held.filter(a => a.file.startsWith(`${OWN}/`)).forEach(a => add(a.file, a.held ? saved(a.file) : undefined));
   const known = new Set(Object.values(lock.versions).flat());
   const next = Object.fromEntries(Object.entries(lock.partial ?? {}).filter(([value]) => known.has(value)));
   for (const key of keys()) {
-    const files = away.get(key) ?? [];
     const now = current(key);
     delete next[now];
-    if (!files.length) continue;
-    for (const value of new Set([now, ...(lock.versions[key] ?? [])])) {
-      if (next[value]) continue;
-      const print = without(value === now ? sourceDir(key) : version(key, value), value === now ? files : files.filter(f => f.body === undefined));
-      if (print && print !== value) next[value] = print;
+    const files = away.get(key);
+    if (!files) continue;
+    remember(key, now, sourceDir(key));
+    const gone = files.filter(f => f.body === undefined);
+    for (const value of lock.versions[key].slice(0, LATEST).filter(v => !next[v] && isKept(v))) {
+      const text = without(version(key, value), value === now ? files : gone);
+      if (text !== value) next[value] = { text, without: gone.map(f => f.file.normalize('NFC')).sort() };
     }
   }
-  const was = JSON.stringify(lock.partial ?? {});
-  const sorted = Object.fromEntries(Object.entries(next).sort(([a], [b]) => (a < b ? -1 : 1)));
-  if (JSON.stringify(sorted) === was) return;
-  if (Object.keys(sorted).length) lock.partial = bare(sorted);
-  else delete lock.partial;
+  if (JSON.stringify(sorted(next)) === JSON.stringify(sorted(lock.partial))) return;
+  lock.partial = bare(next);
   saveLock();
 }
 // The program's own records alone, as a commit of their own: what was sent is known only after the library is saved.

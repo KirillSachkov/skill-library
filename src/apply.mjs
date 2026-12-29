@@ -6,7 +6,7 @@ import { count, L } from './lang.mjs';
 import { targets } from './packs.mjs';
 import { carryOut, gitNote, label, markAll, plan, prepare, unmarked } from './plan.mjs';
 import { advise, table } from './print.mjs';
-import { current, keys, remember, sourceDir } from './store.mjs';
+import { current, isText, keys, remember, sourceDir } from './store.mjs';
 import { msg, states } from './texts.mjs';
 
 export const changesText = n => count(n, ['change', 'changes'], ['изменение', 'изменения', 'изменений']);
@@ -44,7 +44,11 @@ function takeAll(only, { concerns, at, apply, by }) {
 
 // A skill may be edited right in the library folder. The text that goes to the projects is kept: later edits are compared with it.
 function keepTexts() {
-  const fresh = keys().filter(key => lock.versions[key]?.[0] !== current(key));
+  // Two computers that have one text, one of them less a file, do not put their own first in turn.
+  const fresh = keys().filter(key => {
+    const [first, ...rest] = lock.versions[key] ?? [];
+    return first !== current(key) && !(rest.includes(current(key)) && (isText(first, current(key)) || isText(current(key), first)));
+  });
   fresh.forEach(key => remember(key, current(key), sourceDir(key)));
   if (fresh.length) saveLock();
 }

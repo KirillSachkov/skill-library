@@ -17,7 +17,7 @@ import { EDITS, expand, isAddress, isMinus, isPack, nameIn, packItem, parse, tar
 import { holdsPassword, visible } from './safe.mjs';
 import { declaredName, description as says, details, rename as renameFile, setManual } from './skill-file.mjs';
 import { git, remoteOf } from './sources.mjs';
-import { base, carry, clashes, closeClash, completed, current, draft, freeKey, has, hiddenIn, keyFiles, keys, layFiles, markHand, marksLeft, openClash, OWN, ownDir, packDir, PACKS, passNotes, publicKey, remember, sameVersion, setHand, shared, sourceDir, stage, stagePack, startOf, version } from './store.mjs';
+import { base, carry, clashes, closeClash, completed, current, draft, freeKey, has, hiddenIn, keys, keysIn, layFiles, markHand, marksLeft, openClash, OWN, ownDir, packDir, PACKS, passNotes, publicKey, remember, setHand, shared, sourceDir, stage, stagePack, startOf, version } from './store.mjs';
 import { msg } from './texts.mjs';
 import * as trash from './trash.mjs';
 
@@ -475,7 +475,7 @@ export function settle(id, name, keep, folder, look) {
     // Only the extra copy goes when the place itself is in order.
     if (found.code === 'doubled') return (away = aside.filter(a => AGENTS.includes(a.agent)).map(a => a.at)), settled(() => {});
     // A skill that leaves this place needs no text; any other gets the library's one.
-    if (found.skill || !/^(dropped|twin|unlisted)/.test(found.code)) {
+    if (found.skill || !/^(dropped|twin|unlisted|only-here|own-git)/.test(found.code)) {
       if (!has(found.skill?.ref ?? name)) fail(L(`The library has no ${name}: skl adopt ${id} ${name}`, `В библиотеке нет ${name}: skl adopt ${id} ${name}`));
       if (!found.skill) addItem(id, name);
     }
@@ -485,7 +485,7 @@ export function settle(id, name, keep, folder, look) {
   const dir = folder || !found.mine ? chosen('settle', id, name, folder) : found.mine;
   // A copy that came without the files Git hides takes nothing out of the library.
   const own = mark?.key ?? found.skill?.ref ?? name;
-  const before = mark && !(has(mark.key) && sameVersion(mark.version, current(mark.key))) ? base(mark.key, mark.version) : null;
+  const before = mark && !(has(mark.key) && mark.version === current(mark.key)) ? base(mark.key, mark.version) : null;
   const complete = from => (from || has(own) ? completed(own, dir, from ?? undefined) : { dir, missing: [] });
   const whole = complete(before);
   const fill = [...(found.fill ?? []).filter(f => f.at !== dir), ...(whole.missing.length ? [{ at: dir, missing: whole.missing, from: before ?? sourceDir(own) }] : [])];
@@ -498,7 +498,7 @@ export function settle(id, name, keep, folder, look) {
     if (mark && has(mark.key)) lock.origins[key] = startOf(mark.key, mark.version, version(mark.key, mark.version));
     noteAuthor(key, dir);
     addItem(id, key);
-    return settled(taken(target, name, key, dir, whole.dir, fill));
+    return bringing(key, [], settled(taken(target, name, key, dir, whole.dir, fill)));
   }
   if (!['all', 'mine'].includes(keep)) fail(L('Choose: library, all, here or mine', 'Выбери: library, all, here или mine'));
   const key = found.skill?.ref ?? (has(name) ? name : adopt(id, name).key);
@@ -514,14 +514,17 @@ export function settle(id, name, keep, folder, look) {
       }
       text = merged.dir;
     }
-  } else if (keep === 'all' && mark?.key === key && has(key) && !sameVersion(mark.version, current(key)))
+  } else if (keep === 'all' && mark?.key === key && has(key) && mark.version !== current(key))
     fail(L(`The version ${id} started from is not kept. Compare the two and choose: --keep mine or --keep library`, `Версия, от которой правил ${id}, не сохранилась. Сравни обе и выбери: --keep mine или --keep library`));
   if (text !== dir) carry(text, dir);
-  const had = has(key) ? keyFiles(sourceDir(key)) : [];
+  const had = has(key) ? keysIn(key) : [];
   stage(key, draft(key, text));
   addItem(id, key);
-  return Object.assign(settled(taken(target, name, key, dir, whole.dir, fill)), { bring: keyFiles(text).filter(f => !had.includes(f)).map(f => `${OWN}/${key}/${f}`) });
+  return bringing(key, had, settled(taken(target, name, key, dir, whole.dir, fill)));
 }
+
+// bring: the files with keys that come to the library with this choice.
+const bringing = (key, had, run) => Object.assign(run, { bring: keysIn(key).filter(f => !had.includes(f)).map(f => `${OWN}/${key}/${f}`) });
 
 function settleRivals(id, name, rivals, keep) {
   const names = rivals.map(s => s.ref).join(', ');

@@ -12,7 +12,7 @@ const here = at => [at, path.join(at, '.evidence', 'stand')].find(dir => fs.exis
 export function pastStand() {
   if (process.env.SKL_CONFIG_DIR || process.env.SKL_HOME) return;
   const stop = (what, way) => fail(L(`${what[0]}, and this command would write to your own library. ${way[0]}. If your own library is meant: SKL_CONFIG_DIR="${DEVICE_DIR}"`, `${what[1]}, а эта команда записала бы в твою настоящую библиотеку. ${way[1]}. Если нужна именно она: SKL_CONFIG_DIR="${DEVICE_DIR}"`), 'stand');
-  const load = dir => [`Load it first: . "${path.join(dir, 'env.sh')}"`, `Сначала загрузи его: . "${path.join(dir, 'env.sh')}"`];
+  const load = dir => [`Load the stand first: . "${path.join(dir, 'env.sh')}"`, `Сначала загрузи стенд: . "${path.join(dir, 'env.sh')}"`];
   const sources = ['tests/stand.mjs', '.git'].every(f => fs.existsSync(path.join(PACKAGE, f)));
   if (sources && !here(PACKAGE)) stop(['This is the program from its sources', 'Это программа из исходников'], ['Make a stand: node tests/stand.mjs', 'Сделай стенд: node tests/stand.mjs']);
   if (sources) stop(['This is the program from its sources', 'Это программа из исходников'], load(here(PACKAGE)));

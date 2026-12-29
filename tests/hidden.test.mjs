@@ -246,39 +246,123 @@ test('the second computer has another .env in the project: it goes to the librar
   for (const at of [second.copy, path.join(second.lib, 'skills/wiki')]) equal(read(path.join(at, '.env')), 'TOKEN=2\n');
 });
 
-test('the same .env was carried to the second computer by hand: a new text does not take it away, and neither does drop', t => {
+for (const [name, answer] of [['takes it to the library', 'all'], ['puts the copy into the trash', 'library']])
+  test(`the same .env was carried to the second computer by hand: a new text waits for a word, which ${name}`, t => {
+    const { w, second } = twoComputers(t, withoutKeys);
+    const own = path.join(second.copy, '.env');
+    write(own, 'TOKEN=1\n');
+    w.skl(['status', 'shop', '--check']);
+    skill(path.join(second.lib, 'skills/wiki'), lines(['seven', 'SEVEN']));
+    match(w.skl(['sync', '--apply'], 1), /the library does not have \.env from this copy/);
+    equal(read(own), 'TOKEN=1\n');
+    w.skl(['settle', 'shop', 'wiki', '--keep', answer, '--apply']);
+    w.skl(['sync', '--apply']);
+    match(w.installed(second.shop, 'wiki'), /SEVEN/);
+    equal(exists(own), answer === 'all');
+    if (answer === 'library') return match(w.skl(['restore']), /wiki/);
+    equal(read(path.join(second.lib, 'skills/wiki/.env')), 'TOKEN=1\n');
+  });
+
+test('the only .env of the second computer survives when the skill leaves, and the choice of the library takes the skill away', t => {
   const { w, second } = twoComputers(t, withoutKeys);
   const own = path.join(second.copy, '.env');
   write(own, 'TOKEN=1\n');
-  skill(path.join(second.lib, 'skills/wiki'), lines(['seven', 'SEVEN']));
-  match(w.skl(['sync']), /install +wiki .*\.env stays in this copy/);
-  w.skl(['sync', '--apply']);
-  match(w.installed(second.shop, 'wiki'), /SEVEN/);
-  equal(read(own), 'TOKEN=1\n');
-  match(w.skl(['drop', 'shop', 'wiki', '--apply'], 1), /\.env/);
-  equal(read(own), 'TOKEN=1\n');
-  // The way out that the stop names: the copy waits in the trash.
+  match(w.skl(['drop', 'shop', 'wiki', '--apply'], 1), /\.env from this copy/);
+  ok(exists(own));
   w.skl(['settle', 'shop', 'wiki', '--keep', 'library', '--apply']);
-  ok(!exists(own));
+  ok(!exists(second.copy));
+  deepEqual(JSON.parse(read(path.join(second.lib, 'skills.json'))).projects.shop.skills, []);
   match(w.skl(['restore']), /wiki/);
 });
 
-test('pull does not replace a file that Git ignores here', t => {
-  const { w, second, on, hub } = twoComputers(t, withoutKeys);
-  write(path.join(second.copy, '.env'), 'TOKEN=2\n');
+test('the only .env of the second computer survives when its copy gives way to the shared one', t => {
+  const { w, second } = twoComputers(t, { ...withoutKeys, more: { copies: true } });
+  const own = path.join(w.claude(second.shop, 'wiki'), '.env');
+  write(own, 'TOKEN=1\n');
+  match(w.skl(['set', 'shop', 'files', 'links', '--apply'], 1), /\.env from this copy/);
+  ok(exists(own));
+  w.skl(['sync', '--apply'], 1);
+  ok(exists(own));
+});
+
+test('both computers write down the same skill: a new text of the library is no edit for either of them', t => {
+  const { w, second, on } = twoComputers(t, withoutKeys);
+  skill(path.join(second.lib, 'skills/wiki'), lines(['one', 'ONE']));
+  w.skl(['sync', '--apply']);
+  w.skl(['save', '--apply']);
+  const marks = '.agents/skills.lock.json';
+  on(w);
+  w.skl(['pull']);
+  // Something else is saved before the project gets its fresh copy.
+  skill(path.join(w.lib, 'skills/other'), 'other');
+  w.skl(['save', '--apply']);
+  // What Git of the project brings.
+  for (const [from, to] of [[path.join(second.shop, marks), path.join(w.shop, marks)], [path.join(second.copy, 'SKILL.md'), path.join(w.copy, 'SKILL.md')]]) fs.copyFileSync(from, to);
+  w.skl(['sync', '--apply']);
+  const mine = read(path.join(w.shop, marks));
+  skill(path.join(w.lib, 'skills/wiki'), lines(['one', 'ONE'], ['seven', 'SEVEN']));
+  const plan = w.skl(['sync']);
+  match(plan, /install +wiki +old version/);
+  doesNotMatch(plan, /Into the library|changed/);
+  w.skl(['sync', '--apply']);
+  equal(read(path.join(w.copy, '.env')), 'TOKEN=1\n');
+  equal(mine, read(path.join(second.shop, marks)));
+});
+
+test('pull does not replace a file that Git ignores here, and the way out leaves nothing to save', t => {
+  const { w, second, on, hub } = twoComputers(t, { ...withoutKeys, file: 'config.local.json', before: w => {
+    fs.appendFileSync(path.join(w.lib, '.gitignore'), '/skills/wiki/config.local.json\n');
+    w.skl(['save', '--apply']);
+  } });
+  write(path.join(second.copy, 'config.local.json'), 'TOKEN=2\n');
   w.skl(['settle', 'shop', 'wiki', '--keep', 'all', '--apply']);
   // Here the person lets it in, against the rule of the first computer.
-  git(second.lib, 'add', '-f', 'skills/wiki/.env');
+  git(second.lib, 'add', '-f', 'skills/wiki/config.local.json');
   w.skl(['save', '--apply']);
-  ok(git(hub, 'ls-files').includes('skills/wiki/.env'));
+  ok(git(hub, 'ls-files').includes('skills/wiki/config.local.json'));
   on(w);
   const stop = w.skl(['pull'], 2);
-  match(stop, /skills\/wiki\/\.env[\s\S]*mv "/);
+  match(stop, /skills\/wiki\/config\.local\.json[\s\S]*mv "/);
   equal(read(w.kept()), 'TOKEN=1\n');
-  for (const [, from, to] of stop.matchAll(/mv "(.+?)" "(.+?)"/g)) fs.renameSync(from, to);
+  const [, from, to] = stop.match(/mv "(.+?)" "(.+?)"/);
+  fs.renameSync(from, to);
   w.skl(['pull']);
   equal(read(w.kept()), 'TOKEN=2\n');
-  equal(read(`${w.kept()}.mine`), 'TOKEN=1\n');
+  equal(read(to), 'TOKEN=1\n');
+  match(w.skl(['save']), /No changed files/);
+});
+
+// --- On the computer that has the whole text a file that is gone is gone
+
+test('a hidden file that the library has replaced does not come back from the project', t => {
+  const w = hiding(t, { file: 'dist/old.js' });
+  fs.renameSync(w.kept(), path.join(w.lib, 'skills/wiki/dist/new.js'));
+  match(w.skl(['sync']), /install +wiki +old version\n/);
+  w.skl(['sync', '--apply']);
+  commit(w.shop);
+  match(w.skl(['sync']), /Nothing to change/);
+  ok(!exists(w.kept()) && !exists(path.join(w.copy, 'dist/old.js')) && exists(path.join(w.copy, 'dist/new.js')));
+});
+
+test('.env taken out of the library leaves the project too, also when it never was in its repository', t => {
+  const w = hiding(t, { file: '.env' });
+  withoutKeys.before(w);
+  fs.rmSync(w.kept());
+  match(w.skl(['sync']), /install +wiki +old version\n/);
+  w.skl(['sync', '--apply']);
+  ok(!exists(path.join(w.copy, '.env')));
+  w.skl(['sync']);
+  ok(!exists(w.kept()));
+});
+
+test('.env that a project holds openly and deletes is an edit, also when the library keeps it out of its repository', t => {
+  const w = hiding(t, { file: '.env', shown: true });
+  withoutKeys.before(w);
+  w.lone();
+  commit(w.shop);
+  match(w.skl(['sync']), /Into the library[\s\S]*wiki/);
+  w.skl(['sync', '--apply']);
+  ok(!exists(w.kept()) && !exists(path.join(w.copy, '.env')));
 });
 
 // --- Files with keys and the repository of the library
@@ -357,6 +441,49 @@ test('a key written later into a file that the repository holds without one wait
   match(w.cloud.read('skills/lint/local.json'), /npm_/);
   // It is let in now, and is named from here on.
   match(w.skl(['save']), /holds files with keys: .*local\.json/);
+});
+
+test('a key that is taken out of the project again is not written back', t => {
+  const w = keyed(t, { 'local.json': '{ "token": "" }\n' });
+  w.skl(['save', '--apply'], 1);
+  const [here, there] = [w.at(w.shop, 'lint'), path.join(w.lib, 'skills/lint')].map(dir => path.join(dir, 'local.json'));
+  w.skl(['sync', '--apply']);
+  commit(w.shop);
+  write(here, `{ "token": "${KEY}" }\n`);
+  w.skl(['sync', '--apply']);
+  match(read(there), /npm_/);
+  w.skl(['save', '--apply'], 1);
+  write(here, '{ "token": "" }\n');
+  w.skl(['sync', '--apply']);
+  for (const at of [here, there]) equal(read(at), '{ "token": "" }\n');
+});
+
+test('a key written after "git add" waits too', t => {
+  const w = keyed(t, { 'local.json': '{ "token": "" }\n' });
+  git(w.lib, 'add', 'skills/lint/local.json');
+  write(path.join(w.lib, 'skills/lint/local.json'), `{ "token": "${KEY}" }\n`);
+  w.skl(['save', '--apply'], 1);
+  equal(w.cloud.read('skills/lint/local.json'), '{ "token": "" }');
+});
+
+test('a file with keys that lands openly in another project is named before the installing and after it', t => {
+  const w = keyed(t);
+  match(w.skl(['add', 'hub', 'lint']), /install +lint +not installed\. Git of this project does not hide \.agents\/skills\/lint\/\.env/);
+  w.skl(['add', 'hub', 'lint', '--apply']);
+  const said = w.skl(['status', 'hub', '--check'], 1);
+  const [, rule] = said.match(/add to \.gitignore of the project: (\S+)/);
+  write(path.join(w.hub, '.gitignore'), `${rule}\n`);
+  w.skl(['status', 'hub', '--check']);
+  // The project it came from hides it.
+  w.skl(['status', 'shop', '--check']);
+});
+
+test('what the fingerprint of a skill does not count is not written down', t => {
+  const w = keyed(t);
+  fs.appendFileSync(path.join(w.lib, '.gitignore'), '.DS_Store\n/skills/lint/.env\n');
+  write(path.join(w.lib, 'skills/wiki/.DS_Store'), 'x');
+  w.skl(['save', '--apply']);
+  deepEqual(Object.values(w.lock().partial).map(p => p.without), [['.env']]);
 });
 
 test('the way the plan names keeps a key here and takes the earlier text out of the repository', t => {
