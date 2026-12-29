@@ -135,7 +135,7 @@ export function clearPasswords() {
   const sent = { ...lock.published };
   for (const group of ['packs', 'projects']) config[group] = walk(config[group]);
   for (const group of ['sources', 'before', 'skipped', 'published', 'opened', 'origins', 'authors', 'doubts', 'accepted']) if (lock[group]) lock[group] = walk(lock[group]);
-  for (const [to, record] of Object.entries(sent)) if (open(to) !== to && sent[open(to)]) lock.published[open(to)] = newer(lock.published[open(to)], record);
+  for (const to of new Set(Object.keys(sent).map(open))) lock.published[to] = Object.keys(sent).filter(k => open(k) === to).map(k => sent[k]).reduce(newer);
 }
 
 // After a step back: the marks that went, and the packs whose public copy now differs from the library.

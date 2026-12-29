@@ -80,7 +80,7 @@ test('doctor and status name a written address with a password, and what they sa
   w.save();
   const lock = path.join(w.lib, 'skills.lock.json');
   w.github['git.test'] = w.src;
-  write(lock, JSON.stringify({ ...w.lock(), sources: { [bad]: w.lock().sources[w.src] }, accepted: { a: `${bad} skills/x/SKILL.md net`, b: `${bad}@build SKILL.md net` }, published: { [clean]: { skills: {}, number: 2 }, [bad]: { skills: {}, number: 7 } }, origins: { ...w.lock().origins, build: { ...w.lock().origins.build, from: `${bad}@build` } } }));
+  write(lock, JSON.stringify({ ...w.lock(), sources: { [bad]: w.lock().sources[w.src] }, accepted: { a: `${bad} skills/x/SKILL.md net`, b: `${bad}@build SKILL.md net` }, published: { [bad]: { skills: {}, number: 7 }, [bad.replace('bob', 'ann')]: { skills: {}, number: 2 } }, origins: { ...w.lock().origins, build: { ...w.lock().origins.build, from: `${bad}@build` } } }));
   const text = w.skl(['doctor'], 1);
   ok(!text.includes(PASSWORD));
   match(text, /! The address of the pack team holds a password or a token, nothing goes there: https:\/\/\*\*\*@git\.test\/a\/team\. [^\n]*has to be replaced[^\n]*\n +→ skl pack publish team --to https:\/\/git\.test\/a\/team\n/);
@@ -898,6 +898,35 @@ test('a hidden text under the name of an open file does not go out without a wor
   w.pub('--accept', '--apply');
   match(r.read('skills/lint/config.json'), /our own/);
   deepEqual(found(0), []);
+});
+
+test('a public text copied to a new name still asks about the hidden text in it', t => {
+  const w = team(t, { library: 'own' });
+  const r = w.remote();
+  const file = name => path.join(w.lib, 'skills', name, 'config.json');
+  w.skl(['variant', 'wiki', 'public', '--apply']);
+  w.skl(['variant', 'wiki', 'hub', '--apply']);
+  w.skl(['pack', 'new', 'second', 'wiki@hub', '--when', 'x', '--apply']);
+  write(file('wiki@public'), 'our own');
+  write(path.join(w.lib, 'skills.lock.json'), JSON.stringify({ ...w.lock(), hidden: { 'skills/wiki@public': ['?config.json'] } }));
+  w.skl(['rename', 'wiki', 'red', '--apply']);
+  ok(exists(file('red@public')) && exists(file('wiki@public')));
+  deepEqual(plan(w, r, 1).findings.map(f => [f.rule, f.at]), [['secluded', 'skills/red@public/config.json']]);
+});
+
+test('a hidden file whose name begins with a sign of the list stays here, and the plan says what to write', t => {
+  const w = team(t);
+  const r = w.remote();
+  const names = ['!key.txt', '?ask.txt', 'key.txt'];
+  if (process.platform === 'win32') names.splice(1, 1);
+  const at = secluded(w, dir => names.forEach(f => (write(path.join(dir, f), NOTE), exclude(w.shop, f.replace('!', '\\!').replace('?', '\\?')))) ?? exclude(w.shop, 'notes.txt'));
+  ok(exists(at));
+  const files = () => plan(w, r).files.filter(f => /key|ask/.test(f));
+  deepEqual(files(), []);
+  const lock = w.lock();
+  ok(lock.hidden['skills/lint'].includes('\\!key.txt'));
+  write(path.join(w.lib, 'skills.lock.json'), JSON.stringify({ ...lock, hidden: { 'skills/lint': [...lock.hidden['skills/lint'], '!!key.txt'] } }));
+  deepEqual(files(), ['skills/lint/!key.txt']);
 });
 
 test('rules behind a link and names with a letter of two characters hide a file too', t => {

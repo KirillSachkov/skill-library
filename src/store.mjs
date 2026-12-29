@@ -168,11 +168,16 @@ const stays = place => {
 // So the files are named, and they stay on this computer like those that Git of the library ignores.
 // "!notes.txt" – the person has said that this one is for everybody: the name stays, or the other computer and the next text would bring it back.
 // "?config.json" – the library held such a file openly, and a text came for it that Git hides: it is asked about before it goes out.
+// A name that begins with such a sign itself has a backslash before it, as in .gitignore: written() and read().
+const MARK = /^[!?]/;
+export const written = file => file.replace(/^[!?\\]/, '\\$&');
+const read = name => name.replace(/^\\([!?\\])/, '$1');
+// What stands in a new list, for the windows: { sign: '', '!' or '?', file }.
+export const noted = name => (MARK.test(name) ? { sign: name[0], file: name.slice(1) } : { sign: '', file: read(name) });
 const noting = (list = []) => {
   const among = names => f => names.some(n => f === n || (n.endsWith('/') && f.startsWith(n)));
-  const names = [...plain(list)];
-  const marked = sign => among(names.filter(n => n.startsWith(sign)).map(n => n.slice(1)));
-  const [opened, doubted, hides] = [marked('!'), marked('?'), among(names.filter(n => !/^[!?]/.test(n)))];
+  const names = [...plain(list)].map(noted);
+  const [opened, doubted, hides] = ['!', '?', ''].map(sign => among(names.filter(n => n.sign === sign).map(n => n.file)));
   const said = f => opened(f.normalize('NFC'));
   return Object.assign(f => hides(f.normalize('NFC')) && !said(f), { opened: said, doubted: f => doubted(f.normalize('NFC')) && !said(f) });
 };
@@ -180,7 +185,7 @@ export const notesOf = place => noting(lock.hidden?.[place]);
 
 // The same files for Git of the library: a new one does not go to its repository. A skill that is hidden whole does, or the other computers would miss it.
 export function unsaved() {
-  const names = Object.entries(lock.hidden ?? {}).filter(([, list]) => !list.includes('SKILL.md')).flatMap(([place, list]) => list.map(f => f.replace(/^[!?]?/, sign => `${sign}${place}/`)));
+  const names = Object.entries(lock.hidden ?? {}).filter(([, list]) => !list.includes('SKILL.md')).flatMap(([place, list]) => list.map(noted).map(({ sign, file }) => `${sign}${place}/${file}`));
   return noting(names);
 }
 
@@ -216,7 +221,7 @@ function hide(place, dir) {
   const deaf = ruled.includes('skills.json') || !libraryInGit();
   const reached = plain(deaf ? [] : [...ruled, ...hiddenByItself(dir, here).map(f => `${place}/${f}`)]);
   const left = list.filter(f => !reached.has(`${place}/${f}`.normalize('NFC')));
-  note(place, byFolders(left, here));
+  note(place, byFolders(left, here).map(written));
 }
 function note(place, names) {
   if (names.length) lock.hidden = bare({ ...lock.hidden, [place]: [...new Set([...(lock.hidden?.[place] ?? []), ...names])].sort() });
@@ -249,6 +254,11 @@ export function outgoing(dir, place) {
   return files(dir).filter(f => !stay(f));
 }
 export const staying = (dir, place) => files(dir).filter(stays(place)).map(f => `${place}/${f}`);
+// The marks go along when a skill gets another key: under it no other version tells them.
+export function passNotes(from, to) {
+  const list = lock.hidden?.[`${OWN}/${from}`];
+  if (list) lock.hidden = bare({ ...lock.hidden, [`${OWN}/${to}`]: list });
+}
 // A copy of a skill without what stays: for a text that is going to leave.
 export function shared(key, name = key) {
   const from = sourceDir(key);

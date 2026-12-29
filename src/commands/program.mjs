@@ -89,7 +89,7 @@ export function doctor(_, on) {
     data: { version: dev.packageVersion(), node: process.version, ok: !bad, checks, storage: places },
     say() {
       console.log(`Skill Library ${dev.packageVersion()}, Node.js ${process.version}\n`);
-      if (cured) console.log(L('The addresses are written without passwords now. Replace the passwords themselves: they stand in the history of the library\n', 'Адреса теперь записаны без паролей. Сами пароли смени: они остались в истории библиотеки\n'));
+      if (cured) console.log(L('The addresses are written without passwords now. Replace the passwords themselves: they stand in the history of the library and in the journal of this computer\n', 'Адреса теперь записаны без паролей. Сами пароли смени: они остались в истории библиотеки и в журнале этого компьютера\n'));
       for (const c of checks) {
         console.log(`${{ ok: '✓', warn: '!', bad: '✗' }[c.level]} ${c.text}`);
         if (c.fix) console.log(`    → ${c.fix}`);

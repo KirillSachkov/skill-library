@@ -128,7 +128,7 @@ function adoptFolder(folder, on) {
   const about = () => {
     sayAuthor(source);
     sayDead(dead);
-    sayHidden(stays.map(f => `skills/${name}/${f}`));
+    sayHidden(stays.map(f => ({ sign: '', file: `skills/${name}/${f}` })));
     if (left.length) console.log(L(`Other files of the folder are not taken: ${left.slice(0, 5).join(', ')}${left.length > 5 ? ` and ${left.length - 5} more` : ''}`, `Остальные файлы папки не берутся: ${left.slice(0, 5).join(', ')}${left.length > 5 ? ` и ещё ${left.length - 5}` : ''}`));
     sayFindings(findings);
   };

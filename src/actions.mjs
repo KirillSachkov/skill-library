@@ -17,7 +17,7 @@ import { EDITS, expand, isAddress, isMinus, isPack, nameIn, packItem, parse, tar
 import { holdsPassword, visible } from './safe.mjs';
 import { declaredName, description as says, details, rename as renameFile, setManual } from './skill-file.mjs';
 import { git, remoteOf } from './sources.mjs';
-import { carry, clashes, closeClash, current, draft, freeKey, has, hiddenIn, keys, markHand, marksLeft, merge, openClash, OWN, ownDir, packDir, PACKS, publicKey, remember, setHand, shared, sourceDir, stage, stagePack, startOf, version } from './store.mjs';
+import { carry, clashes, closeClash, current, draft, freeKey, has, hiddenIn, keys, markHand, marksLeft, merge, openClash, OWN, ownDir, packDir, PACKS, passNotes, publicKey, remember, setHand, shared, sourceDir, stage, stagePack, startOf, version } from './store.mjs';
 import { msg } from './texts.mjs';
 import * as trash from './trash.mjs';
 
@@ -553,11 +553,10 @@ export function rename(from, to) {
   const copied = Boolean(along) && known().some(key => key !== from && nameIn(key) === nameIn(from) && goesOpen(key, open));
   if (along && !copied) pairs.set(open, along);
   [...pairs.values(), ...(copied ? [along] : [])].forEach(checkFree);
-  const place = (key, dir) => (renameFile(dir, to), stage(key, dir));
-  if (copied) place(along, shared(open, along));
+  const place = (old, key, dir) => (renameFile(dir, to), passNotes(old, key), stage(key, dir));
+  if (copied) place(open, along, shared(open, along));
   for (const [old, key] of pairs) {
-    if (lock.hidden?.[`${OWN}/${old}`]) lock.hidden = bare({ ...lock.hidden, [`${OWN}/${key}`]: lock.hidden[`${OWN}/${old}`] });
-    place(key, draft(key, sourceDir(old)));
+    place(old, key, draft(key, sourceDir(old)));
     stage(old, null);
   }
   const swap = i => pairs.get(i) ?? (isMinus(i) && pairs.has(i.slice(1)) ? `-${pairs.get(i.slice(1))}` : i);

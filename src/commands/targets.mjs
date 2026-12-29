@@ -14,7 +14,7 @@ import * as foreign from '../foreign.mjs';
 import { PAST } from '../inspect.mjs';
 import { decide, exclusive, record } from '../journal.mjs';
 import { L } from '../lang.mjs';
-import { isAddress, isMinus, packItem, targetId } from '../packs.mjs';
+import { isAddress, isMinus, packItem, targetId, targets } from '../packs.mjs';
 import { gitNote, label, plan } from '../plan.mjs';
 import { advise, sayRepository, table } from '../print.mjs';
 import { cures, standing } from '../publish.mjs';
@@ -24,7 +24,7 @@ import { named } from '../safe.mjs';
 import { sayCures, sayStanding } from './publish.mjs';
 import { setSeen } from '../seen.mjs';
 import { details } from '../skill-file.mjs';
-import { clashes, nameOf, PUBLIC } from '../store.mjs';
+import { clashes, nameOf, noted, PUBLIC } from '../store.mjs';
 import { msg } from '../texts.mjs';
 
 export function status([only], on) {
@@ -109,7 +109,7 @@ export function change({ on, what, detail, goal, undo, names, concerns }, mutate
       }
       sayHidden(changes.filter(c => c.key.startsWith('lock/hidden/') && c.after).flatMap(({ key, before, after }) => {
         const had = before ? JSON.parse(before) : [];
-        return JSON.parse(after).filter(f => !had.includes(f)).map(f => `${key.slice('lock/hidden/'.length)}/${f}`);
+        return JSON.parse(after).filter(f => !had.includes(f)).map(noted).map(({ sign, file }) => ({ sign, file: `${key.slice('lock/hidden/'.length)}/${file}` }));
       }));
       if (away.length) console.log(L(`Leave their places, copies go to the trash: ${away.map(short).join(', ')}`, `Уйдут с места, копии в корзину: ${away.map(short).join(', ')}`));
       plan.say();
@@ -117,7 +117,11 @@ export function change({ on, what, detail, goal, undo, names, concerns }, mutate
   };
 }
 
-export const sayHidden = files => files.length && console.log(L(`Git hides these files where the skill comes from. The library remembers that and does not publish them: ${named(files)}`, `Эти файлы скрыты от Git там, откуда пришёл скилл. Библиотека это запомнит и не опубликует их: ${named(files)}`));
+export function sayHidden(list) {
+  const [files, doubted] = ['', '?'].map(sign => list.filter(n => n.sign === sign).map(n => n.file));
+  if (files.length) console.log(L(`Git hides these files where the skill comes from. The library remembers that and does not publish them: ${named(files)}`, `Эти файлы скрыты от Git там, откуда пришёл скилл. Библиотека это запомнит и не опубликует их: ${named(files)}`));
+  if (doubted.length) console.log(L(`Git hides the new text of these files, and the library held them openly. You are asked before it is published: ${named(doubted)}`, `Новый текст этих файлов скрыт от Git, а в библиотеке они были открыты. Перед публикацией программа спросит о нём: ${named(doubted)}`));
+}
 
 // A new project is told in words, other changes of skills.json as they are written there.
 function spoken({ key, before, after }) {
@@ -241,6 +245,8 @@ export function settle([only, name], on) {
   const { keep } = on;
   if (!id || !name || !keep)
     fail(L('Name a place, a skill and the choice: skl settle <target> <skill> --keep all | here | library', 'Назови место, скилл и выбор: skl settle <цель> <скилл> --keep all | here | library'));
+  // Two versions of one skill meet in a place: then the choice is one of their keys.
+  if (!Object.hasOwn(KEEP, keep) && !targets(id)[0].rivals.get(name)?.some(s => s.ref === keep)) fail(L('Choose: library, all, here or mine', 'Выбери: library, all, here или mine'));
   if (!on.apply) return { data: { target: id, name, keep }, say: () => console.log(`${KEEP[keep]?.() ?? L(`${keep} stays here`, `Здесь останется ${keep}`)}\n${L('Repeat with --apply', 'Повтори с --apply')}`) };
   const everywhere = ['all', 'mine'].includes(keep);
   return change({ on, what: name, detail: L(`settled in ${titleOf(id)}`, `выбор в ${titleOf(id)}`), concerns: (t, n) => n === name && (everywhere || t.id === id) }, () => act.settle(id, name, keep, on.from));

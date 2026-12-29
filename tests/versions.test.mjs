@@ -159,6 +159,7 @@ test('another computer without the hidden files does not take their absence for 
 test("settle library: the library's text returns, the edit waits in the trash", t => {
   const w = both(t);
   w.edit(w.shop, 'wiki', 'mistake');
+  match(w.skl(['settle', 'shop', 'wiki', '--keep', 'libary'], 2), /Choose: library, all, here or mine/);
   w.skl(['settle', 'shop', 'wiki', '--keep', 'library', '--apply']);
   match(w.installed(w.shop, 'wiki'), /seven/);
   const [entry] = w.data(['restore']);
