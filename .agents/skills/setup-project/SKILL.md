@@ -69,20 +69,12 @@ Work the way this project delivers changes. Take the shape from the templates be
 
 Copy the names of checks from `gh pr checks <PR>`: a matrix job carries its value, `test (ubuntu-latest)`. A last job gathers the others → list only that one. Text that is part of the program, such as a skill it installs, belongs to `product`.
 
-**The hook that gives a task back after a compaction** is set once per computer, for every project: `resume.py` of the `pipeline` skill, from a folder the owner trusts, on `SessionStart` with the matcher `compact`. In `~/.claude/settings.json` and in `~/.codex/hooks.json` the entry is the same:
-
-```json
-{ "matcher": "^compact$", "hooks": [{ "type": "command", "command": "python3 \"$HOME/<library>/skills/pipeline/resume.py\"", "timeout": 10 }] }
-```
-
-Codex runs a new hook only after the owner has trusted it with `/hooks`: say so in the report.
-
 **Root instructions** are an entry: what the project is, where to start for each kind of task, and the few rules that always hold. Add these rows to its table, or make one; a rule that now lives in the settings leaves the root file:
 
 ```markdown
 | Task | Start here |
 | --- | --- |
-| Build, fix or change anything, merge, release | The `pipeline` skill with [the settings](docs/agents/project-settings.md) |
+| Build, fix or change anything, merge, release | The `pipeline` skill with [the settings](docs/agents/project-settings.md); read both and the Issue again after a compaction |
 | Discuss or plan a change | [Glossary and decisions](docs/agents/domain.md) |
 | Record a task or an idea, take the next one | [Issue tracker](docs/agents/issue-tracker.md). A skill names a label such as `ready-for-agent` → [its label here](docs/agents/triage-labels.md) |
 | Change these instructions or a skill | `writing-for-agents`. Skills are copies from the library: change them with `skill-library` |
