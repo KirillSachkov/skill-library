@@ -4,7 +4,8 @@ The `pipeline` skill holds the order of work. Here is what this project decides.
 
 | Question | Here |
 | --- | --- |
-| Merge | Waits for the owner's «вливай» |
+| Stage | In use: people install the released version |
+| Merge | Show: waits for the owner's «вливай» |
 | After the merge | [Release](#release) at once |
 | Delivery | PR into `main`, merged by `land.py` as [pipeline.json](pipeline.json) says |
 | Workplace | A worktree: `git fetch && git worktree add -b <task> ~/Worktrees/skill-library/<task> origin/main`. `npm ci` there before `npm run build` |
@@ -14,7 +15,7 @@ The `pipeline` skill holds the order of work. Here is what this project decides.
 | Tests | [testing.md](testing.md) |
 | Shared between sessions | The installed `skl`, the owner's library with `~/.config/skill-library` and `~/.cache/skill-library`, and the Herdr on this Mac belong to the owner: a task runs the program of its own checkout over [a stand](verify.md#start). Only the last step of a [release](#release) touches them. A bench of herdr-kit takes a `BENCH` of its own |
 
-## Routes
+## Size
 
 Always full here, besides the common list:
 
