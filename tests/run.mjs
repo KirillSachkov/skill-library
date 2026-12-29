@@ -1,9 +1,11 @@
-// Names the test files itself: Node 20 and the Windows shell do not expand patterns.
-import fs from 'node:fs';
+// Runs the test files and names them itself: Node 20 and the Windows shell do not expand patterns.
+//   node tests/run.mjs [2/3]   the second part of three. Windows is slow, so GitHub runs its parts side by side.
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { here, parts } from './parts.mjs';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-const files = fs.readdirSync(here).filter(f => f.endsWith('.test.mjs')).map(f => path.join(here, f));
-process.exit(spawnSync(process.execPath, ['--test', ...files], { stdio: 'inherit' }).status ?? 1);
+const [, number, count] = (process.argv[2] ?? '1/1').match(/^([1-9]\d*)\/([1-9]\d*)$/) ?? [];
+const files = count ? parts(Number(count))[number - 1] : null;
+if (!files?.length) throw new Error(`No part ${process.argv[2]}`);
+console.log(files.join(' '));
+process.exit(spawnSync(process.execPath, ['--test', ...files.map(f => path.join(here, f))], { stdio: 'inherit' }).status ?? 1);
