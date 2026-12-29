@@ -14,6 +14,7 @@ import sys
 
 HAND_OVER_AFTER = 3
 LONGEST_TASK = 6000
+MOST_CARDS = 12
 
 
 def limits():
@@ -34,18 +35,34 @@ def count(store, session):
     return number
 
 
+def cards(folder):
+    """The shared git folder and the task cards: the one of this folder, otherwise those of the project's other trees."""
+    found = subprocess.run(["git", "-C", folder, "rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir"],
+                           capture_output=True, text=True, timeout=5)
+    if found.returncode:
+        return None, []
+    here, common = map(Path, found.stdout.split("\n")[:2])
+    if (here / "task.md").is_file():
+        return common, [here / "task.md"]
+    return common, [card for card in (common / "task.md", *sorted(common.glob("worktrees/*/task.md"))) if card.is_file()]
+
+
 def message(event):
     if event.get("source") != "compact":
         return ""
-    found = subprocess.run(["git", "-C", event.get("cwd") or ".", "rev-parse", "--absolute-git-dir"],
-                           capture_output=True, text=True, timeout=5)
-    task = Path(found.stdout.strip()) / "task.md"
-    if found.returncode or not task.is_file():
+    common, found = cards(event.get("cwd") or ".")
+    if not found:
         return ""
-    number = count(task.with_name("task-compactions.json"), str(event.get("session_id") or "unknown"))
-    parts = [f"The conversation was compacted, {number} in this thread. The task of this folder is below, from {task}. "
-             "It is not yours → leave it alone. It is yours → go on from its next step by the skill `pipeline`.",
-             task.read_text(encoding="utf-8")[:LONGEST_TASK].strip(), limits()]
+    number = count(common / "task-compactions.json", str(event.get("session_id") or "unknown"))
+    parts = [f"The conversation was compacted, {number} in this thread. "
+             "A task card below that is not yours → leave it alone. Yours → go on from its next step by the skill `pipeline`."]
+    if len(found) == 1:
+        parts.append(f"{found[0]}:\n\n{found[0].read_text(encoding='utf-8')[:LONGEST_TASK].strip()}")
+    else:
+        parts.append("Several cards, read yours:\n" + "\n".join(
+            f"- {card}: {card.read_text(encoding='utf-8').strip().splitlines()[0][:200] if card.stat().st_size else 'empty'}"
+            for card in found[:MOST_CARDS]))
+    parts.append(limits())
     if number >= HAND_OVER_AFTER:
         parts.append("This thread is long enough: each further compaction costs more. Finish the line in hand, commit, "
                      "then hand the task over by “Go on in a fresh thread” in new-thread.md of the skill `pipeline`.")
