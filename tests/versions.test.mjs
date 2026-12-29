@@ -137,6 +137,7 @@ test('another computer without the hidden files does not take their absence for 
   skill(path.join(w.lib, 'skills/lint@hub'), changed(['seven', 'SEVEN']));
   w.skl(['save', '--apply']);
   const other = path.join(w.root, 'other');
+  git(w.lib, 'config', 'receive.denyCurrentBranch', 'updateInstead');
   git(w.root, 'clone', '-q', w.lib, other);
   ok(!exists(path.join(other, 'skills/lint/notes.txt')));
   w.device.library = other;
@@ -145,6 +146,14 @@ test('another computer without the hidden files does not take their absence for 
   doesNotMatch(w.skl(['update']), /has changed/);
   skill(path.join(other, 'skills/lint'), changed(['one', 'ONE']));
   match(w.skl(['update']), /lint@hub: lint has changed/);
+  // The other way round: the version is made where the hidden file is not.
+  w.skl(['variant', 'lint', 'shop', '--apply']);
+  skill(path.join(other, 'skills/lint@shop'), changed(['one', 'ONE'], ['two', 'TWO']));
+  w.skl(['save', '--apply']);
+  w.device.library = w.lib;
+  w.saveDevice();
+  ok(exists(path.join(w.lib, 'skills/lint/notes.txt')) && exists(path.join(w.lib, 'skills/lint@shop')));
+  doesNotMatch(w.skl(['update']), /lint@shop: lint has changed/);
 });
 
 test("settle library: the library's text returns, the edit waits in the trash", t => {

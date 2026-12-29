@@ -7,16 +7,17 @@
 //   { pack, commit, number, skills, files, about, next }
 // number – how many commits the repository had with this one: its history is one line, so of two records the greater is the newer.
 // next – the record that was on its way when the answer has not come.
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { ownWork } from './authors.mjs';
 import { CACHE_DIR, config, LIB, lock, saveLock, short } from './config.mjs';
 import { fail } from './errors.mjs';
-import { bare, digest, temporaryDir } from './files.mjs';
+import { bare, digest, stat, temporaryDir } from './files.mjs';
 import { create, credentials, look, page, same, slug } from './github.mjs';
 import { decide, exclusive } from './journal.mjs';
 import { L } from './lang.mjs';
-import { state } from './library-git.mjs';
+import { newer, state } from './library-git.mjs';
 import { judge, licensesIn, mit } from './licenses.mjs';
 import { goingOpen, haveGone } from './opened.mjs';
 import { build, members, prints } from './pack-build.mjs';
@@ -105,9 +106,11 @@ const cureProject = (id, address) =>
     fix: CLEAR,
   });
 const lockAddresses = () => {
-  const { sources, before, published: sent, opened, origins, authors, doubts } = lock;
+  const { sources, before, published: sent, opened, origins, authors, doubts, accepted } = lock;
   const named = [...Object.keys(opened ?? {}), ...Object.values(origins).map(o => o.from), ...Object.values(authors ?? {}), ...Object.values(doubts ?? {})].map(from => from.slice(0, from.lastIndexOf('@')));
-  return [...new Set([...[sources, before, sent].flatMap(group => Object.keys(group ?? {})), ...named])].filter(holdsPassword);
+  // An address alone, or one of a skill in it: address@name.
+  const agreed = Object.values(accepted ?? {}).map(text => String(text).split(' ')[0].replace(/@[^/@]+$/, ''));
+  return [...new Set([...[sources, before, sent].flatMap(group => Object.keys(group ?? {})), ...named, ...agreed])].filter(holdsPassword);
 };
 export const cures = () => [
   ...Object.entries(config.packs).flatMap(([pack, { publish, from }]) => [...(publish && holdsPassword(publish) ? [cureMark(pack, publish)] : []), ...(from && holdsPassword(from) ? [cureFrom(pack, from)] : [])]),
@@ -118,19 +121,21 @@ export const cures = () => [
 export function clearPasswords() {
   const closed = [...new Set(cures().map(c => c.address))];
   const open = text => {
-    const address = closed.find(a => text === a || text.startsWith(`${a}@`));
+    const address = closed.find(a => text === a || text.startsWith(`${a}@`) || text.startsWith(`${a} `));
     return address ? withoutUser(address) + text.slice(address.length) : text;
   };
   const walk = value => {
     if (typeof value === 'string') return open(value);
     if (Array.isArray(value)) return value.map(walk);
     if (!value || typeof value !== 'object') return value;
-    // A record under the open address is the later one.
+    // Two records of one repository may meet: the one under the open address stays, of what was sent the later one.
     const pairs = Object.entries(value).sort(([a], [b]) => (open(a) === a) - (open(b) === b));
     return bare(Object.fromEntries(pairs.map(([k, v]) => [open(k), walk(v)])));
   };
+  const sent = { ...lock.published };
   for (const group of ['packs', 'projects']) config[group] = walk(config[group]);
-  for (const group of ['sources', 'before', 'skipped', 'published', 'opened', 'origins', 'authors', 'doubts']) if (lock[group]) lock[group] = walk(lock[group]);
+  for (const group of ['sources', 'before', 'skipped', 'published', 'opened', 'origins', 'authors', 'doubts', 'accepted']) if (lock[group]) lock[group] = walk(lock[group]);
+  for (const [to, record] of Object.entries(sent)) if (open(to) !== to && sent[open(to)]) lock.published[open(to)] = newer(lock.published[open(to)], record);
 }
 
 // After a step back: the marks that went, and the packs whose public copy now differs from the library.
@@ -271,6 +276,8 @@ function fetchRepository(to, { gh, exists }) {
   return { dir, run, ask, branches, head: ask(['rev-parse', '-q', '--verify', 'HEAD']), branch: ask(['symbolic-ref', '-q', '--short', 'HEAD']) || 'main' };
 }
 
+// What Git calls a file with this content.
+const blob = body => createHash('sha1').update(`blob ${body.length}\0`).update(body).digest('hex');
 const tree = (repo, commit) =>
   new Map((commit ? repo.run(['ls-tree', '-r', '-z', '--full-tree', commit]).split('\0') : []).filter(Boolean).map(line => {
     const [about, file] = line.split(/\t(.*)/s);
@@ -316,7 +323,9 @@ export function prepare(pack, to, { hidden = false, consent = [], author = ident
   if (repo.head && !was) notEmpty(to, repo);
   if (!repo.head && repo.branches.length) otherBranches(to, repo);
 
-  const { dir, places, skills, stops, findings, notes, unseen } = build(pack, { to, author, there: new Set(tree(repo, repo.head).keys()) });
+  const now = tree(repo, repo.head);
+  const isPublic = (file, at) => stat(at)?.isFile() && now.get(file)?.split(' ')[2] === blob(fs.readFileSync(at));
+  const { dir, places, skills, stops, findings, notes, unseen } = build(pack, { to, author, isPublic });
   const agreed = findings.filter(f => !f.accepted && consent.includes(f.key));
   if (agreed.length) {
     accept(to, agreed);
@@ -328,7 +337,7 @@ export function prepare(pack, to, { hidden = false, consent = [], author = ident
   if (repo.head) repo.run(['read-tree', repo.head]);
   repo.run([`--work-tree=${dir}`, 'add', '-A', '-f', '.']);
   const next = repo.run(['write-tree']);
-  const [theirs, ours] = [tree(repo, repo.head), tree(repo, next)];
+  const [theirs, ours] = [now, tree(repo, next)];
   const files = [...ours.keys()].sort();
   const changes = [...new Set([...theirs.keys(), ...ours.keys()])].filter(f => theirs.get(f) !== ours.get(f)).sort().map(file => ({ file, change: !theirs.has(file) ? 'added' : !ours.has(file) ? 'removed' : 'changed' }));
 

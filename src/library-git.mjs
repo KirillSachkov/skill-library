@@ -97,7 +97,7 @@ function joined(base, ours, theirs) {
 
 // Both computers have sent the pack: the commit that stands later in the repository is the present one.
 // A sending that broke off is remembered while it may still be the last.
-function newer(ours, theirs) {
+export function newer(ours, theirs) {
   const at = record => record?.number ?? 0;
   const later = (a, b) => (at(b) > at(a) ? b : a);
   const { next, ...record } = later(ours, theirs);

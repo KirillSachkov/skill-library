@@ -80,7 +80,7 @@ test('doctor and status name a written address with a password, and what they sa
   w.save();
   const lock = path.join(w.lib, 'skills.lock.json');
   w.github['git.test'] = w.src;
-  write(lock, JSON.stringify({ ...w.lock(), sources: { [bad]: w.lock().sources[w.src] }, origins: { ...w.lock().origins, build: { ...w.lock().origins.build, from: `${bad}@build` } } }));
+  write(lock, JSON.stringify({ ...w.lock(), sources: { [bad]: w.lock().sources[w.src] }, accepted: { a: `${bad} skills/x/SKILL.md net`, b: `${bad}@build SKILL.md net` }, published: { [clean]: { skills: {}, number: 2 }, [bad]: { skills: {}, number: 7 } }, origins: { ...w.lock().origins, build: { ...w.lock().origins.build, from: `${bad}@build` } } }));
   const text = w.skl(['doctor'], 1);
   ok(!text.includes(PASSWORD));
   match(text, /! The address of the pack team holds a password or a token, nothing goes there: https:\/\/\*\*\*@git\.test\/a\/team\. [^\n]*has to be replaced[^\n]*\n +→ skl pack publish team --to https:\/\/git\.test\/a\/team\n/);
@@ -93,6 +93,7 @@ test('doctor and status name a written address with a password, and what they sa
   for (const file of [lock, path.join(w.lib, 'skills.json')]) ok(!read(file).includes(PASSWORD));
   doesNotMatch(w.skl(['doctor'], 1), /password/);
   deepEqual([w.mark(), w.json().packs.team.from, w.json().projects.shop.remote], [clean, clean, clean.replace('team', 'shop')]);
+  equal(w.lock().published[clean].number, 7);
   equal(w.lock().sources[clean], w.lock().sources[w.src] ?? first);
   equal(w.lock().origins.build.from, `${clean}@build`);
 });
@@ -856,16 +857,65 @@ test('a file that an earlier version has taken in spite of Git is asked about be
   const lock = w.lock();
   write(path.join(w.lib, 'skills.lock.json'), JSON.stringify({ ...lock, hidden: { 'skills/lint': ['notes.txt'] } }));
   ok(!plan(w, r).files.includes('skills/lint/notes.txt'));
-  // "!" – for everybody after all, and then nobody asks.
+  // "!" – for everybody after all, and then nobody asks, about the next text neither.
   write(path.join(w.lib, 'skills.lock.json'), JSON.stringify({ ...lock, hidden: { 'skills/lint': ['!notes.txt', 'notes.txt'] } }));
   ok(plan(w, r).files.includes('skills/lint/notes.txt'));
   w.pub('--to', r.to, '--apply');
-  // The next edit of a file that is public already goes there too.
   write(path.join(at, 'notes.txt'), 'another note');
   w.edit(w.shop, 'lint', 'lint v2');
   w.skl(['sync', '--apply']);
   w.pub('--apply');
   match(r.read('skills/lint/notes.txt'), /another note/);
+});
+
+test('a hidden text under the name of an open file does not go out without a word, from another computer neither', t => {
+  const w = team(t, { library: 'own' });
+  const r = w.remote();
+  const at = w.at(w.shop, 'lint');
+  skill(at, 'lint v1');
+  write(path.join(at, 'config.json'), 'a template');
+  commit(w.shop);
+  w.skl(['adopt', 'shop', 'lint', '--apply']);
+  w.skl(['pack', 'add', 'team', 'lint', '--apply']);
+  w.pub('--to', r.to, '--apply');
+  git(w.shop, 'rm', '-q', '--cached', '.agents/skills/lint/config.json');
+  write(path.join(w.shop, '.gitignore'), 'config.json\n');
+  write(path.join(at, 'config.json'), 'our own');
+  w.edit(w.shop, 'lint', 'lint v2');
+  w.skl(['sync', '--apply']);
+  deepEqual([...w.lock().hidden['skills/lint']], ['?config.json']);
+  const found = code => plan(w, r, code).findings.map(f => [f.rule, f.at]);
+  deepEqual(found(1), [['secluded', 'skills/lint/config.json']]);
+  w.skl(['variant', 'lint', 'public', '--apply']);
+  deepEqual(found(1), [['secluded', 'skills/lint@public/config.json']]);
+  fs.rmSync(path.join(w.lib, 'skills/lint@public'), { recursive: true });
+  // The project is not on this computer.
+  delete w.device.projects.shop;
+  w.saveDevice();
+  deepEqual(found(1), [['secluded', 'skills/lint/config.json']]);
+  w.skl(['save', '--apply'], 1);
+  match(r.read('skills/lint/config.json'), /a template/);
+  w.pub('--accept', '--apply');
+  match(r.read('skills/lint/config.json'), /our own/);
+  deepEqual(found(0), []);
+});
+
+test('rules behind a link and names with a letter of two characters hide a file too', t => {
+  const w = team(t);
+  const rules = path.join(w.root, 'rules');
+  const two = 'прайс-й.txt'.normalize('NFD');
+  write(rules, 'notes.txt\nпрайс-й.txt\n');
+  secluded(w, at => {
+    write(path.join(at, two), NOTE);
+    fs.rmSync(path.join(w.shop, '.git/info/exclude'), { force: true });
+    try {
+      fs.symlinkSync(rules, path.join(w.shop, '.git/info/exclude'));
+    } catch {
+      fs.copyFileSync(rules, path.join(w.shop, '.git/info/exclude'));
+    }
+  });
+  // Where Git tells the two ways of writing apart, the rule is not about this file; it stays here all the same.
+  deepEqual(plan(w, w.remote()).files.filter(f => f.includes('lint')), ['skills/lint/SKILL.md', 'skills/lint/open.md']);
 });
 
 test('thousands of hidden files are written down as one folder, and the library is saved without them', t => {
@@ -960,7 +1010,7 @@ test('a skill that somebody has put into the library by hand is asked about once
 
 test('a library that no command has written yet is not asked about, a folder put there later is', t => {
   const w = team(t);
-  write(path.join(w.lib, 'skills.lock.json'), JSON.stringify({ ...w.lock(), versions: {} }));
+  write(path.join(w.lib, 'skills.lock.json'), JSON.stringify({ ...w.lock(), versions: { build: ['0'.repeat(16)] } }));
   const by = code => plan(w, w.remote(), code).findings.map(f => f.what);
   deepEqual(by(0), []);
   w.skl(['new', 'lint', '--when', 'code is written', '--apply']);

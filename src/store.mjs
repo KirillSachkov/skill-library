@@ -127,6 +127,11 @@ function byRules(names) {
   const run = spawnSync('git', ['check-ignore', '--no-index', '-z', '--stdin'], { cwd: LIB, encoding: 'utf8', input: names.join('\0'), maxBuffer: 1 << 26 });
   return run.status || run.error ? [] : run.stdout.split('\0').filter(Boolean);
 }
+// Two files with one content, whatever line endings Git on Windows has given them. A link is not a text.
+export function sameText(a, b) {
+  const [x, y] = [a, b].map(at => (stat(at)?.isFile() ? normal(fs.readFileSync(at)) : null));
+  return Boolean(x && y && x.equals(y));
+}
 // Whether Git of the library sees nothing of a folder in it: a Git of its own, inside or behind a link, is asked too.
 const apart = at => Boolean(stat(at)) && (stat(at).isSymbolicLink() || ownGits(at).length > 0);
 // place: where the folder stands in the library, skills/wiki.
@@ -162,18 +167,20 @@ const stays = place => {
 // A rule may stand where the text does not take it along: in .git/info/exclude, in the project around the skill, in a rule about the former place.
 // So the files are named, and they stay on this computer like those that Git of the library ignores.
 // "!notes.txt" – the person has said that this one is for everybody: the name stays, or the other computer and the next text would bring it back.
+// "?config.json" – the library held such a file openly, and a text came for it that Git hides: it is asked about before it goes out.
 const noting = (list = []) => {
   const among = names => f => names.some(n => f === n || (n.endsWith('/') && f.startsWith(n)));
-  const [open, closed] = [[], []];
-  for (const name of plain(list)) name.startsWith('!') ? open.push(name.slice(1)) : closed.push(name);
-  const [opened, hides] = [among(open), among(closed)];
-  return Object.assign(f => hides(f.normalize('NFC')) && !opened(f.normalize('NFC')), { opened: f => opened(f.normalize('NFC')) });
+  const names = [...plain(list)];
+  const marked = sign => among(names.filter(n => n.startsWith(sign)).map(n => n.slice(1)));
+  const [opened, doubted, hides] = [marked('!'), marked('?'), among(names.filter(n => !/^[!?]/.test(n)))];
+  const said = f => opened(f.normalize('NFC'));
+  return Object.assign(f => hides(f.normalize('NFC')) && !said(f), { opened: said, doubted: f => doubted(f.normalize('NFC')) && !said(f) });
 };
-export const saidOpen = place => noting(lock.hidden?.[place]).opened;
+export const notesOf = place => noting(lock.hidden?.[place]);
 
 // The same files for Git of the library: a new one does not go to its repository. A skill that is hidden whole does, or the other computers would miss it.
 export function unsaved() {
-  const names = Object.entries(lock.hidden ?? {}).filter(([, list]) => !list.includes('SKILL.md')).flatMap(([place, list]) => list.map(f => (f.startsWith('!') ? `!${place}/${f.slice(1)}` : `${place}/${f}`)));
+  const names = Object.entries(lock.hidden ?? {}).filter(([, list]) => !list.includes('SKILL.md')).flatMap(([place, list]) => list.map(f => f.replace(/^[!?]?/, sign => `${sign}${place}/`)));
   return noting(names);
 }
 
@@ -194,19 +201,25 @@ function hide(place, dir) {
   if (!dir) return void (lock.hidden && delete lock.hidden[place]);
   const at = path.join(LIB, place);
   const others = versionsOf(place);
-  const names = new Set([...(secluded.get(dir) ?? []), ...(apart(at) ? hiddenIn(at) : []), ...others.flatMap(hiddenIn)]);
-  const here = names.size ? files(dir) : [];
+  const doubts = others.map(o => notesOf(o.place).doubted);
+  const names = new Set([...(secluded.get(dir) ?? []), ...(apart(at) ? hiddenIn(at) : []), ...others.flatMap(o => hiddenIn(o.dir))]);
+  const here = files(dir);
   const open = openFiles(others);
   const list = here.filter(f => names.has(f) && !open(f));
   // Another version that is staged after this one asks this folder.
   secluded.set(dir, list);
+  const doubted = here.filter(f => open(f) && !notesOf(place).opened(f) && ((names.has(f) && !open(f, path.join(dir, f))) || doubts.some(d => d(f))));
+  note(place, doubted.map(f => `?${f}`));
   if (!list.length) return;
   // Rules of the library may reach the new place too, and those inside the folder go along with it.
   const ruled = byRules(['skills.json', ...list.map(f => `${place}/${f}`)]);
   const deaf = ruled.includes('skills.json') || !libraryInGit();
   const reached = plain(deaf ? [] : [...ruled, ...hiddenByItself(dir, here).map(f => `${place}/${f}`)]);
   const left = list.filter(f => !reached.has(`${place}/${f}`.normalize('NFC')));
-  if (left.length) lock.hidden = bare({ ...lock.hidden, [place]: [...new Set([...(lock.hidden?.[place] ?? []), ...byFolders(left, here)])].sort() });
+  note(place, byFolders(left, here));
+}
+function note(place, names) {
+  if (names.length) lock.hidden = bare({ ...lock.hidden, [place]: [...new Set([...(lock.hidden?.[place] ?? []), ...names])].sort() });
 }
 // A folder with a lot in it, node_modules, is one name when all of it stays.
 export function byFolders(list, all) {
@@ -215,13 +228,20 @@ export function byFolders(list, all) {
   const [some, every] = [count(list), count(all)];
   return [...new Set(list.map(f => above(f).find(d => some.get(d) > 20 && some.get(d) === every.get(d)) ?? f))];
 }
-// The folders of all versions of one skill in the library, by the place of one: skills/wiki@shop.
-const versionsOf = place => (place.startsWith(`${OWN}/`) ? keys().filter(key => nameOf(key) === nameOf(place.slice(OWN.length + 1))).map(sourceDir) : []);
+// All versions of one skill in the library, by the place of one, skills/wiki@shop: [{ place, dir }].
+const versionsOf = place => (place.startsWith(`${OWN}/`) ? keys().filter(key => nameOf(key) === nameOf(place.slice(OWN.length + 1))).map(key => ({ place: `${OWN}/${key}`, dir: sourceDir(key) })) : []);
 // The library holds such a file for everybody already, in one of the versions: a project that keeps its copy out of its own Git hides nothing.
-// Before such a file goes out for the first time, the person is asked: hiddenAround() of src/pack-build.mjs.
-function openFiles(dirs) {
-  const open = plain(dirs.flatMap(at => { const closed = new Set(hiddenIn(at)); return files(at).filter(f => !KEYS.test(f) && !closed.has(f)); }));
-  return f => open.has(f.normalize('NFC'));
+// With at the text there has to be the same too. A new text is asked about before it goes out: see secluded in src/pack-build.mjs.
+function openFiles(versions) {
+  const open = new Map();
+  for (const { dir } of versions) {
+    const closed = new Set(hiddenIn(dir));
+    for (const f of files(dir)) if (!KEYS.test(f) && !closed.has(f)) open.set(f.normalize('NFC'), [...(open.get(f.normalize('NFC')) ?? []), path.join(dir, f)]);
+  }
+  return (f, at) => {
+    const there = open.get(f.normalize('NFC')) ?? [];
+    return at ? there.some(one => sameText(one, at)) : there.length > 0;
+  };
 }
 // The files of a folder that may leave, and those that stay, by their places in the library.
 export function outgoing(dir, place) {
@@ -266,18 +286,20 @@ const kept = value => path.join(CACHE_DIR, 'versions', value);
 export function remember(key, value, dir) {
   markHand(key);
   // A library that no command has written yet, of an older version: everything in it was here before the program began to ask.
-  if (!Object.keys(lock.versions).length) for (const k of keys()) if (!staged.has(k)) lock.versions[k] = [current(k)];
+  if (untouched()) for (const k of keys()) if (!staged.has(k)) lock.versions[k] = [current(k)];
   const list = lock.versions[key] ?? [];
   if (list[0] !== value) lock.versions[key] = [value, ...list.filter(v => v !== value)].slice(0, KEEP);
   if (dir) keep(value, dir);
 }
+// The skills of authors say nothing: they came with their origins.
+const untouched = () => !Object.keys(lock.versions).some(key => !lock.origins[key]);
 // lock.byHand – key → how the folder came past the commands of the program, so nobody was asked whose it is:
 //   "ask" – nobody has said it yet, "mine" – the person has, "gone" – the skill was deleted, and what stands under its name now is another one
 // The versions are the trace of every command, so without them nothing but a hand could have put the folder here.
 export function cameByHand(key) {
   const said = lock.byHand?.[key];
   if (said) return said === 'ask' || (said === 'gone' && skillAt(ownDir(key)));
-  if (lock.origins[key] || !Object.keys(lock.versions).length || lock.versions[key]?.length || !skillAt(ownDir(key))) return false;
+  if (lock.origins[key] || untouched() || lock.versions[key]?.length || !skillAt(ownDir(key))) return false;
   // It went out as the person's own before the program began to ask.
   return !Object.values(lock.published ?? {}).some(p => Object.hasOwn(p?.skills ?? {}, nameOf(key)));
 }

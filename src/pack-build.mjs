@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { claimed } from './authors.mjs';
 import { config, LIB, lock } from './config.mjs';
-import { copyOne, digest, files, inside, real, skillAt, stat, temporaryDir } from './files.mjs';
+import { copyOne, digest, files, hash, inside, real, skillAt, stat, temporaryDir } from './files.mjs';
 import { copiesIn } from './folders.mjs';
 import { hiddenByGit } from './git-rules.mjs';
 import { L } from './lang.mjs';
@@ -20,7 +20,7 @@ import { holdsPassword, named, visible, withoutUser } from './safe.mjs';
 import { isAccepted, RULES as DANGERS, scan } from './scan.mjs';
 import { description, flaws } from './skill-file.mjs';
 import { authorFolders } from './sources.mjs';
-import { authorship, byFolders, has, heldBack, isHeld, nameOf, outgoing, outgoingPrint, OWN, packDir, PACKS, publicKey, ruleOf, saidOpen, sourceDir, staying } from './store.mjs';
+import { authorship, byFolders, has, heldBack, isHeld, nameOf, notesOf, outgoing, outgoingPrint, OWN, packDir, PACKS, publicKey, ruleOf, sameText, sourceDir, staying } from './store.mjs';
 
 // The skills of a pack as others will get them: name@public goes out in place of the skill, under its plain name.
 export function members(pack) {
@@ -47,7 +47,7 @@ export function prints(pack) {
 const OTHER = {
   license: () => L('The program does not know this license, only a person can read it', 'Этой лицензии программа не знает, прочесть её может только человек'),
   author: () => L('Somebody else has written this skill, or may have', 'Этот скилл написал другой автор или мог написать'),
-  secluded: () => L('Git hides this file in a project, and it was never public', 'Git скрывает этот файл в проекте, и публичным он ещё не был'),
+  secluded: () => L('Git hides this text in a project, and it was never public', 'Git скрывает этот текст в проекте, и публичным он ещё не был'),
   open: () => L('The public text is gone, the common one would go', 'Публичного текста больше нет, вместо него уйдёт общий'),
 };
 export const ruleText = rule => (PERSONAL[rule] ?? OTHER[rule] ?? DANGERS[rule][1])();
@@ -55,7 +55,7 @@ export const ruleText = rule => (PERSONAL[rule] ?? OTHER[rule] ?? DANGERS[rule][
 // { dir, places: file of the repository → its place in the library, skills, stops, findings, notes }
 // A stop is lifted by a change in the library, a finding also by the person's consent.
 // Every way out is printed as commands that lead out when they are run as they stand, one after another: tests/ways.test.mjs walks them.
-export function build(pack, { to, author, there = new Set() }) {
+export function build(pack, { to, author, isPublic = () => false }) {
   const dir = path.join(temporaryDir('skl-pack-'), 'repository');
   fs.mkdirSync(dir);
   const places = new Map();
@@ -91,7 +91,7 @@ export function build(pack, { to, author, there = new Set() }) {
       continue;
     }
     for (const key of neededBy(m)) if (!names.has(nameOf(key))) stop('needs', L(`${m.name} does not work without ${nameOf(key)}, and the pack does not have it`, `${m.name} не работает без ${nameOf(key)}, а в паке его нет`), `skl pack add ${pack} ${key} --apply`);
-    const about = place(m, { to, drop, dir, places, stop, find, notes, take, there });
+    const about = place(m, { to, drop, dir, places, stop, find, notes, take, isPublic });
     texts.set(m.name, about.published);
     skills.push(about.skill);
     const lost = m.open ? null : openedAt(to, m);
@@ -163,7 +163,7 @@ const isLocal = source => /^file:/i.test(source);
 const openAddress = source => slug(withoutUser(source)) ?? withoutUser(source);
 
 // One skill with the license of its author.
-function place(m, { to, drop, dir, places, stop, find, notes, take, there }) {
+function place(m, { to, drop, dir, places, stop, find, notes, take, isPublic }) {
   const { name, key } = m;
   const from = sourceDir(key);
   const at = `${OWN}/${name}`;
@@ -171,8 +171,9 @@ function place(m, { to, drop, dir, places, stop, find, notes, take, there }) {
     copy(path.join(from, file), path.join(dir, at, file));
     places.set(`${at}/${file}`, `${OWN}/${key}/${file}`);
   }
-  const fresh = outgoing(from, `${OWN}/${key}`).filter(f => !there.has(`${at}/${f}`) && f !== 'SKILL.md');
-  for (const [file, project] of hiddenAround(key, fresh)) find('secluded', `${at}/${file}`, { text: aroundText(key, file, project), what: file, print: 'hidden' });
+  // What the repository holds already is public.
+  const fresh = outgoing(from, `${OWN}/${key}`).filter(f => !isPublic(`${at}/${f}`, path.join(dir, at, f)));
+  for (const [file, project] of secluded(key, fresh)) find('secluded', `${at}/${file}`, { text: secludedText(key, file, project), what: file, print: hash(from, files(from).filter(f => f === file || (file.endsWith('/') && f.startsWith(file)))) });
   const flaw = flaws(from, name);
   if (flaw) notes.push(L(`Some agents will skip ${key}: ${flaw}`, `Часть агентов пропустит ${key}: ${flaw}`));
   const skill = { name, key, from: null, source: null, license: null, notice: null, description: description(from) ?? '' };
@@ -244,26 +245,26 @@ function judgeLicense(list, skill, refuse, find) {
   find('license', file, { text, print: list.map(([at]) => digest(fs.readFileSync(at, 'utf8'))).join() });
 }
 
-// Files that go out for the first time, while Git of a project hides the very same ones: the library may have taken them before it began
-// to write such files down. file or folder/ → the project.
-function hiddenAround(key, fresh) {
+// Files with a text that nobody has seen yet, while Git of a project hides it: the library has written down that it came so,
+// or a project of this computer still keeps it hidden and the library took it before it began to write that down. [file or folder/, the project or null]
+function secluded(key, fresh) {
   const from = sourceDir(key);
-  const opened = saidOpen(`${OWN}/${key}`);
+  const { opened, doubted } = notesOf(`${OWN}/${key}`);
   const name = nameOf(key);
-  const found = new Map();
-  const body = at => (stat(at)?.isFile() ? fs.readFileSync(at) : null);
+  const found = new Map(fresh.filter(doubted).map(f => [f, null]));
   for (const target of fresh.length ? targets() : []) {
     if (!target.root || !stat(target.root)) continue;
     const { looked, aside } = copiesIn(target, name);
     for (const at of new Set([...looked, ...aside.map(a => a.at)].filter(skillAt).map(real).filter(p => !inside(p, LIB)))) {
-      const same = fresh.filter(f => !opened(f) && !found.has(f) && body(path.join(at, f))?.equals(body(path.join(from, f)) ?? Buffer.of()));
+      const same = fresh.filter(f => !opened(f) && !found.has(f) && sameText(path.join(at, f), path.join(from, f)));
       for (const f of same.length ? hiddenByGit(at, same) : []) found.set(f, target.id === 'global' ? msg.global() : target.id);
     }
   }
-  return byFolders([...found.keys()], files(from)).map(f => [f, found.get(f) ?? [...found].find(([file]) => file.startsWith(f))[1]]);
+  return byFolders([...found.keys()], files(from)).map(f => [f, [...found].find(([file]) => file === f || (f.endsWith('/') && file.startsWith(f)))[1]]);
 }
-const aroundText = (key, file, project) =>
-  L(`Git hides this file in ${project}. If it is not for others, write it down in skills.lock.json: "hidden": { "${OWN}/${key}": ["${file}"] }. If it is, let it out`, `В проекте ${project} Git скрывает этот файл. Если он не для других, запиши его в skills.lock.json: "hidden": { "${OWN}/${key}": ["${file}"] }. Если для всех, выпусти`);
+const secludedText = (key, file, project) =>
+  (project ? L(`Git hides this file in ${project}`, `В проекте ${project} Git скрывает этот файл`) : L('Git hid this text where it comes from', 'Там, откуда пришёл этот текст, Git его скрывал')) +
+  L(`. If it is not for others, write it down in skills.lock.json: "hidden": { "${OWN}/${key}": ["${file}"] }. If it is, let it out, or write "!${file}" there, and nobody asks again`, `. Если он не для других, запиши его в skills.lock.json: "hidden": { "${OWN}/${key}": ["${file}"] }. Если для всех, выпусти или запиши туда "!${file}", тогда спроса больше не будет`);
 
 // The text keeps its bytes, only the line endings of Git on Windows go: the repository must not depend on the computer.
 function copy(from, to) {

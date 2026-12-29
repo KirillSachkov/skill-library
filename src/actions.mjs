@@ -556,6 +556,7 @@ export function rename(from, to) {
   const place = (key, dir) => (renameFile(dir, to), stage(key, dir));
   if (copied) place(along, shared(open, along));
   for (const [old, key] of pairs) {
+    if (lock.hidden?.[`${OWN}/${old}`]) lock.hidden = bare({ ...lock.hidden, [`${OWN}/${key}`]: lock.hidden[`${OWN}/${old}`] });
     place(key, draft(key, sourceDir(old)));
     stage(old, null);
   }

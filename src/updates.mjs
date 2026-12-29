@@ -35,11 +35,11 @@ const behind = () =>
     .map(key => ({ key, from: lock.origins[key]?.from, base: lock.origins[key]?.base }))
     .filter(v => v.from && !v.from.includes('/') && v.base && has(v.from) && current(v.from) !== v.base && hasNews(v));
 // Another computer does not have the files that stay here, so its fingerprint of the same text is another one.
-// Without the text and without a fingerprint of the open files only the records tell that the present text is a later one.
+// Without a fingerprint of the open files and without the earlier text only the records tell that the present one is later.
 function hasNews({ key, from, base }) {
-  if (version(from, base)) return true;
   const { open } = lock.origins[key];
-  return open ? startOf(from).open !== open : (lock.versions[from] ?? []).includes(current(from));
+  if (open) return startOf(from).open !== open;
+  return Boolean(version(from, base)) || (lock.versions[from] ?? []).includes(current(from));
 }
 
 // only: an address as it is written or as it is shown, with a password hidden, or the key of a version.
