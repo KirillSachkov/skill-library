@@ -20,6 +20,7 @@ export const states = {
   gone: () => L('deleted from the project', 'удалён из проекта'),
   missing: () => L('named, but the library has no such skill', 'записан, но в библиотеке его нет'),
   'own-git': at => L(`its folder has a Git of its own, ${at}: the program does not delete somebody's history`, `в его папке свой Git, ${at}: чужую историю программа не удаляет`),
+  'only-here': list => L(`the library does not have ${list} from this copy`, `в библиотеке нет ${list} из этой копии`),
   occupied: () => L('its place is taken by other files', 'его место занято другими файлами'),
   twin: () => L('duplicate of a global skill', 'дубль глобального'),
   'twin-early': () => L('the global one is not installed yet', 'глобальный ещё не установлен'),
@@ -104,6 +105,8 @@ export const msg = {
   // --- A file that Git hides in a project
   comesBack: list => L(`without ${list}: Git does not bring such files along, the library puts it back`, `без ${list}: Git такие файлы не переносит, библиотека вернёт`),
   staysHere: list => L(`${list} did not come with this copy and stays in the library: Git does not bring such files along`, `${list} в этой копии нет, в библиотеке останется: Git такие файлы не переносит`),
+
+  keptHere: list => L(`${list} stays in this copy: the library does not have it and offers to take it at the next sync`, `${list} в этой копии останется: в библиотеке его нет, при следующем sync она предложит его взять`),
 
   // --- Advice
   fixFlaws: () => L('fix the skill in the library, skills/', 'исправь скилл в библиотеке, в skills/'),

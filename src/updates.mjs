@@ -167,6 +167,9 @@ export function accept(only, all) {
 
 export function skip(only) {
   const ids = Object.keys(shown()).filter(id => isCalled(id, only));
+  const from = has(only) && lock.origins[only]?.from;
+  const source = from && Object.keys(shown()).find(id => from.startsWith(`${id}@`));
+  if (!ids.length && source) fail(L(`${only} comes from ${source}, and a version is skipped for all its skills at once: skl update ${source} --skip`, `${only} приходит из ${source}, а версия пропускается сразу для всех его скиллов: skl update ${source} --skip`));
   if (!ids.length) fail(L('Look at the changes first: skl update', 'Сначала посмотри изменения: skl update'));
   const list = shown();
   lock.skipped = { ...lock.skipped, ...Object.fromEntries(ids.map(id => [id, list[id].to])) };

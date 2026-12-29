@@ -79,13 +79,13 @@ function visible(places, target, rows) {
 // The plan and the record go together: without --apply nothing is written.
 // names: skills whose copies change although the rows stay the same. concerns: a narrower choice of what sync touches.
 // mutate may return work in other folders as a function, or as { after }: it runs once the decision is written.
-export function change({ on, what, detail, goal, undo, names, concerns }, mutate) {
+export function change({ on, what, detail, goal, undo, names, concerns, empty }, mutate) {
   const work = () => {
     const before = wants();
     const { changes, result } = decide({ what, detail, undo, write: Boolean(on.apply) }, mutate);
     if (on.apply) (typeof result === 'function' ? result : result?.after)?.();
     const moved = movedSince(before);
-    const plan = sync(undefined, { apply: on.apply, empty: changes.length ? (on.apply ? L('Written', 'Записано') : L('No folder changes. Write it: the same command with --apply', 'Папки не изменятся. Записать: та же команда с --apply')) : undefined, concerns: concerns ?? ((t, name) => t.id === (typeof goal === 'function' ? goal() : goal) || names?.has(name) || moved(t, name)), quiet: true });
+    const plan = sync(undefined, { apply: on.apply, empty: empty ?? (changes.length ? (on.apply ? L('Written', 'Записано') : L('No folder changes. Write it: the same command with --apply', 'Папки не изменятся. Записать: та же команда с --apply')) : undefined), concerns: concerns ?? ((t, name) => t.id === (typeof goal === 'function' ? goal() : goal) || names?.has(name) || moved(t, name)), quiet: true });
     if (on.apply && device.projects) saveDevice();
     return { changes, result, plan };
   };
@@ -249,9 +249,11 @@ export function settle([only, name], on) {
   const rivals = targets(id)[0].rivals.get(name)?.map(s => s.ref) ?? [];
   if (!(rivals.length ? rivals : Object.keys(KEEP)).includes(keep)) fail(rivals.length ? L(`Choose one: ${rivals.join(', ')}`, `Выбери одну: ${rivals.join(', ')}`) : L('Choose: library, all, here or mine', 'Выбери: library, all, here или mine'));
   const everywhere = ['all', 'mine'].includes(keep);
-  const answer = change({ on, what: name, detail: L(`settled in ${titleOf(id)}`, `выбор в ${titleOf(id)}`), concerns: (t, n) => n === name && (everywhere || t.id === id) }, () => act.settle(id, name, keep, on.from, !on.apply));
+  // The folders are as they were before the choice, so a plan tells about the other places only. What happens here KEEP says.
+  const answer = change({ on, what: name, detail: L(`settled in ${titleOf(id)}`, `выбор в ${titleOf(id)}`), empty: on.apply ? undefined : msg.thisIsPlan(), concerns: (t, n) => n === name && (on.apply ? everywhere || t.id === id : everywhere && t.id !== id) }, () => act.settle(id, name, keep, on.from, !on.apply));
   if (on.apply) return answer;
-  return { ...answer, data: { target: id, name, keep, ...answer.data }, say: () => (console.log(KEEP[keep]?.() ?? L(`${keep} stays here`, `Здесь останется ${keep}`)), answer.say()) };
+  const bring = answer.result?.bring ?? [];
+  return { ...answer, data: { target: id, name, keep, ...(bring.length && { bring }), ...answer.data }, say: () => (console.log(KEEP[keep]?.() ?? L(`${keep} stays here`, `Здесь останется ${keep}`)), bring.length && console.log(L(`Files with keys come along: ${named(bring)}. They stay on this computer until you let them out: skl save asks`, `Вместе с ним придут файлы с ключами: ${named(bring)}. С этого компьютера они не уйдут без твоего слова: skl save спросит`)), answer.say()) };
 }
 
 // One project gets its own version of a common skill.

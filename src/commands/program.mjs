@@ -50,6 +50,8 @@ function look() {
   else add('ok', 'saved', L('A copy of the library is in its repository', 'Копия библиотеки есть в репозитории'));
 
   if (git?.asks.length) add('warn', 'keys', L(`Files with keys wait for your word, they are not saved: ${named(git.asks.map(a => a.file))}`, `Файлы с ключами ждут твоего слова, они не сохранены: ${named(git.asks.map(a => a.file))}`), 'skl save');
+  const kept = git?.own ? repo.keptKeys(git.asks) : [];
+  if (kept.length) add('ok', 'kept', L(`Files with keys that its repository holds by your word or since long ago: ${named(kept)}. How to take one out: skl save`, `Файлы с ключами, которые лежат в её репозитории с твоего согласия или с давних пор: ${named(kept)}. Как убрать: skl save`));
 
   for (const far of standing()) add(far.behind ? 'warn' : 'ok', 'pack', L(`Published pack ${standingLine(far)}`, `Опубликованный пак ${standingLine(far)}`), far.fix);
 

@@ -9,7 +9,7 @@ import * as marks from './marks.mjs';
 import { targets } from './packs.mjs';
 import { flaws } from './skill-file.mjs';
 import { plainUrl, remoteOf } from './sources.mjs';
-import { current, has, layFiles, ownDir, sourceDir } from './store.mjs';
+import { current, draft, has, isCurrent, layFiles, ownDir, sameVersion, sourceDir } from './store.mjs';
 import { fail } from './errors.mjs';
 import { L } from './lang.mjs';
 import { msg } from './texts.mjs';
@@ -66,7 +66,7 @@ export function unmarked({ target, rows }) {
   return rows.filter(r => {
     if (!r.skill || r.isLink || !['ok', 'flawed'].includes(r.code)) return false;
     const m = known.get(r.name);
-    return m?.key !== r.skill.ref || m.version !== current(r.skill.ref);
+    return m?.key !== r.skill.ref || !sameVersion(m.version, current(r.skill.ref));
   });
 }
 export function markAll(place) {
@@ -88,17 +88,19 @@ export function carryOut(target, row) {
   if (stands || marks.read(target.root).has(row.name)) marks.set(target.root, row.name, stands ? { key: row.skill.ref, version: current(row.skill.ref) } : null);
 }
 
-function install({ name, skill, at, links, isLink, copies, shared }) {
+function install({ name, skill, at, links, isLink, copies, shared, keep: only = [] }) {
+  // One of these copies may go before another is written.
+  const keep = only.map(k => ({ ...k, from: draft(name, k.from) }));
   const from = isLink ? ownDir(skill.ref) : sourceDir(skill.ref);
-  const value = current(skill.ref);
+  const fresh = p => isCurrent(skill.ref, hash(p));
   const connect = (to, place) => {
     if (stat(place)?.isSymbolicLink() && real(place) === real(to)) return;
     remove(place, name);
     link(to, place);
   };
-  if (!shared) return installApart({ name, at, links, isLink, from, value }, connect);
+  if (!shared) return installApart({ name, at, links, isLink, from, fresh, keep }, connect);
   if (isLink) connect(from, at);
-  else if (!stat(at)?.isDirectory() || hash(at) !== value) copy(from, at, name);
+  else if (!stat(at)?.isDirectory() || !fresh(at)) copy(from, at, name, keep);
   for (const l of links) {
     if (l.off) remove(l.at, name);
     if (!l.use) continue;
@@ -106,20 +108,20 @@ function install({ name, skill, at, links, isLink, copies, shared }) {
       if (real(l.at) !== real(at)) connect(at, l.at);
     } else {
       if (stat(l.dir)?.isSymbolicLink()) fs.unlinkSync(l.dir);
-      if (stat(l.at)?.isSymbolicLink() || !stat(l.at) || hash(l.at) !== value) copy(from, l.at, name);
+      if (stat(l.at)?.isSymbolicLink() || !stat(l.at) || !fresh(l.at)) copy(from, l.at, name, keep);
     }
   }
 }
 
 // Only for agents with folders of their own: the skill stands in those folders, the shared one stays free.
 // The shared one is cleared first: an agent's link may lead through it, and then it has to be made anew.
-function installApart({ name, at, links, isLink, from, value }, connect) {
+function installApart({ name, at, links, isLink, from, fresh, keep }, connect) {
   remove(at, name);
   for (const l of links) {
     if (l.off) remove(l.at, name);
     if (!l.use) continue;
     if (isLink) connect(from, l.at);
-    else if (stat(l.at)?.isSymbolicLink() || !stat(l.at) || hash(l.at) !== value) copy(from, l.at, name);
+    else if (stat(l.at)?.isSymbolicLink() || !stat(l.at) || !fresh(l.at)) copy(from, l.at, name, keep);
   }
 }
 

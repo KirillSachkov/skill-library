@@ -27,6 +27,7 @@ import { look as lookBeforeSave, save, sendPack } from '../save.mjs';
 import { json } from '../safe.mjs';
 import { accept as acceptFindings, scan } from '../scan.mjs';
 import { search } from '../search.mjs';
+import { pastStand } from '../stand.mjs';
 import { read } from '../skill-file.mjs';
 import { clashes, has, ownDir, sourceDir } from '../store.mjs';
 import * as updates from '../updates.mjs';
@@ -343,6 +344,7 @@ export async function answer(work) {
 // The tab in Herdr takes the actions from here and has a way in of its own: src/herdr/ask.mjs.
 if (real(process.argv[1] ?? '') === fileURLToPath(import.meta.url))
   await answer(() => {
+    pastStand();
     const { action, ...data } = JSON.parse(fs.readFileSync(0, 'utf8'));
     return run(action, data);
   });

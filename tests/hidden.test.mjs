@@ -5,14 +5,17 @@ import { assert, commit, exists, fs, git, PACKAGE, path, read, repository, skill
 
 const { match, doesNotMatch, equal, deepEqual, ok } = assert;
 const NOTE = 'only for me\n';
-const lines = (...change) => ['one', '1', '2', '3', 'seven'].map(l => change.find(([from]) => from === l)?.[1] ?? l).join('\n');
+const lines = (...change) => ['one', '1', '2', '3', 'seven', 'last'].map(l => change.find(([from]) => from === l)?.[1] ?? l).join('\n');
 
 // wiki stands in shop with a file that Git hides there, and lone() leaves the copy as a fresh clone would have it.
-function hiding(t, { file = 'config.local.json', text = NOTE, projects = ['shop'], shown = false } = {}) {
+// more: options of the project shop.
+function hiding(t, { file = 'config.local.json', text = NOTE, projects = ['shop'], shown = false, agents, more } = {}) {
   const w = world(t, { library: 'own' });
-  skill(path.join(w.lib, 'skills/wiki'), lines());
+  if (agents) w.device.agents = agents;
+  skill(path.join(w.lib, 'skills/wiki'), lines(['last', 'early']));
   w.settings.projects = Object.fromEntries(projects.map(id => [id, { remote: `me/${id}`, skills: ['wiki'] }]));
   w.device.projects = Object.fromEntries(projects.map(id => [id, w[id]]));
+  Object.assign(w.settings.projects.shop, more);
   w.save();
   w.saveDevice();
   w.ready();
@@ -23,10 +26,15 @@ function hiding(t, { file = 'config.local.json', text = NOTE, projects = ['shop'
   if (shown) commit(w.shop);
   if (projects.length > 1) w.skl(['settle', 'shop', 'wiki', '--keep', 'all', '--apply']);
   w.ready();
-  commit(w.shop);
+  // The library never had this text without the file, so nothing but the file tells the copy from an edit.
+  skill(path.join(w.lib, 'skills/wiki'), lines());
+  w.ready();
+  for (const id of projects) commit(w[id]);
   w.kept = (key = 'wiki') => path.join(w.lib, 'skills', key, file);
   equal(read(w.kept()), text);
-  w.lone = () => fs.rmSync(path.join(w.copy, file));
+  w.lone = () => {
+    for (const dir of [w.copy, w.claude(w.shop, 'wiki')]) if (exists(path.join(dir, file))) fs.rmSync(path.join(dir, file));
+  };
   return w;
 }
 
@@ -120,8 +128,49 @@ test('a skill taken out of the project goes also where its hidden file is not', 
   equal(read(w.kept()), NOTE);
 });
 
-test('two computers: the second one never had the hidden file in its project, and neither of them loses it', t => {
+test('separate copies for each agent: an edit of one is taken, the other one follows it', t => {
+  const w = hiding(t, { more: { copies: true } });
+  w.lone();
+  w.edit(w.shop, 'wiki', lines(['one', 'ONE']));
+  w.skl(['sync', '--apply']);
+  for (const dir of [w.at(w.shop, 'wiki'), w.claude(w.shop, 'wiki')]) {
+    match(read(path.join(dir, 'SKILL.md')), /ONE/);
+    equal(read(path.join(dir, 'config.local.json')), NOTE);
+  }
+  match(w.skl(['sync']), /Nothing to change/);
+  match(w.library('wiki'), /ONE/);
+});
+
+for (const [agents, more] of [[['codex'], {}], [undefined, {}], [undefined, { copies: true }]])
+  test(`a copy without the file gives way to the global skill, ${agents ?? 'two agents'}, ${JSON.stringify(more)}`, t => {
+    const w = hiding(t, { agents, more });
+    w.lone();
+    w.skl(['add', 'global', 'wiki', '--apply']);
+    ok(!exists(w.copy));
+    equal(read(w.kept()), NOTE);
+    w.skl(['status', '--check']);
+  });
+
+test('a copy that has moved to a version of the skill is not an edit either', t => {
   const w = hiding(t);
+  w.lone();
+  w.skl(['variant', 'wiki', 'shop', '--apply']);
+  equal(read(w.kept('wiki@shop')), NOTE);
+  equal(read(path.join(w.copy, 'config.local.json')), NOTE);
+  w.skl(['status', 'shop', '--check']);
+});
+
+test('a project that holds the file openly may delete it', t => {
+  const w = hiding(t, { projects: ['shop', 'site'] });
+  commit(w.site);
+  fs.rmSync(path.join(w.at(w.site, 'wiki'), 'config.local.json'));
+  commit(w.site);
+  match(w.skl(['sync'], 1), /site[\s\S]*leave alone +wiki/);
+});
+
+// A second computer: the library and shop come there from their repositories. on(who) says whose program runs.
+function twoComputers(t, { before = () => {}, ...options } = {}) {
+  const w = hiding(t, options);
   const cloud = name => {
     const at = repository(path.join(w.root, `cloud-${name}`));
     git(at, 'config', 'receive.denyCurrentBranch', 'updateInstead');
@@ -129,7 +178,8 @@ test('two computers: the second one never had the hidden file in its project, an
   };
   const [hub, shop] = [cloud('library'), cloud('shop')];
   git(w.lib, 'remote', 'add', 'origin', hub);
-  commit(w.lib);
+  before(w);
+  if (git(w.lib, 'status', '--porcelain').trim()) commit(w.lib);
   git(w.lib, 'push', '-q', '-u', 'origin', 'main');
   git(w.shop, 'push', '-q', shop, 'main');
   const env = w.env;
@@ -137,22 +187,98 @@ test('two computers: the second one never had the hidden file in its project, an
   fs.mkdirSync(second.user);
   git(w.root, 'clone', '-q', shop, second.shop);
   git(second.shop, 'remote', 'set-url', 'origin', 'https://github.com/me/shop.git');
+  second.copy = w.at(second.shop, 'wiki');
   const on = who => (w.env = () => ({ ...env(), SKL_HOME: who.user, SKL_CONFIG_DIR: who.config, SKL_CACHE_DIR: path.join(who.config, 'cache') }));
   on(second);
   w.skl(['connect', `file://${hub}`, '--agents', 'codex,claude-code', '--projects', path.join(w.root, 'two'), '--apply']);
-  ok(!exists(path.join(w.at(second.shop, 'wiki'), 'config.local.json')));
+  return { w, second, on, hub };
+}
+// The library keeps .env on the first computer only, and its repository has everything else.
+const withoutKeys = { file: '.env', text: 'TOKEN=1\n', before: w => {
+  fs.appendFileSync(path.join(w.lib, '.gitignore'), '/skills/wiki/.env\n');
+  w.skl(['save', '--message', 'without keys', '--apply']);
+  ok(!git(w.lib, 'ls-files').includes('.env'));
+} };
+
+test('two computers: the second one never had the hidden file in its project, and neither of them loses it', t => {
+  const { w, second, on } = twoComputers(t);
+  ok(!exists(path.join(second.copy, 'config.local.json')));
   w.edit(second.shop, 'wiki', lines(['one', 'ONE']));
   match(w.skl(['sync']), /config\.local\.json/);
   w.skl(['sync', '--apply']);
   w.skl(['save', '--apply']);
   equal(read(path.join(second.lib, 'skills/wiki/config.local.json')), NOTE);
-  equal(read(path.join(w.at(second.shop, 'wiki'), 'config.local.json')), NOTE);
+  equal(read(path.join(second.copy, 'config.local.json')), NOTE);
   on(w);
   w.skl(['pull']);
   w.skl(['sync', '--apply']);
   match(w.library('wiki'), /ONE/);
   equal(read(w.kept()), NOTE);
   equal(read(path.join(w.copy, 'config.local.json')), NOTE);
+});
+
+test('.env stays on the first computer: the second one sees no edit, and an edit made there comes to both', t => {
+  const { w, second, on } = twoComputers(t, withoutKeys);
+  w.skl(['status', 'shop', '--check']);
+  const marks = read(path.join(second.shop, '.agents/skills.lock.json'));
+  w.skl(['sync', '--apply']);
+  equal(read(path.join(second.shop, '.agents/skills.lock.json')), marks);
+  w.edit(second.shop, 'wiki', lines(['one', 'ONE']));
+  // The library has moved on meanwhile, so the edit meets the text it began from.
+  skill(path.join(second.lib, 'skills/wiki'), lines(['seven', 'SEVEN']));
+  match(w.skl(['sync']), /Into the library/);
+  w.skl(['sync', '--apply']);
+  match(w.installed(second.shop, 'wiki'), /ONE[\s\S]*SEVEN/);
+  w.skl(['save', '--apply']);
+  on(w);
+  w.skl(['pull']);
+  w.skl(['sync', '--apply']);
+  match(w.installed(w.shop, 'wiki'), /ONE[\s\S]*SEVEN/);
+  for (const at of [w.kept(), path.join(w.copy, '.env')]) equal(read(at), 'TOKEN=1\n');
+});
+
+test('the second computer has another .env in the project: it goes to the library there, like any hidden file', t => {
+  const { w, second } = twoComputers(t, withoutKeys);
+  write(path.join(second.copy, '.env'), 'TOKEN=2\n');
+  skill(path.join(second.lib, 'skills/wiki'), lines(['seven', 'SEVEN']));
+  w.skl(['sync', '--apply']);
+  match(w.installed(second.shop, 'wiki'), /SEVEN/);
+  for (const at of [second.copy, path.join(second.lib, 'skills/wiki')]) equal(read(path.join(at, '.env')), 'TOKEN=2\n');
+});
+
+test('the same .env was carried to the second computer by hand: a new text does not take it away, and neither does drop', t => {
+  const { w, second } = twoComputers(t, withoutKeys);
+  const own = path.join(second.copy, '.env');
+  write(own, 'TOKEN=1\n');
+  skill(path.join(second.lib, 'skills/wiki'), lines(['seven', 'SEVEN']));
+  match(w.skl(['sync']), /install +wiki .*\.env stays in this copy/);
+  w.skl(['sync', '--apply']);
+  match(w.installed(second.shop, 'wiki'), /SEVEN/);
+  equal(read(own), 'TOKEN=1\n');
+  match(w.skl(['drop', 'shop', 'wiki', '--apply'], 1), /\.env/);
+  equal(read(own), 'TOKEN=1\n');
+  // The way out that the stop names: the copy waits in the trash.
+  w.skl(['settle', 'shop', 'wiki', '--keep', 'library', '--apply']);
+  ok(!exists(own));
+  match(w.skl(['restore']), /wiki/);
+});
+
+test('pull does not replace a file that Git ignores here', t => {
+  const { w, second, on, hub } = twoComputers(t, withoutKeys);
+  write(path.join(second.copy, '.env'), 'TOKEN=2\n');
+  w.skl(['settle', 'shop', 'wiki', '--keep', 'all', '--apply']);
+  // Here the person lets it in, against the rule of the first computer.
+  git(second.lib, 'add', '-f', 'skills/wiki/.env');
+  w.skl(['save', '--apply']);
+  ok(git(hub, 'ls-files').includes('skills/wiki/.env'));
+  on(w);
+  const stop = w.skl(['pull'], 2);
+  match(stop, /skills\/wiki\/\.env[\s\S]*mv "/);
+  equal(read(w.kept()), 'TOKEN=1\n');
+  for (const [, from, to] of stop.matchAll(/mv "(.+?)" "(.+?)"/g)) fs.renameSync(from, to);
+  w.skl(['pull']);
+  equal(read(w.kept()), 'TOKEN=2\n');
+  equal(read(`${w.kept()}.mine`), 'TOKEN=1\n');
 });
 
 // --- Files with keys and the repository of the library
@@ -209,11 +335,58 @@ test('what the repository holds already stays there and is named', t => {
   const w = keyed(t);
   commit(w.lib);
   git(w.lib, 'push', '-q');
-  match(w.skl(['save']), /already holds files with keys: skills\/lint\/\.env[\s\S]*git rm --cached/);
+  match(w.skl(['save']), /holds files with keys: skills\/lint\/\.env[\s\S]*git -C ".+" rm -q --cached -- "skills\/lint\/\.env"/);
+  match(w.skl(['doctor']), /Files with keys that its repository holds[^\n]*skills\/lint\/\.env/);
   write(path.join(w.lib, 'skills/lint/.env'), 'TOKEN=2\n');
   match(w.skl(['save']), / {2}skills\/lint\/\.env\n/);
   w.skl(['save', '--apply']);
   equal(w.cloud.read('skills/lint/.env'), 'TOKEN=2');
+});
+
+test('a key written later into a file that the repository holds without one waits too', t => {
+  const w = keyed(t, { 'local.json': '{ "token": "" }\n' });
+  w.skl(['save', '--apply'], 1);
+  equal(w.cloud.read('skills/lint/local.json'), '{ "token": "" }');
+  write(path.join(w.lib, 'skills/lint/local.json'), `{ "token": "${KEY}" }\n`);
+  skill(path.join(w.lib, 'skills/lint'), 'v2');
+  match(w.skl(['save'], 1), /Not saved without your word[\s\S]*local\.json {2}the repository has its earlier text, without a key/);
+  w.skl(['save', '--apply'], 1);
+  equal(w.cloud.read('skills/lint/local.json'), '{ "token": "" }');
+  match(w.cloud.read('skills/lint/SKILL.md'), /v2/);
+  w.skl(['save', '--accept', '--apply']);
+  match(w.cloud.read('skills/lint/local.json'), /npm_/);
+  // It is let in now, and is named from here on.
+  match(w.skl(['save']), /holds files with keys: .*local\.json/);
+});
+
+test('the way the plan names keeps a key here and takes the earlier text out of the repository', t => {
+  const w = keyed(t, { 'local.json': '{ "token": "" }\n' });
+  w.skl(['save', '--apply'], 1);
+  write(path.join(w.lib, 'skills/lint/local.json'), `{ "token": "${KEY}" }\n`);
+  const plan = w.skl(['save'], 1);
+  fs.appendFileSync(path.join(w.lib, '.gitignore'), w.data(['save'], 1).asks.map(a => `${a.ignore}\n`).join(''));
+  for (const [, at, file] of plan.matchAll(/git -C "(.+?)" rm -q --cached -- "(.+?)"/g)) git(at, 'rm', '-q', '--cached', '--', file);
+  w.skl(['save', '--apply']);
+  ok(!w.cloud.list().includes('skills/lint/local.json'));
+  match(read(path.join(w.lib, 'skills/lint/local.json')), /npm_/);
+});
+
+test('a hidden text with a key under a name that the library holds openly waits too', t => {
+  const w = keyed(t);
+  write(path.join(w.lib, 'skills/lint/config.json'), '{}\n');
+  w.agree(['save']);
+  w.skl(['sync', '--apply']);
+  fs.appendFileSync(path.join(w.shop, '.gitignore'), '\nconfig.json\n');
+  write(path.join(w.at(w.shop, 'lint'), 'config.json'), `{ "token": "${KEY}" }\n`);
+  w.skl(['settle', 'shop', 'lint', '--keep', 'all', '--apply']);
+  match(read(path.join(w.lib, 'skills/lint/config.json')), /npm_/);
+  w.skl(['save', '--apply'], 1);
+  equal(w.cloud.read('skills/lint/config.json'), '{}');
+});
+
+test('hidden files with the names of keys and certificates wait too', t => {
+  const w = keyed(t, { '.npmrc': 'a=b\n', 'id_ed25519': 'x\n', 'server.pem': 'x\n', 'notes.txt': NOTE });
+  deepEqual(w.data(['save'], 1).asks.map(a => path.basename(a.file)).sort(), ['.env', '.npmrc', 'id_ed25519', 'server.pem']);
 });
 
 test('names with spaces, quotes and signs of patterns wait too, and their lines of .gitignore keep them', t => {
@@ -243,6 +416,33 @@ test('a copy with a Git of its own is not replaced: the plan names the reason an
   match(w.installed(w.shop, 'wiki'), /ONE/);
 });
 
+for (const [name, args] of [['the skill leaves the project', ['drop', 'shop', 'wiki']], ['the skill is for other agents now', ['only', 'wiki', 'claude-code']]])
+  test(`a copy with a Git of its own is named also when ${name}`, t => {
+    const w = hiding(t);
+    repository(path.join(w.copy, 'deep'));
+    write(path.join(w.copy, 'deep/.git/mine'), 'history\n');
+    match(w.skl([...args, '--apply'], 1), /its folder has a Git of its own, .*deep.*\.git/);
+    ok(exists(path.join(w.copy, 'deep/.git/mine')));
+    match(w.skl(['sync', '--apply'], 1), /a Git of its own/);
+    ok(exists(path.join(w.copy, 'deep/.git/mine')));
+    fs.rmSync(path.join(w.copy, 'deep'), { recursive: true });
+    w.skl(['sync', '--apply']);
+    ok(!exists(w.copy));
+  });
+
+test('the plan of settle --keep library says what --apply does, also when the texts do not fit together', t => {
+  const w = hiding(t);
+  w.edit(w.shop, 'wiki', lines(['one', 'ONE of shop']));
+  const plan = w.skl(['settle', 'shop', 'wiki', '--keep', 'library']);
+  match(plan, /The library's text takes the place[\s\S]*--apply/);
+  doesNotMatch(plan, /Into the library|Nothing to change|Need a decision/);
+  skill(path.join(w.lib, 'skills/wiki'), lines(['one', 'ONE of the library']));
+  doesNotMatch(w.skl(['settle', 'shop', 'wiki', '--keep', 'library']), /Need a decision/);
+  match(w.installed(w.shop, 'wiki'), /ONE of shop/);
+  w.skl(['settle', 'shop', 'wiki', '--keep', 'library', '--apply']);
+  match(w.installed(w.shop, 'wiki'), /ONE of the library/);
+});
+
 test('the plan of settle refuses what cannot be done, names hidden files and writes nothing', t => {
   const w = hiding(t, { projects: ['shop', 'site'] });
   match(w.skl(['settle', 'shop', 'nobody', '--keep', 'all'], 2), /has no skill nobody/);
@@ -269,6 +469,16 @@ test('update --skip skips also with --apply', t => {
   match(w.library('build'), /build v1/);
 });
 
+test('update --skip with a skill names the source that is skipped as a whole', t => {
+  const w = world(t);
+  w.ready();
+  w.publish('build', 'build v2');
+  w.skl(['update']);
+  const [way] = w.skl(['update', 'build', '--skip'], 2).match(/skl update .+ --skip/);
+  w.skl(way.split(' ').slice(1));
+  doesNotMatch(w.skl(['update']), /build v2/);
+});
+
 test('a command that has not read the settings of a stand does not reach the person’s own library', t => {
   const w = world(t);
   const env = { ...w.env(), HOME: w.user, USERPROFILE: w.user };
@@ -286,6 +496,16 @@ test('a command that has not read the settings of a stand does not reach the per
     equal(status, 2);
     match(stderr, /A stand is here[\s\S]*env\.sh/);
   }
+  // The panel and the tab in Herdr have ways in of their own.
+  const other = (file, cwd, args, input) => spawnSync(process.execPath, [path.join(installed, file), ...args], { cwd, encoding: 'utf8', env, input }).stdout;
+  match(other('src/panel/worker.mjs', checkout, [], '{"action":"state"}'), /A stand is here/);
+  match(other('src/herdr/ask.mjs', checkout, ['{"ask":"look"}']), /A stand is here/);
   match(run(program, w.root).stderr, /No library on this computer yet/);
+  // The sources refuse everywhere, and name the stand they already have.
+  write(path.join(installed, 'tests/stand.mjs'), '');
+  write(path.join(installed, '.git'), '');
+  match(run(program, w.root).stderr, /from its sources[\s\S]*node tests\/stand\.mjs/);
+  write(path.join(installed, '.evidence/stand/.skl-stand'), '');
+  match(run(program, w.root).stderr, /from its sources[\s\S]*env\.sh/);
   doesNotMatch(run(program, checkout, { SKL_CONFIG_DIR: w.config }).stderr, /stand/);
 });

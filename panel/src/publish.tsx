@@ -262,9 +262,12 @@ function SaveDialog({ start }: { start?: Saving }) {
           {plan.asks.map(a => (
             <label className="row top" key={a.key}>
               <Check on={allowed.has(a.key)} label={L(`Save ${a.file}`, `Сохранить ${a.file}`)} onChange={() => setAllowed(old => flipped(old, a.key))} />
-              <div className="grow breaks"><b className="mono">{a.file}</b><div className="dim">.gitignore: <span className="mono">{a.ignore}</span></div></div>
+              <div className="grow breaks"><b className="mono">{a.file}</b><div className="dim">.gitignore: <span className="mono">{a.ignore}</span></div>{a.held && <div className="dim">{L('The repository has its earlier text, without a key. To take it out too: skl save in a terminal', 'В репозитории есть прежний текст, без ключа. Убрать и его: skl save в терминале')}</div>}</div>
             </label>
           ))}
+        </Part>}
+        {(plan.kept ?? []).length > 0 && <Part title={L('Files with keys that are already there', 'Файлы с ключами, которые уже там')} about={L('The repository of the library holds them since an earlier saving. How to take one out: skl save in a terminal', 'Репозиторий библиотеки хранит их с прежних сохранений. Как убрать: skl save в терминале')}>
+          {plan.kept!.map(f => <div className="row mono" key={f}><span className="clip">{f}</span></div>)}
         </Part>}
         {plan.packs.length > 0 && <Part title={L('To the repositories of packs', 'В репозитории паков')}>{[...plan.packs].sort((a, b) => +a.held - +b.held).map(x => <SendingRow key={x.pack} x={x} />)}</Part>}
       </>}

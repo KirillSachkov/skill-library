@@ -62,8 +62,8 @@ export type Plan = Job & { created: string[]; replaced: string[]; sent: boolean;
 // One pack of a saving. ready: it will go. same: the repository already holds it. stopped: job says by what. failed: error says why. held: one of the last two.
 export type Sending = { pack: string; to: string; page: string; lag: Lag; held: boolean; result: 'ready' | 'sent' | 'same' | 'stopped' | 'failed'; job: Job | null; error?: string; reason?: string | null };
 // A new file with keys: the library does not save it until the person says so. ignore: the line of .gitignore that keeps it here.
-export type Asked = { file: string; key: string; ignore: string };
-export type Saving = { dirty: string[]; asks: Asked[]; ahead: number; packs: Sending[]; unrecorded?: string | null };
+export type Asked = { file: string; held?: boolean; key: string; ignore: string };
+export type Saving = { dirty: string[]; asks: Asked[]; kept?: string[]; ahead: number; packs: Sending[]; unrecorded?: string | null };
 export type LogEntry = { id: number; at: string; what: string; detail: string; undone: boolean; canUndo: boolean };
 export type State = {
   version: string; storage: { id: string; path: string; what: string }[]; lang: 'en' | 'ru'; window: number | null; days: number;

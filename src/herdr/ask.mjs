@@ -15,6 +15,7 @@ import { lang } from '../lang.mjs';
 import { plan, print } from '../plan.mjs';
 import { visible } from '../safe.mjs';
 import { RULES } from '../scan.mjs';
+import { pastStand } from '../stand.mjs';
 import { description, read } from '../skill-file.mjs';
 import { answer, run } from '../panel/worker.mjs';
 import { pictures } from './place.mjs';
@@ -177,6 +178,7 @@ const ASKS = {
 };
 
 await answer(async () => {
+  pastStand();
   const { ask, ...data } = JSON.parse(process.argv[2]);
   const result = await ASKS[ask](data);
   // then: the folder on screen. What was done and what it has led to come in one answer.
