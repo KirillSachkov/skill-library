@@ -17,7 +17,7 @@ import { EDITS, expand, isAddress, isMinus, isPack, nameIn, packItem, parse, tar
 import { holdsPassword, visible } from './safe.mjs';
 import { declaredName, description as says, details, rename as renameFile, setManual } from './skill-file.mjs';
 import { git, remoteOf } from './sources.mjs';
-import { carry, clashes, closeClash, current, draft, freeKey, has, hiddenIn, keys, markHand, marksLeft, merge, openClash, OWN, ownDir, packDir, PACKS, passNotes, publicKey, remember, setHand, shared, sourceDir, stage, stagePack, startOf, version } from './store.mjs';
+import { carry, clashes, closeClash, completed, current, draft, freeKey, has, hiddenIn, keys, markHand, marksLeft, merge, openClash, OWN, ownDir, packDir, PACKS, passNotes, publicKey, remember, setHand, shared, sourceDir, stage, stagePack, startOf, version } from './store.mjs';
 import { msg } from './texts.mjs';
 import * as trash from './trash.mjs';
 
@@ -452,7 +452,8 @@ export function adopt(id, name, folder) {
 //   library – the library's text stays, all – the place's edit goes to everybody, mine – the same without a merge,
 //   here – the place gets a version of its own, or a key when two versions compete
 
-export function settle(id, name, keep, folder) {
+// look: only a plan is asked for, so two texts that do not fit together are not laid out yet.
+export function settle(id, name, keep, folder, look) {
   const [target] = targets(id);
   const rivals = target.rivals.get(name);
   if (rivals) return settleRivals(id, name, rivals, keep);
@@ -480,12 +481,16 @@ export function settle(id, name, keep, folder) {
     return settled(() => mark && marks.set(target.root, name, null));
   }
   const dir = folder || !found.mine ? chosen('settle', id, name, folder) : found.mine;
+  // Files that Git hides do not come with the project: a copy without them takes nothing out of the library.
+  const whole = (key, from) => (from || has(key) ? completed(key, dir, from ?? undefined).dir : dir);
   away = rest(id, name, dir, Boolean(folder));
   if (keep === 'here') {
     if (id === 'global') fail(L('A version of its own is for a project: a global skill is one for everybody', 'Своя версия бывает у проекта: глобальный скилл один для всех'));
     notAbove(id, name);
     const key = has(name) || known().some(k => nameIn(k) === name) ? freeKey(name, id) : name;
-    stage(key, draft(key, dir));
+    const text = mark ? whole(mark.key, version(mark.key, mark.version)) : whole(name);
+    if (text !== dir) carry(text, dir);
+    stage(key, draft(key, text));
     if (mark && has(mark.key)) lock.origins[key] = startOf(mark.key, mark.version, version(mark.key, mark.version));
     noteAuthor(key, dir);
     addItem(id, key);
@@ -493,16 +498,18 @@ export function settle(id, name, keep, folder) {
   }
   if (!['all', 'mine'].includes(keep)) fail(L('Choose: library, all, here or mine', 'Выбери: library, all, here или mine'));
   const key = found.skill?.ref ?? (has(name) ? name : adopt(id, name).key);
-  let text = dir;
+  let text = whole(key);
   if (keep === 'all' && mark?.key === key && has(key) && current(key) !== mark.version) {
     const base = version(key, mark.version) ?? fail(L(`The version ${id} started from is not kept. Compare the two and choose: --keep mine or --keep library`, `Версия, от которой правил ${id}, не сохранилась. Сравни обе и выбери: --keep mine или --keep library`));
-    const merged = merge(key, base, sourceDir(key), dir, [L('library', 'библиотека'), id]);
+    const merged = merge(key, base, sourceDir(key), whole(key, base), [L('library', 'библиотека'), id]);
     if (merged.clash.length) {
+      if (look) fail(L(`${key}: the same lines were changed in both texts (${merged.clash.join(', ')}). With --apply both are laid out with marks, and you finish the text there. Or choose one: --keep mine or --keep library`, `${key}: в обоих текстах изменены одни и те же строки (${merged.clash.join(', ')}). С --apply оба лягут рядом с метками, и текст закончишь ты. Или выбери один: --keep mine или --keep library`), 'clash');
       const at = openClash(key, merged, { hidden: hiddenIn(dir), place: { target: id, name, version: hash(dir) } });
       fail(msg.clash(key, merged.clash.join(', '), at), 'clash');
     }
-    text = carry(merged.dir, dir);
+    text = merged.dir;
   }
+  if (text !== dir) carry(text, dir);
   stage(key, draft(key, text));
   addItem(id, key);
   return settled(taken(target, name, key, dir));

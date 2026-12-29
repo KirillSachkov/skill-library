@@ -9,7 +9,7 @@ import * as marks from './marks.mjs';
 import { targets } from './packs.mjs';
 import { flaws } from './skill-file.mjs';
 import { plainUrl, remoteOf } from './sources.mjs';
-import { current, has, ownDir, sourceDir } from './store.mjs';
+import { current, has, layFiles, ownDir, sourceDir } from './store.mjs';
 import { fail } from './errors.mjs';
 import { L } from './lang.mjs';
 import { msg } from './texts.mjs';
@@ -80,6 +80,7 @@ export function markAll(place) {
 // The mark is written after every skill: an interrupted sync can simply be repeated.
 export function carryOut(target, row) {
   if (row.write) return row.write();
+  for (const { missing, from, at } of row.fill ?? []) layFiles(missing, from, at);
   if (row.todo === 'install') install(row);
   else for (const p of [...row.links.map(l => l.at), row.at]) remove(p, row.name);
   if (row.isLink) return;

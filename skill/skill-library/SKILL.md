@@ -19,7 +19,7 @@ Setting the library up for the first time, or no project is connected yet and th
 4. **Agree.** Show the plan. A request that already names the skill and the place is the agreement, unless the plan touches more than was asked.
 5. **Apply.** Repeat the command with `--apply`.
 
-Done when `skl status --check` passes for the changed places, or every remaining difference is named to the user. Tell the user where the skill now stands. Save the library and the changed projects by their own Git rules, the lock file of the project included: `skl save` serves only a library with its own repository, and it also sends the public packs that have changed. New skills appear in a new chat.
+Done when `skl status --check` passes for the changed places, or every remaining difference is named to the user. Tell the user where the skill now stands. Save the library and the changed projects by their own Git rules, the lock file of the project included: `skl save` serves only a library with its own repository, and it also sends the public packs that have changed. Files that may hold keys, `.env` for one, wait there: ask the user whether they go to the library's repository or stay on this computer, the plan names the command and the line for each answer. New skills appear in a new chat.
 
 ## Edit a skill
 

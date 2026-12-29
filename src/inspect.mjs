@@ -11,7 +11,8 @@ import * as marks from './marks.mjs';
 import { GLOBAL, where } from './packs.mjs';
 import { accepted } from './project-git.mjs';
 import { flaws } from './skill-file.mjs';
-import { current, has, knows, merge, nameOf, ownDir, sourceDir, version } from './store.mjs';
+import { named } from './safe.mjs';
+import { completed, current, has, knows, merge, nameOf, ownDir, sourceDir, version } from './store.mjs';
 import { msg, states } from './texts.mjs';
 import { workspaceRow, workspaceSkills } from './workspaces.mjs';
 
@@ -95,18 +96,51 @@ function judge(row, place) {
   if (!has(skill.ref)) return missing(row, place, there);
   if (!there.length) return absent(row, place);
 
-  const texts = folders(there).map(dir => hash(dir));
-  const strange = folders(there).filter(p => isEdit(place, name, hash(p), skill.ref, texts));
-  if (strange.length) return changed(row, place, strange);
+  const lone = lonely(place, name, skill.ref, folders(there));
+  const value = p => lone.get(p)?.value ?? hash(p);
+  const texts = folders(there).map(value);
+  const strange = folders(there).filter(p => isEdit(place, name, value(p), skill.ref, texts));
+  if (strange.length) return changed(row, place, strange, lone);
   if (!there.every(p => fits(p, there, row))) return mark(row, 'occupied', null, { stop: true, advice: msg.freePlace() });
   if (!row.shared && !row.links.some(l => l.use)) return mark(row, 'elsewhere', null, { todo: 'remove' });
   compare(row, there);
+  refill(row, lone, value);
+  const git = row.todo === 'install' && folders(there).find(p => ownGit(p) && (row.isLink || value(p) !== current(skill.ref)));
+  if (git) return mark(row, 'own-git', ownGit(git), { todo: null, stop: true, advice: msg.freeGit(ownGit(git)) });
   const twice = row.aside.filter(a => AGENTS.includes(a.agent)).map(a => a.at);
   if (row.code === 'ok' && twice.length) doubled(row, place, twice);
 }
 
 // Real folders with a skill, links apart.
 const folders = there => there.filter(p => !stat(p).isSymbolicLink() && skillAt(p));
+const ownGit = p => (stat(path.join(p, '.git')) ? path.join(p, '.git') : null);
+// The copies that came without the files Git hides, by their paths: { dir – the copy with them, missing, value }.
+// value: the text of the library that it is with them. Without it somebody has edited the copy too.
+function lonely(place, name, key, copies) {
+  const put = place.marks.get(name);
+  const found = new Map();
+  for (const p of copies) {
+    const print = hash(p);
+    if (print === put?.version || (has(key) && print === current(key))) continue;
+    const former = put && put.version !== (has(put.key) ? current(put.key) : null) ? version(put.key, put.version) : null;
+    const tries = [...(has(key) ? [[key, sourceDir(key)]] : []), ...(former ? [[put.key, former]] : [])].map(([k, from]) => ({ from, ...completed(k, p, from) })).filter(c => c.missing.length);
+    const same = tries.find(c => hash(c.dir) === hash(c.from));
+    // The edit began from the former text, so it is compared with that one.
+    if (same) found.set(p, { ...same, value: hash(same.from) });
+    else if (tries.length) found.set(p, tries.at(-1));
+  }
+  return found;
+}
+// Before a copy is replaced or taken away the missing files are laid into it: then it is a text the library knows.
+function refill(row, lone, value) {
+  const list = [...lone].filter(([, c]) => c.value);
+  if (!list.length || !row.todo) return;
+  row.fill = list.map(([at, { missing, from }]) => ({ at, missing, from }));
+  const names = named([...new Set(list.flatMap(([, c]) => c.missing))]);
+  if (row.code !== 'old') return;
+  const only = list.every(([p]) => value(p) === current(row.skill.ref));
+  row.state = only ? states.old(names) : `${states.old()}, ${msg.comesBack(names)}`;
+}
 // Whether what stands here can be replaced: a link, a text the library has, or a way to the shared folder that has it.
 function fits(p, there, { name, at }) {
   if (removable(p, name) || folders([p]).length) return true;
@@ -154,7 +188,9 @@ function notListed(row, place, there) {
   const { target } = place;
   if (!there.length) return asideOnly(row, place);
   const mine = folders(there);
-  const safe = there.every(p => removable(p, name) || (p !== row.at && real(p) === real(row.at) && removable(row.at, name)));
+  const put = place.marks.get(name);
+  const lone = put && has(put.key) ? lonely(place, name, put.key, mine) : new Map();
+  const safe = there.every(p => removable(p, name) || (lone.get(p)?.value && !ownGit(p)) || (p !== row.at && real(p) === real(row.at) && removable(row.at, name)));
   const managed = place.marks.has(name) || there.some(p => leadsHere(p, name));
   const upper = target.above.get(name);
   if (upper) {
@@ -165,7 +201,7 @@ function notListed(row, place, there) {
     return safe ? Object.assign(row, { todo: 'remove' }) : Object.assign(row, { stop: true, advice: msg.choose(target.id, name) });
   }
   if (managed && !place.insideLibrary) {
-    if (safe) return mark(row, 'dropped', null, { todo: 'remove' });
+    if (safe) return mark(row, 'dropped', null, { todo: 'remove' }), refill(row, lone);
     return Object.assign(mark(row, 'dropped-edited', null, { stop: true, advice: msg.choose(target.id, name), mine: mine[0] }));
   }
 
@@ -243,7 +279,12 @@ function take(row, place, code, what) {
 }
 
 // The copy was edited in the project.
-function changed(row, place, strange) {
+function changed(row, place, strange, lone) {
+  judgeEdit(row, place, strange, lone);
+  const missing = new Set(strange.flatMap(p => lone.get(p)?.missing ?? []));
+  if (missing.size && row.code !== 'apart') row.state += `. ${msg.staysHere(named([...missing]))}`;
+}
+function judgeEdit(row, place, strange, lone) {
   const { name, skill } = row;
   const { target } = place;
   if (different(strange).length > 1) return twoTexts(row, place, 'settle', different(strange));
@@ -254,10 +295,10 @@ function changed(row, place, strange) {
   if (target.edits === 'leave') return mark(row, 'apart', null, { mine: dir });
   if (!accepted(target, dir)) return mark(row, 'draft', null, { warn: true, mine: dir });
   if (put.key !== skill.ref) return ask('edited');
-  let text = dir;
+  let text = lone.get(dir)?.dir ?? dir;
   if (current(skill.ref) !== put.version) {
     const base = version(skill.ref, put.version);
-    const merged = base && merge(skill.ref, base, sourceDir(skill.ref), dir);
+    const merged = base && merge(skill.ref, base, sourceDir(skill.ref), text);
     if (!merged || merged.clash.length) return ask('clash');
     text = merged.dir;
   }

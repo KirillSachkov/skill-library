@@ -4,9 +4,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { config, isFlat, LIB, rootOf } from './config.mjs';
 import { fail } from './errors.mjs';
-import { inside, writeJson } from './files.mjs';
+import { digest, inside, writeJson } from './files.mjs';
 import { L } from './lang.mjs';
-import { OWN, PACKS } from './store.mjs';
+import { seen, setSeen } from './seen.mjs';
+import { holdsKeys, OWN, PACKS } from './store.mjs';
 import { git, outrun } from './sources.mjs';
 
 // What belongs to a library. In its own repository files that are already in Git are saved too;
@@ -18,6 +19,15 @@ const parts = () => {
   return [...PARTS, ...flat.map(at => path.relative(LIB, at).replaceAll(path.sep, '/'))];
 };
 
+const list = args => git(['ls-files', '-z', ...args], LIB).split('\0').filter(Boolean);
+// A name as Git writes it in the status: in quotes when it is not a plain one.
+const unquoted = name => (name.startsWith('"') ? name.slice(1, -1).replace(/\\(["\\])/g, '$1') : name);
+// The line of .gitignore that keeps one file on this computer.
+export const ignoring = file => `/${file.replace(/[*?[\\]| $/g, '\\$&')}`;
+
+// asks: new files with keys. They are not saved until the person says so, and everything else is.
+// What Git of the library holds already has been let in, by a consent or by an earlier version of the program: toSave() names it.
+// key: of the file with the text it has now; a consent is given to that text. ignore: the line of .gitignore that keeps the file here.
 export function state() {
   try {
     const top = git(['rev-parse', '--show-toplevel'], LIB);
@@ -26,6 +36,7 @@ export function state() {
     const mine = parts();
     const ours = f => mine.some(p => f === p || f.startsWith(`${p}/`));
     const [first, ...dirty] = git(['-c', 'core.quotePath=false', 'status', '--porcelain', '--branch', '-uall', '--', ...(own ? ['.'] : mine)], LIB).split('\n').filter(Boolean);
+    const asks = own ? list(['-o', '--exclude-standard', '--', '.']).filter(f => ours(f) && holdsKeys(f)).map(file => ({ file, key: digest(Buffer.concat([Buffer.from(`${file}\0`), fs.readFileSync(path.join(LIB, file))])), ignore: ignoring(file) })) : [];
     const far = word => Number(first.match(new RegExp(`${word} (\\d+)`))?.[1] ?? 0);
     return {
       own,
@@ -34,7 +45,8 @@ export function state() {
       remote: first.includes('...'),
       ahead: far('ahead'),
       behind: far('behind'),
-      dirty: dirty.filter(l => !l.startsWith('??') || ours(l.slice(3).replace(/^"|"$/g, ''))).map(l => l.slice(3)),
+      dirty: dirty.filter(l => !l.startsWith('??') || (ours(unquoted(l.slice(3))) && !asks.some(a => a.file === unquoted(l.slice(3))))).map(l => l.slice(3)),
+      asks,
     };
   } catch {
     return null;
@@ -104,12 +116,25 @@ export function newer(ours, theirs) {
   return at(open) > at(record) ? { ...record, next: open } : record;
 }
 
-export const toSave = () => separate();
-export function save(message) {
+// The questions the person has been shown: --accept answers these and no others.
+export const shownKeys = () => seen('save') ?? [];
+const show = asks => void ((asks.length || shownKeys().length) && setSeen('save', asks.length ? asks.map(a => a.key) : undefined));
+// kept: files with keys that the repository already holds.
+export function toSave() {
   const now = separate();
-  if (now.dirty.length) {
+  show(now.asks);
+  return { ...now, kept: list(['-c']).filter(holdsKeys) };
+}
+// Files that no commit has: ignored ones and those that wait for a word. Whoever deletes the folder loses them.
+export const onlyHere = () => list(['-o', '--', OWN, PACKS]).filter(f => !/(^|\/)(\.DS_Store$|__pycache__\/)/.test(f));
+// accept: the keys of the files that the person lets in.
+export function save(message, accept = []) {
+  const now = separate();
+  const held = now.asks.filter(a => !accept.includes(a.key));
+  show(held);
+  if (now.dirty.length || held.length < now.asks.length) {
     git(['add', '-u'], LIB);
-    git(['add', '--', ...parts().filter(p => fs.existsSync(path.join(LIB, p)))], LIB);
+    git(['add', '--', ...parts().filter(p => fs.existsSync(path.join(LIB, p))), ...held.map(a => `:(exclude,literal)${a.file}`)], LIB);
     git(['commit', '-q', '-m', message], LIB);
   }
   if (now.remote)

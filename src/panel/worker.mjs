@@ -305,8 +305,9 @@ const ACTIONS = {
     const { packs, ...git } = lookBeforeSave();
     return { ...git, packs: packs.map(outcome) };
   },
-  save({ message }) {
-    const { packs, ...git } = save(message);
+  // accept: the keys of the files with keys that the person has ticked.
+  save({ message, accept = [] }) {
+    const { packs, ...git } = save(message, accept);
     return { ...git, packs: packs.map(outcome) };
   },
   pull: () => void repo.pull(),

@@ -14,6 +14,7 @@ import * as repo from '../library-git.mjs';
 import { validate } from '../packs.mjs';
 import { table } from '../print.mjs';
 import { remains } from '../publish.mjs';
+import { named, visible } from '../safe.mjs';
 import * as saving from '../save.mjs';
 import { sayPacks } from './publish.mjs';
 
@@ -134,7 +135,7 @@ export function use([folder], on) {
 function safety() {
   const now = repo.state();
   if (!now?.remote) return 'local';
-  return now.ahead || now.dirty.length ? 'changed' : 'saved';
+  return now.ahead || now.dirty.length || now.asks.length ? 'changed' : 'saved';
 }
 
 // The rule about the library that the setup puts into the agents' common instructions: only the person may take it out.
@@ -152,7 +153,7 @@ export function goodbye() {
   if (library && !gone) cfg.open();
   const links = !library ? [] : gone ? dev.deadLinks() : dev.links();
   const copies = gone ? [] : links.filter(l => !l.manager).map(l => l.at);
-  const data = { library: library ?? cfg.device.left?.library ?? null, gone, copies, removed: gone ? links : links.filter(l => l.manager).map(l => l.at), folder: library && !gone ? safety() : null, mentions: mentions(), herdr: ['on', 'old'].includes(herdr.herdr()) };
+  const data = { library: library ?? cfg.device.left?.library ?? null, gone, copies, removed: gone ? links : links.filter(l => l.manager).map(l => l.at), folder: library && !gone ? safety() : null, only: library && !gone && repo.state()?.own ? repo.onlyHere() : [], mentions: mentions(), herdr: ['on', 'old'].includes(herdr.herdr()) };
   return {
     data,
     plan() {
@@ -169,6 +170,7 @@ export function goodbye() {
         if (data.folder === 'local') console.log(L('Do not delete it if you want to come back: it exists only here, there is no copy in a repository elsewhere', 'Не удаляй её, если захочешь вернуться: она есть только здесь, копии в удалённом репозитории нет'));
         else if (data.folder === 'changed') console.log(L('Do not delete it yet: it holds changes that its repository does not. Commit and push them first', 'Пока не удаляй её: в ней есть изменения, которых нет в репозитории. Сначала закоммить и отправь их'));
         else console.log(L('Delete it yourself when you do not need it', 'Удали её сам, если не нужна'));
+        if (data.folder !== 'local' && data.only.length) console.log(L(`These files are only in it, no repository holds them: ${named(data.only)}`, `Эти файлы есть только в ней, ни в одном репозитории их нет: ${named(data.only)}`));
       }
       if (data.mentions.length) console.log(L(`Take the rule about the library out of: ${data.mentions.map(cfg.short).join(', ')}`, `Убери правило о библиотеке из: ${data.mentions.map(cfg.short).join(', ')}`));
     },
@@ -203,27 +205,39 @@ export function save(_, on) {
   if (!on.apply) {
     const data = saving.look();
     return {
-      code: data.packs.some(p => p.held) ? 1 : 0,
+      code: data.asks.length || data.packs.some(p => p.held) ? 1 : 0,
       data,
       say() {
         if (data.dirty.length) data.dirty.forEach(f => console.log(`  ${f}`));
         else console.log(L('No changed files', 'Изменённых файлов нет'));
         console.log(data.remote ? L('Commit and push', 'Коммит и отправка') : L('Commit; there is no remote yet', 'Коммит; удалённого репозитория пока нет'));
+        sayAsks(data.asks);
+        if (data.kept.length) console.log(L(`\nIts repository already holds files with keys: ${named(data.kept)}. One that should not be there: git rm --cached <file> in ${cfg.short(cfg.LIB)}, a line for it in .gitignore there, and a new key, because the old one stays in the history. Your other computers lose the file with their next pull`, `\nВ её репозитории уже лежат файлы с ключами: ${named(data.kept)}. Лишний там: git rm --cached <файл> в ${cfg.short(cfg.LIB)}, строка для него в .gitignore там же и новый ключ, потому что прежний останется в истории. На других компьютерах файл уйдёт со следующим pull`));
         sayPacks(data.packs, L('Then the published packs go out', 'Затем уйдут опубликованные паки'));
         console.log(again());
       },
     };
   }
-  const data = saving.save(on.message);
+  const data = saving.save(on.message, on.accept ? repo.shownKeys() : []);
   return {
-    code: data.unrecorded || data.packs.some(p => p.held) ? 1 : 0,
+    code: data.asks.length || data.unrecorded || data.packs.some(p => p.held) ? 1 : 0,
     data,
     say() {
       console.log(L('Saved', 'Сохранено'));
+      sayAsks(data.asks);
       sayPacks(data.packs, L('Published packs', 'Опубликованные паки'));
       if (data.unrecorded) console.log(`\n${data.unrecorded}`);
     },
   };
+}
+
+// Files with keys that wait for the person's word.
+function sayAsks(asks) {
+  if (!asks.length) return;
+  console.log(L('\nNot saved without your word, they may hold keys:', '\nБез твоего слова не сохранятся, в них могут быть ключи:'));
+  asks.forEach(a => console.log(`  ${visible(a.file)}`));
+  console.log(L(`  They go to the repository of the library and to your other computers: skl save --accept --apply\n  They stay on this computer only: add to .gitignore in ${cfg.short(cfg.LIB)}`, `  Уйдут в репозиторий библиотеки и на другие твои компьютеры: skl save --accept --apply\n  Останутся только на этом компьютере: добавь в .gitignore в ${cfg.short(cfg.LIB)}`));
+  asks.forEach(a => console.log(`    ${visible(a.ignore)}`));
 }
 
 export function log([amount]) {

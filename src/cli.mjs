@@ -1,4 +1,6 @@
 // The command line: names, options and their help live in one table.
+import fs from 'node:fs';
+import path from 'node:path';
 import * as library from './commands/library.mjs';
 import * as found from './commands/found.mjs';
 import { pack } from './commands/packs.mjs';
@@ -8,7 +10,7 @@ import { update } from './commands/updates.mjs';
 import { usage } from './commands/usage.mjs';
 import { herdr } from './commands/herdr.mjs';
 import * as cfg from './config.mjs';
-import { packageVersion, refreshOwnSkill } from './device.mjs';
+import { PACKAGE, packageVersion, refreshOwnSkill } from './device.mjs';
 import { fail } from './errors.mjs';
 import { exclusive } from './journal.mjs';
 import { L, setLang } from './lang.mjs';
@@ -56,7 +58,7 @@ const COMMANDS = {
   update: { run: update, options: { ...ON, new: true, back: true, skip: true }, use: '[source|skill]', about: () => L('news from authors and from common skills; --new takes new skills of packs too', 'новое у авторов и в общих скиллах; --new берёт и новые скиллы паков') },
   pack: { run: pack, options: { ...ON, when: 'text', accept: true, remove: true, unpack: true, to: 'owner/repo', private: true, license: 'MIT|file', off: true, svg: 'file', dark: true, route: 'id' }, use: 'new|add|drop|edit|rename|delete|flow|publish <pack> [skill]...', about: () => L('sets of skills; flow shows their order of work, publish gives a pack a repository for others', 'наборы скиллов; flow показывает порядок их работы, publish – свой репозиторий пака для других') },
   pull: { run: library.pull, options: {}, use: '', about: () => L('fetch the library, if it has its own repository', 'забрать библиотеку, если у неё свой репозиторий') },
-  save: { run: library.save, options: { ...ON, message: 'text' }, use: '', about: () => L('commit and push the library, then send the published packs that changed', 'сохранить библиотеку в Git и отправить изменившиеся опубликованные паки') },
+  save: { run: library.save, options: { ...ON, message: 'text', accept: true }, use: '', about: () => L('commit and push the library, then send the published packs that changed', 'сохранить библиотеку в Git и отправить изменившиеся опубликованные паки') },
   log: { run: library.log, options: {}, use: '[count]', about: () => L('what was done', 'что делалось') },
   undo: { run: library.undo, options: ON, use: '[number]', about: () => L('undo an operation', 'вернуть операцию') },
 };
@@ -108,6 +110,16 @@ function safePrinting() {
   return print;
 }
 
+// A stand (tests/stand.mjs) is an invented library to try the program on, and its env.sh leads the program there. A command among
+// the files of a stand, or from the sources themselves, that has not read it would write to the person's own library.
+function pastStand() {
+  if (process.env.SKL_CONFIG_DIR || process.env.SKL_HOME) return;
+  const stop = (what, way) => fail(L(`${what[0]}, and this command would write to your own library. ${way[0]}. If your own library is meant: SKL_CONFIG_DIR="${cfg.DEVICE_DIR}"`, `${what[1]}, а эта команда записала бы в твою настоящую библиотеку. ${way[1]}. Если нужна именно она: SKL_CONFIG_DIR="${cfg.DEVICE_DIR}"`), 'stand');
+  if (['tests/stand.mjs', '.git'].every(f => fs.existsSync(path.join(PACKAGE, f)))) stop(['This is the program from its sources', 'Это программа из исходников'], ['Make a stand: node tests/stand.mjs', 'Сделай стенд: node tests/stand.mjs']);
+  for (let at = process.cwd(), up; at !== up; up = at, at = path.dirname(at))
+    for (const dir of [at, path.join(at, '.evidence', 'stand')]) if (fs.existsSync(path.join(dir, '.skl-stand'))) stop(['A stand is here', 'Здесь стоит стенд'], [`Load it first: . "${path.join(dir, 'env.sh')}"`, `Сначала загрузи его: . "${path.join(dir, 'env.sh')}"`]);
+}
+
 export async function main([name, ...rest]) {
   const plain = safePrinting();
   setLang(cfg.languageHere());
@@ -116,6 +128,7 @@ export async function main([name, ...rest]) {
   if (!Object.hasOwn(COMMANDS, name)) fail(L(`No command ${name}. List: skl help`, `Нет команды ${name}. Список: skl help`));
   const { args, on } = parseArgs(name, rest);
   if (on.help) return console.log(`skl ${name} ${COMMANDS[name].use}\n${COMMANDS[name].about()}\n${Object.entries(COMMANDS[name].options).map(([k, v]) => `  --${k}${v === true ? '' : ` <${v}>`}`).join('\n')}`);
+  pastStand();
   if (!COMMANDS[name].free) {
     cfg.open(on.library);
     validate();

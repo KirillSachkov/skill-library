@@ -9,6 +9,7 @@ import { fail } from './errors.mjs';
 import { bare, copyOne, files, hash, normal, real, skillAt, stat, temporaryDir } from './files.mjs';
 import { hiddenByGit, hiddenByItself, ownGits, plain } from './git-rules.mjs';
 import { L } from './lang.mjs';
+import { hasKey } from './leaks.mjs';
 import { msg } from './texts.mjs';
 
 export const OWN = 'skills';
@@ -118,6 +119,17 @@ export const packVersion = (pack, value) => textOf(value, [`${PACKS}/${pack}`], 
 // A file with keys, .env, stays whatever Git thinks of it: there may be no Git at all. Its example is written for others.
 
 const KEYS = /(^|\/)\.env(\.(?!(example|sample|template)$)[^/]*)?$/i;
+// Whether a file of the library, named from its root, holds keys: .env, or a file that stays because Git hides it and that has a key inside.
+// The repository of the library is the person's own, but a key in it goes to a server and to every computer, so it goes only by their word.
+export function holdsKeys(file) {
+  const at = path.join(LIB, file);
+  if (!stat(at)?.isFile()) return false;
+  if (KEYS.test(file)) return true;
+  const [group, name, ...rest] = file.split('/');
+  if (![OWN, PACKS].includes(group) || !rest.length || !stays(`${group}/${name}`)(rest.join('/'))) return false;
+  const body = fs.readFileSync(at);
+  return !body.includes(0) && hasKey(body.toString('utf8'));
+}
 function ask(dir, args) {
   const run = spawnSync('git', ['ls-files', '-o', '-i', '-z', '--exclude-standard', ...args], { cwd: dir, encoding: 'utf8', maxBuffer: 1 << 26 });
   return run.status || run.error ? [] : run.stdout.split('\0').filter(Boolean);
@@ -253,6 +265,33 @@ export const staying = (dir, place) => files(dir).filter(stays(place)).map(f => 
 export function passNotes(from, to) {
   const list = lock.hidden?.[`${OWN}/${from}`];
   if (list) lock.hidden = bare({ ...lock.hidden, [`${OWN}/${to}`]: list });
+}
+// --- A copy without the files that Git hides
+// Git of a project does not bring them to another computer, so a copy there lacks them, and nobody has deleted them.
+// from: the text of the library under key that the copy was made from, the present one or an earlier.
+
+function lacks(key, dir, from) {
+  const there = plain(files(dir));
+  // A file in place of a folder, or the same name in other letters, is what stands there now.
+  const free = f => !stat(path.join(dir, f)) && f.split('/').slice(0, -1).every((_, i, way) => stat(path.join(dir, ...way.slice(0, i + 1)))?.isDirectory() ?? true);
+  const missing = files(from).filter(f => !there.has(f.normalize('NFC')) && free(f));
+  if (!missing.length) return [];
+  const hides = new Set([...missing.filter(stays(`${OWN}/${key}`)), ...hiddenByGit(dir, missing)]);
+  return missing.filter(f => hides.has(f));
+}
+// { dir, missing }: the copy with these files of the library in it; the folder itself when it lacks nothing.
+export function completed(key, dir, from = sourceDir(key)) {
+  const missing = lacks(key, real(dir) ?? dir, from);
+  if (!missing.length) return { dir, missing };
+  const out = draft(nameOf(key), dir);
+  layFiles(missing, from, out);
+  return { dir: out, missing };
+}
+export function layFiles(list, from, to) {
+  for (const f of list) {
+    fs.mkdirSync(path.dirname(path.join(to, f)), { recursive: true });
+    copyOne(path.join(from, f), path.join(to, f));
+  }
 }
 // A copy of a skill without what stays: for a text that is going to leave.
 export function shared(key, name = key) {

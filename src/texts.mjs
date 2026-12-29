@@ -19,6 +19,7 @@ export const states = {
   foreign: () => L('another skill with the same name', 'другой скилл с тем же именем'),
   gone: () => L('deleted from the project', 'удалён из проекта'),
   missing: () => L('named, but the library has no such skill', 'записан, но в библиотеке его нет'),
+  'own-git': at => L(`its folder has a Git of its own, ${at}: the program does not delete somebody's history`, `в его папке свой Git, ${at}: чужую историю программа не удаляет`),
   occupied: () => L('its place is taken by other files', 'его место занято другими файлами'),
   twin: () => L('duplicate of a global skill', 'дубль глобального'),
   'twin-early': () => L('the global one is not installed yet', 'глобальный ещё не установлен'),
@@ -34,7 +35,7 @@ export const states = {
   absent: () => L('not installed', 'не установлен'),
   'client-differs': () => L('two different texts in the folders of agents', 'в папках агентов два разных текста'),
   'broken-link': () => L('the link leads nowhere', 'ссылка никуда не ведёт'),
-  old: () => L('old version', 'старая версия'),
+  old: lone => (lone ? msg.comesBack(lone) : L('old version', 'старая версия')),
   'other-link': () => L('connected differently', 'подключён иначе'),
   wider: () => L('also stands for agents it is not meant for', 'стоит и у тех агентов, кому не назначен'),
   elsewhere: () => L('for agents that are not on this computer', 'для агентов, которых нет на этом компьютере'),
@@ -99,6 +100,10 @@ export const msg = {
       `description is ${length} characters, the limit is 1024`,
       `description – ${length} знаков, предел 1024`,
     ),
+
+  // --- A file that Git hides in a project
+  comesBack: list => L(`without ${list}: Git does not bring such files along, the library puts it back`, `без ${list}: Git такие файлы не переносит, библиотека вернёт`),
+  staysHere: list => L(`${list} did not come with this copy and stays in the library: Git does not bring such files along`, `${list} в этой копии нет, в библиотеке останется: Git такие файлы не переносит`),
 
   // --- Advice
   fixFlaws: () => L('fix the skill in the library, skills/', 'исправь скилл в библиотеке, в skills/'),
@@ -168,6 +173,7 @@ export const msg = {
     ),
   foldersWait: () => L('The folders have not changed yet: skl sync --apply', 'Папки пока не изменились: skl sync --apply'),
   needDecision: count => L(`Need a decision: ${count}.`, `Требуют решения: ${count}.`),
+  freeGit: p => L(`not needed: delete ${p}; needed: move it to another folder. Then run sync again`, `не нужен – удали ${p}, нужен – перенеси в другую папку. Потом повтори sync`),
   notDeleting: p =>
     L(
       `${p}: holds something the library does not have, not deleting it`,

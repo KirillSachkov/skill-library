@@ -23,11 +23,12 @@ function Common() {
   const [look, setLook] = useState(theme);
   const git = s.library.git;
   const saved = !git ? L('No Git: the library lives only on this computer', 'Без Git: библиотека есть только на этом компьютере')
+    : git.asks.length ? L('Files with keys wait for your word', 'Файлы с ключами ждут твоего слова')
     : git.dirty.length || git.ahead ? L('There are unsaved changes', 'Есть несохранённые изменения')
     : git.remote ? L('Saved, a copy is on GitHub', 'Сохранено, копия на GitHub') : L('Saved, but only on this computer', 'Сохранено, но только на этом компьютере');
   const rows: [string, ReactNode, ReactNode][] = [
     [L('Library folder', 'Папка библиотеки'), <span className="mono">{s.library.path}</span>, <Btn kind="small" onClick={() => act('open', { target: 'library' })}>{L('Open', 'Открыть')}</Btn>],
-    ['Git', saved, git && (git.dirty.length || git.ahead) ? <SaveLibrary /> : null],
+    ['Git', saved, git && (git.dirty.length || git.ahead || git.asks.length) ? <SaveLibrary /> : null],
     [L('Language', 'Язык'), L('Panel and command', 'Панель и команда'), <Segment label={L('Language', 'Язык')} value={s.lang} onChange={lang => act('settings', { lang })} items={[['ru', 'Русский'], ['en', 'English']]} />],
     [L('Theme', 'Тема'), '', <Segment label={L('Theme', 'Тема')} value={look} onChange={v => (setTheme(v), setLook(v))} items={[['auto', L('System', 'Как в системе')], ['light', L('Light', 'Светлая')], ['dark', L('Dark', 'Тёмная')]]} />],
     [L('Model window', 'Окно модели'), L('The limit of descriptions depends on it', 'От него зависит лимит описаний'), <Window />],

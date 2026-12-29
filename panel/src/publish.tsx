@@ -44,6 +44,12 @@ const FindingLine = ({ f, on, onChange }: { f: PublicFinding; on?: boolean; onCh
 
 // --- The plan and the consent
 
+const flipped = (old: Set<string>, key: string) => {
+  const next = new Set(old);
+  if (!next.delete(key)) next.add(key);
+  return next;
+};
+
 export function PublishDialog({ p }: { p: Pack }) {
   const { close, ask, say, busy } = useStore();
   const known = p.publish?.to;
@@ -94,11 +100,7 @@ export function PublishDialog({ p }: { p: Pack }) {
       else say({ text: (e as Error).message, bad: true });
     }
   };
-  const flip = (key: string) => setChosen(old => {
-    const next = new Set(old);
-    if (!next.delete(key)) next.add(key);
-    return next;
-  });
+  const flip = (key: string) => setChosen(old => flipped(old, key));
 
   const title = known ? L(`Update “${p.id}”`, `Обновить «${p.id}»`) : L(`Publish “${p.id}”`, `Опубликовать «${p.id}»`);
   const cancel = <Btn kind="plain" onClick={close}>{L('Cancel', 'Отмена')}</Btn>;
@@ -147,7 +149,7 @@ export function PublishDialog({ p }: { p: Pack }) {
       </dl>
       {nothing && <p>{L('The repository already holds this, nothing to send', 'В репозитории уже лежит то же самое, отправлять нечего')}</p>}
       {plan.stops.length > 0 && <Part title={L('What stops it', 'Что мешает')}>{plan.stops.map(x => <StopRow key={x.code + x.text} s={x} />)}{plan.foreign && <Foreign foreign={plan.foreign} />}</Part>}
-      {open.length > 0 && <Part title={L('Look at these places', 'Посмотри эти места')} about={L('Correct the text in the library, or tick what may go out. The tick holds until the line changes', 'Исправь текст в библиотеке или отметь то, что можно выпустить. Отметка действует, пока строка не изменится')}>{open.map(f => <FindingLine key={f.key} f={f} on={chosen.has(f.key)} onChange={() => flip(f.key)} />)}</Part>}
+      {open.length > 0 && <Part title={L('Look at these places', 'Посмотри эти места')} about={L('Correct the text in the library, or tick what may go out. The tick holds until the line changes, and the word whose a skill is – for good', 'Исправь текст в библиотеке или отметь то, что можно выпустить. Отметка действует, пока строка не изменится, а ответ, чей скилл, – насовсем')}>{open.map(f => <FindingLine key={f.key} f={f} on={chosen.has(f.key)} onChange={() => flip(f.key)} />)}</Part>}
       <Part title={skillsText(plan.skills.length)}>{plan.skills.map(x => <div className="row" key={x.name}><span className="grow"><b className="mono clip">{x.name}</b>{x.key !== x.name && <span className="dim clip">{L(`text of ${x.key}`, `текст ${x.key}`)}</span>}</span><span className="dim clip">{x.source ? sourceName(x.source) : x.doubt ? L(`yours or by ${sourceName(x.doubt)}`, `твой или от ${sourceName(x.doubt)}`) : x.unknown ? L('whose is unknown', 'чей, неизвестно') : L('yours', 'твой')}</span><span className="tag">{x.license === 'custom' ? L('own license', 'своя лицензия') : x.license ?? L('no license', 'без лицензии')}</span></div>)}</Part>
       <Files plan={plan} />
       {plan.notes.map(n => <p key={n} className="dim breaks">{n}</p>)}
@@ -213,6 +215,7 @@ function SaveDialog({ start }: { start?: Saving }) {
   const [plan, setPlan] = useState<Saving | null>(start ?? null);
   const [done, setDone] = useState<Saving | null>(null);
   const [error, setError] = useState('');
+  const [allowed, setAllowed] = useState(new Set<string>());
   const alive = useRef(true);
   const look = useCallback(() => {
     setError('');
@@ -226,7 +229,7 @@ function SaveDialog({ start }: { start?: Saving }) {
   const save = async () => {
     setError('');
     try {
-      const r = await ask<Saving>('save', {}, true);
+      const r = await ask<Saving>('save', { accept: [...allowed] }, true);
       const bad = r.unrecorded || r.packs.some(x => x.held);
       if (bad && alive.current) return setDone(r);
       say({ text: savedText(r), bad: Boolean(bad) });
@@ -255,6 +258,14 @@ function SaveDialog({ start }: { start?: Saving }) {
           {dirty.length > 8 && <div className="row dim">{L(`and ${dirty.length - 8} more`, `и ещё ${dirty.length - 8}`)}</div>}
           {!dirty.length && <div className="row dim">{plan.ahead ? L('What was saved goes to GitHub', 'Сохранённое уйдёт на GitHub') : L('Nothing new', 'Нового нет')}</div>}
         </Part>
+        {plan.asks.length > 0 && <Part title={L('Not without your word', 'Без твоего слова не уйдут')} about={L('These files may hold keys. Ticked ones go to the repository of the library and to your other computers. To keep one here for good, add its line to .gitignore in the library', 'В этих файлах могут быть ключи. Отмеченные уйдут в репозиторий библиотеки и на другие твои компьютеры. Чтобы файл насовсем остался только здесь, добавь его строку в .gitignore библиотеки')}>
+          {plan.asks.map(a => (
+            <label className="row top" key={a.key}>
+              <Check on={allowed.has(a.key)} label={L(`Save ${a.file}`, `Сохранить ${a.file}`)} onChange={() => setAllowed(old => flipped(old, a.key))} />
+              <div className="grow breaks"><b className="mono">{a.file}</b><div className="dim">.gitignore: <span className="mono">{a.ignore}</span></div></div>
+            </label>
+          ))}
+        </Part>}
         {plan.packs.length > 0 && <Part title={L('To the repositories of packs', 'В репозитории паков')}>{[...plan.packs].sort((a, b) => +a.held - +b.held).map(x => <SendingRow key={x.pack} x={x} />)}</Part>}
       </>}
     </Dialog>
@@ -263,7 +274,7 @@ function SaveDialog({ start }: { start?: Saving }) {
 const savedText = (r: Saving) => {
   const sent = r.packs.filter(x => x.result === 'sent').map(x => x.pack);
   const late = r.packs.filter(x => x.held).map(x => x.pack);
-  return [L('Saved', 'Сохранено'), sent.length && L(`sent: ${sent.join(', ')}`, `ушли: ${sent.join(', ')}`), late.length && L(`not sent: ${late.join(', ')}`, `не ушли: ${late.join(', ')}`), r.unrecorded].filter(Boolean).join('. ');
+  return [L('Saved', 'Сохранено'), r.asks.length && L(`waits for your word: ${r.asks.map(a => a.file).join(', ')}`, `ждёт твоего слова: ${r.asks.map(a => a.file).join(', ')}`), sent.length && L(`sent: ${sent.join(', ')}`, `ушли: ${sent.join(', ')}`), late.length && L(`not sent: ${late.join(', ')}`, `не ушли: ${late.join(', ')}`), r.unrecorded].filter(Boolean).join('. ');
 };
 
 // In its own repository the library is saved from here; inside a project that project's agent does it.
@@ -273,7 +284,7 @@ export function SaveLibrary() {
   if (!git) return null;
   // What becomes public is seen before the press. Without published packs there is nothing to ask about.
   const save = async () => {
-    if (behind(s).length) return open(<SaveDialog />);
+    if (behind(s).length || git.asks.length) return open(<SaveDialog />);
     if (s.packs.some(p => p.publish)) {
       const plan = await ask<Saving>('savePlan').catch(() => null);
       if (!plan || plan.packs.length) return open(<SaveDialog start={plan ?? undefined} />);

@@ -165,14 +165,14 @@ const ASKS = {
   },
   // The same way as from a terminal: written down, checked and put in place. agree: the person has seen what the check found.
   add({ target, refs, agree }) {
-    const done = spawnSync(process.execPath, [path.join(PACKAGE, 'bin', 'skl.mjs'), 'add', target, ...refs, '--apply', '--json', ...(agree ? ['--accept'] : [])], { encoding: 'utf8', windowsHide: true });
+    const done = spawnSync(process.execPath, [path.join(PACKAGE, 'bin', 'skl.mjs'), 'add', target, ...refs, '--apply', '--json', ...(agree ? ['--accept'] : [])], { cwd: PACKAGE, encoding: 'utf8', windowsHide: true });
     // 1: something else still waits for a decision.
     if (![0, 1].includes(done.status)) throw new Error(JSON.parse(done.stdout || '{}').error ?? (done.stderr || done.stdout).trim());
   },
   // The big panel opens the browser itself and ends some time after its page is closed.
   // page: where it opens, as packs/team/publish.
   panel({ page }) {
-    spawn(process.execPath, [path.join(PACKAGE, 'bin', 'skl.mjs'), 'ui', ...(/^[\w@./-]+$/.test(page ?? '') ? [page] : [])], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+    spawn(process.execPath, [path.join(PACKAGE, 'bin', 'skl.mjs'), 'ui', ...(/^[\w@./-]+$/.test(page ?? '') ? [page] : [])], { cwd: PACKAGE, detached: true, stdio: 'ignore', windowsHide: true }).unref();
   },
 };
 

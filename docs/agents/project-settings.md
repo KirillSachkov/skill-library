@@ -20,7 +20,7 @@ The `pipeline` skill holds the order of work. Here is what this project decides.
 Always full here, besides the common list:
 
 - `src/apply.mjs`, `src/folders.mjs`, `src/journal.mjs`, `src/store.mjs`, `src/trash.mjs`: they write and delete a person's skills, and undo depends on them;
-- what decides whether something becomes public: `src/publish.mjs`, `src/save.mjs`, `src/github.mjs`, `src/pack-build.mjs`, `src/leaks.mjs`, `src/keys.mjs`, `src/seen.mjs`, `src/opened.mjs`, `src/authors.mjs`, `src/licenses.mjs`;
+- what decides whether something becomes public or leaves this computer: `src/publish.mjs`, `src/save.mjs`, `src/library-git.mjs`, `src/github.mjs`, `src/pack-build.mjs`, `src/leaks.mjs`, `src/keys.mjs`, `src/seen.mjs`, `src/opened.mjs`, `src/authors.mjs`, `src/licenses.mjs`;
 - `src/migrate.mjs` and every new field in `skills.json`, the lock or `skill-pack.json`: older versions of the program and other computers read them. A field that an older version may ignore leaves `VERSION` as it is, anything else raises it;
 - `install.sh`, `install.ps1`, `INSTALL.md`, `INSTALL.ru.md`: people and their agents read them from `main`, so the merge is their release.
 

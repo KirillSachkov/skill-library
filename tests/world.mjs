@@ -41,6 +41,8 @@ export function commit(dir) {
 const insteadOf = github =>
   Object.entries(github).reduce((env, [name, at], i) => ({ ...env, GIT_CONFIG_COUNT: String(i + 1), [`GIT_CONFIG_KEY_${i}`]: `url.${at}.insteadOf`, [`GIT_CONFIG_VALUE_${i}`]: `https://github.com/${name}.git` }), {});
 
+const temporary = root => Object.fromEntries(['TMPDIR', 'TEMP', 'TMP'].map(name => [name, path.join(root, 'tmp')]));
+
 // root: a folder that stays, for a stand (tests/stand.mjs).
 export function world(t, { library = 'inside', root } = {}) {
   if (root) fs.mkdirSync(root, { recursive: true });
@@ -64,7 +66,7 @@ export function world(t, { library = 'inside', root } = {}) {
   // "inside": the library is a folder of the hub project, "own": it has its own repository.
   w.lib = library === 'inside' ? path.join(w.hub, 'skills') : path.join(root, 'work', 'library');
   w.src = pathToFileURL(w.author).href;
-  fs.mkdirSync(w.user, { recursive: true });
+  for (const dir of [w.user, path.join(root, 'tmp')]) fs.mkdirSync(dir, { recursive: true });
   for (const dir of [w.hub, w.shop, w.site]) repository(dir, `https://github.com/me/${path.basename(dir)}.git`);
   if (library !== 'inside') repository(w.lib);
   skill(path.join(w.lib, 'skills', 'wiki'));
@@ -112,6 +114,8 @@ export function world(t, { library = 'inside', root } = {}) {
     SKL_CONFIG_DIR: w.config,
     SKL_CACHE_DIR: path.join(root, 'cache'),
     SKL_LANG: w.lang,
+    // What a command leaves in the temporary folder, as "skl get" does, goes with the world.
+    ...temporary(root),
     GIT_AUTHOR_NAME: 't',
     GIT_AUTHOR_EMAIL: 't@example.com',
     GIT_COMMITTER_NAME: 't',

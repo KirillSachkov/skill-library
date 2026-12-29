@@ -112,7 +112,8 @@ test('numbers and the Git of the library', () => {
   const s = state([all], { skills: [skill('a', { usage: { count: 2, state: 'used' } }), skill('b', { usage: { count: 7, state: 'used' } }), skill('c', { usage: { count: 0, state: 'unused' } }), skill('d')] });
   expect([favourites(s).map(x => x.id), unused(s).map(x => x.id)]).toEqual([['b', 'a'], ['c']]);
   expect([share({ chars: 30, limit: 60 }), share({ chars: 30, limit: null })]).toEqual([50, null]);
-  const git = more => gitText({ own: true, dirty: [], ahead: 0, behind: 0, ...more });
+  const git = more => gitText({ own: true, dirty: [], asks: [], ahead: 0, behind: 0, ...more });
+  expect([git({ asks: [{}] }), git({ asks: [{}], dirty: ['x'] }), git({ asks: [{}], behind: 1 })].map(x => [x.text, x.act])).toEqual([['wait for your word: 1', 'look'], ['wait for your word: 1 · unsaved: 1', 'save'], ['wait for your word: 1 · ↓1', 'pull']]);
   expect([git({}), git({ dirty: ['x'], behind: 2 }), git({ behind: 1 }), git({ own: false, project: 'hub' }), gitText(null)].map(x => [x.text, x.act])).toEqual([['saved', null], ['unsaved: 1 · ↓2', 'save'], ['↓1', 'pull'], ['inside hub', null], ['not in Git', null]]);
 });
 
@@ -133,6 +134,7 @@ test('what came of a sending, and of a saving with packs: one that was stopped i
   const job = { stops: [{ text: 'tdd needs lint' }], findings: [{ accepted: false }, { accepted: false }, { accepted: true }] };
   expect(sentText(x('code', 'stopped', { job }))).toEqual({ bad: true, text: 'code is not sent: tdd needs lint; places to look at: 2', page: 'packs/code/publish' });
 
+  expect(savedText({ packs: [], asks: [{ file: 'skills/wiki/.env' }] })).toEqual({ bad: true, text: 'Saved, but these files may hold keys and wait for your word: skills/wiki/.env', page: 'settings' });
   expect(savedText({ packs: [] })).toEqual({ text: 'The library is saved' });
   expect(savedText({ packs: [x('base', 'sent'), x('same', 'same')], unrecorded: null })).toEqual({ text: 'Saved. Sent: base' });
   expect(savedText({ packs: [x('base', 'sent'), x('code', 'stopped', { job }), x('late', 'failed')] })).toEqual({ bad: true, text: 'Saved. Not sent: code, late. Sent: base', page: 'packs/code/publish' });
