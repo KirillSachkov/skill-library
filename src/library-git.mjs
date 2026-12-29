@@ -7,6 +7,7 @@ import { config, isFlat, LIB, lock, rootOf, saveLock } from './config.mjs';
 import { fail } from './errors.mjs';
 import { bare, digest, inside, writeJson } from './files.mjs';
 import { L } from './lang.mjs';
+import { ignoring } from './git-rules.mjs';
 import { seen, setSeen } from './seen.mjs';
 import { contents, current, holdsKeys, isKept, keys, OWN, PACKS, remember, sourceDir, version, without } from './store.mjs';
 import { git, outrun } from './sources.mjs';
@@ -21,8 +22,6 @@ const parts = () => {
 };
 
 const list = args => git(['ls-files', '-z', ...args], LIB).split('\0').filter(Boolean);
-// The line of .gitignore that keeps one file on this computer.
-export const ignoring = file => `/${file.replace(/[*?[\\]| $/g, '\\$&')}`;
 
 // The status of Git: [{ file, text, code }], the first line apart. text: the name for the windows, with the former one of a renamed file.
 function changes(where) {
@@ -213,6 +212,10 @@ function notePartial(held) {
       if (text !== value) next[value] = { text, without: gone.map(f => f.file.normalize('NFC')).sort() };
     }
   }
+  // A file that this Git holds by now comes to every computer, so a library that lacks it has lost it by a deletion.
+  const inGit = new Set(list(['-c', '--', OWN]).map(f => f.normalize('NFC')));
+  for (const [key, values] of Object.entries(lock.versions))
+    for (const v of values) if (next[v]?.without.some(f => inGit.has(`${OWN}/${key}/${f}`))) next[v] = { ...next[v], without: next[v].without.filter(f => !inGit.has(`${OWN}/${key}/${f}`)) };
   if (JSON.stringify(sorted(next)) === JSON.stringify(sorted(lock.partial))) return;
   lock.partial = bare(next);
   saveLock();

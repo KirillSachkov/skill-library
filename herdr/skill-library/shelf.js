@@ -25,7 +25,7 @@ export const stuck = place => place.rows.filter(r => !r.todo && (r.stop || (r.wa
 export const loose = place => waiting(place).length + stuck(place).length;
 
 const PAST = ['stranger', 'stranger-differs', 'aside', 'dead-link'];
-const CHANGED = ['edited', 'clash', 'foreign', 'dropped-edited'];
+const CHANGED = ['edited', 'clash', 'foreign', 'dropped-edited', 'only-here'];
 // Whether there are two texts to compare.
 export const differs = row => CHANGED.includes(row.code) || ['client-differs', 'twin-differs', 'stranger-differs'].includes(row.code);
 
@@ -60,7 +60,7 @@ export function answers(place, r) {
   if (CHANGED.includes(r.code)) {
     settle('all', L('For all', 'Для всех'), { main: true });
     if (!isAll) settle('here', L('Only here', 'Только здесь'));
-    if (r.code === 'dropped-edited') settle('library', L('Remove', 'Убрать'), { sure: true });
+    if (r.code === 'dropped-edited' || (r.code === 'only-here' && !r.ref)) settle('library', L('Remove', 'Убрать'), { sure: true });
     else library();
   }
   if (r.code === 'client-differs') {

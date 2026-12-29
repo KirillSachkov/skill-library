@@ -68,6 +68,7 @@ export function unstage() {
   ignored.clear();
   secluded.clear();
   keyed.clear();
+  own.clear();
 }
 export function writeStaged() {
   for (const [key, dir] of staged) {
@@ -140,6 +141,17 @@ export function keysIn(key) {
   const id = `${key} ${current(key)}`;
   if (!keyed.has(id)) keyed.set(id, files(sourceDir(key)).filter(f => holdsKeys(`${OWN}/${key}/${f}`, () => contents(path.join(sourceDir(key), f)))));
   return keyed.get(id);
+}
+// Those of them that nobody else has seen and that hold a key for sure: neither a name alone nor what the author of the skill gives out.
+const own = new Map();
+export function ownKeys(key) {
+  const id = `${key} ${current(key)}`;
+  if (own.has(id)) return own.get(id);
+  const list = keysIn(key).filter(f => KEYS.test(f) || hasKey((contents(path.join(sourceDir(key), f)) ?? '').toString('utf8')));
+  const origin = list.length ? lock.origins[key] : null;
+  const theirs = origin?.commit ? version(key, origin.base) : null;
+  own.set(id, theirs ? list.filter(f => !sameText(path.join(theirs, f), path.join(sourceDir(key), f))) : list);
+  return own.get(id);
 }
 // Names that programs give to files with keys. Of a file that everybody sees the name alone says nothing: it may be an example.
 const KEPT_IN = /(^|\/)(\.envrc|\.netrc|\.npmrc|\.pypirc|\.htpasswd|(credentials?|secrets?|passwords?|tokens?)(\.\w+)?|id_(rsa|dsa|ecdsa|ed25519)|[^/]+\.(pem|key|p8|p12|pfx|jks|keystore|kdbx|ppk|asc))$/i;
@@ -327,9 +339,11 @@ export function layFiles(list, from, to) {
 // lock.partial – the fingerprint of a text → { text, without }: what another computer gets of it, because these files stay on this one, and
 // the fingerprint it has there. Written before every saving: notePartial() in src/library-git.mjs. It speaks to the other computers only:
 // this one has had the whole text, so for it a file that is gone is gone, and a text without it is another text.
-const partial = value => (lock.partial?.[value] && !fs.existsSync(kept(value)) ? lock.partial[value].text : undefined);
-// value: a text that stands here, version: one that is written down, maybe by another computer.
-export const isText = (value, version) => Boolean(value && version) && (value === version || value === partial(version) || lock.partial?.[value]?.text === version);
+const partial = value => (lock.partial?.[value] && !hadHere(value) ? lock.partial[value].text : undefined);
+const lesser = value => lock.partial?.[value]?.text ?? value;
+// value: a text that stands here, version: one that is written down. When the library here never had that one, another computer has
+// written it, and the two are the same text once the files that stay on one computer are left aside.
+export const isText = (value, version) => Boolean(value && version) && (value === version || (!hadHere(version) && lesser(value) === lesser(version)));
 export const isCurrent = (key, value) => value === current(key) || partial(value) === current(key);
 // Files of a copy that some computer has kept out of the library's Git. This library never had them, so they may be the only ones here.
 export function onlyThere(key, dir) {
@@ -384,6 +398,31 @@ export const startOf = (from, value = current(from), dir = sourceDir(from)) => (
 // lock.versions keeps the fingerprints of every text the library had under a key, the newest first.
 // They tell an old copy from an edited one. The texts themselves wait in the cache and in the Git of the library.
 
+// texts.log beside the settings – the fingerprint of every text that the library has had on this computer, one a line. The cache may be deleted.
+const HAD = path.join(DEVICE_DIR, 'texts.log');
+let had = null;
+function hadTexts() {
+  if (had) return had;
+  const cached = path.join(CACHE_DIR, 'versions');
+  // A computer that worked before the list was kept knows its texts by the cache.
+  const list = fs.existsSync(HAD) ? fs.readFileSync(HAD, 'utf8').split('\n') : fs.existsSync(cached) ? fs.readdirSync(cached) : [];
+  return (had = new Set(list.filter(Boolean)));
+}
+const hadHere = value => hadTexts().has(value);
+function noteHad(value) {
+  if (hadHere(value) && fs.existsSync(HAD)) return;
+  hadTexts().add(value);
+  fs.mkdirSync(DEVICE_DIR, { recursive: true });
+  if (fs.existsSync(HAD)) fs.appendFileSync(HAD, `${value}\n`);
+  else fs.writeFileSync(HAD, `${[...hadTexts()].join('\n')}\n`);
+}
+// The library has come anew from its repository, without the files that Git does not hold.
+export function forgetTexts() {
+  had = new Set();
+  fs.mkdirSync(DEVICE_DIR, { recursive: true });
+  fs.writeFileSync(HAD, '');
+}
+
 const KEEP = 200;
 const kept = value => path.join(CACHE_DIR, 'versions', value);
 export function remember(key, value, dir) {
@@ -392,7 +431,12 @@ export function remember(key, value, dir) {
   if (untouched()) for (const k of keys()) if (!staged.has(k)) lock.versions[k] ??= [current(k)];
   const list = lock.versions[key] ?? [];
   if (list[0] !== value) lock.versions[key] = [value, ...list.filter(v => v !== value)].slice(0, KEEP);
-  if (dir) keep(value, dir);
+  if (dir) keepHere(value, dir);
+}
+// Only on this computer, the list of the library stays as it is.
+export function keepHere(value, dir) {
+  noteHad(value);
+  keep(value, dir);
 }
 // The skills of authors say nothing: they came with their origins.
 const untouched = () => !Object.keys(lock.versions).some(key => !lock.origins[key]);

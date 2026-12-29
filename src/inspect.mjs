@@ -5,15 +5,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { title } from './clients.mjs';
 import { AGENTS, device, LIB, linked } from './config.mjs';
-import { brokenLink, hash, inside, names, real, skillAt, stat } from './files.mjs';
+import { brokenLink, files, hash, inside, names, real, skillAt, stat } from './files.mjs';
 import { asideSkills, folderName, leadsToLibrary, linkFolders, mainFolder, meant, removable } from './folders.mjs';
 import * as marks from './marks.mjs';
 import { GLOBAL, where } from './packs.mjs';
-import { openToGit, ownGits } from './git-rules.mjs';
+import { ignoring, openToGit, ownGits } from './git-rules.mjs';
 import { accepted } from './project-git.mjs';
 import { flaws } from './skill-file.mjs';
 import { named } from './safe.mjs';
-import { base, completed, current, has, isCurrent, isText, keysIn, knows, merge, nameOf, onlyThere, ownDir, sourceDir, without } from './store.mjs';
+import { base, completed, current, has, isCurrent, isText, knows, merge, nameOf, onlyThere, ownDir, ownKeys, sourceDir, without } from './store.mjs';
 import { msg, states } from './texts.mjs';
 import { workspaceRow, workspaceSkills } from './workspaces.mjs';
 
@@ -27,28 +27,39 @@ export function inspect(target) {
     const row = blank(name, place);
     try {
       judge(row, place);
-      exposed(row, place);
     } catch (e) {
       mark(row, 'unreadable', e.message, { todo: null, stop: Boolean(row.skill), warn: true });
     }
     return row;
   });
+  exposed(rows, place);
   rows.push(...uselessMinuses(place));
   if (place.sources.missing) rows.push(mark({ name: place.sources.missing, todo: null, warn: true }, 'part-absent'));
   return rows.sort((a, b) => (a.name < b.name ? -1 : 1));
 }
 
 // A file with keys that one project hides comes to every project with the skill, and there Git may take it with the next commit.
-function exposed(row, { target, isGlobal }) {
-  if (isGlobal || !row.skill || row.isLink || row.stop || !(row.todo === 'install' || row.code === 'ok') || !has(row.skill.ref)) return;
-  const keys = keysIn(row.skill.ref);
-  if (!keys.length) return;
-  const places = [...(row.shared ? [row.at] : []), ...(row.copies || !row.shared ? row.links.filter(l => l.use).map(l => l.at) : [])];
-  const open = openToGit(target.root, places.flatMap(p => keys.map(f => path.relative(target.root, path.join(p, f)).replaceAll(path.sep, '/'))));
-  if (!open.length) return;
-  const text = msg.openKeys(named(open));
-  if (row.todo) row.state += `. ${text}`;
-  else mark(row, 'open-key', text, { warn: true, advice: msg.closeKeys(open) });
+// Git is asked once for the whole place.
+function exposed(rows, { target, isGlobal }) {
+  if (isGlobal) return;
+  const root = real(target.root);
+  // Git sees nothing behind a link, so the folder is named by where it really is.
+  const seen = p => {
+    const above = real(path.dirname(p));
+    return path.relative(root, above && inside(above, root) ? path.join(above, path.basename(p)) : p).replaceAll(path.sep, '/');
+  };
+  const found = rows
+    .filter(r => r.skill && !r.isLink && !r.stop && (r.todo === 'install' || r.code === 'ok') && has(r.skill.ref) && ownKeys(r.skill.ref).length)
+    .map(row => ({ row, files: [...(row.shared ? [row.at] : []), ...(row.copies || !row.shared ? row.links.filter(l => l.use).map(l => l.at) : [])].flatMap(p => ownKeys(row.skill.ref).map(f => `${seen(p)}/${f}`)) }));
+  if (!found.length) return;
+  const open = new Set(openToGit(root, found.flatMap(x => x.files)));
+  for (const { row, files } of found) {
+    const list = files.filter(f => open.has(f));
+    if (!list.length) continue;
+    const text = msg.openKeys(named(list));
+    if (row.todo) row.state += `. ${text}`;
+    else mark(row, 'open-key', text, { warn: true, advice: msg.closeKeys(list.map(ignoring)) });
+  }
 }
 
 // Everything to know about the target before judging one skill.
@@ -164,7 +175,11 @@ function makeRoom(row, place, there, lone, key) {
   row.fill = fillOf(lone);
   const list = [...lone].filter(([, c]) => c.same);
   if (row.code !== 'old' || !list.length) return;
-  const lost = missingIn(list.map(([, c]) => c));
+  // Of a file that is gone from the library too there is nothing to say.
+  const held = new Set(files(sourceDir(key)));
+  const back = [...new Set(list.flatMap(([, c]) => c.missing))].filter(f => held.has(f));
+  if (!back.length) return;
+  const lost = named(back);
   row.state = list.every(([, c]) => isCurrent(key, hash(c.dir))) ? states.old(lost) : `${row.state}, ${msg.comesBack(lost)}`;
 }
 // Whether what stands here can be replaced: a link, a text the library has, or a way to the shared folder that has it.

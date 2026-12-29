@@ -21,6 +21,8 @@ export function ownGits(dir, sub = '') {
   return fs.readdirSync(path.join(dir, sub), { withFileTypes: true }).flatMap(e => (e.name === '.git' ? [sub] : e.isDirectory() ? ownGits(dir, sub ? `${sub}/${e.name}` : e.name) : []));
 }
 
+// The line of .gitignore that names one file and nothing else.
+export const ignoring = file => `/${file.replace(/[*?[\\]| $/g, '\\$&')}`;
 // Which of these files, there already or not, the next "git add" of a project would take. One that its Git holds has been let in.
 export function openToGit(root, names) {
   const run = spawnSync('git', ['check-ignore', '--no-index', '-z', '--stdin'], { cwd: root, input: names.join('\0'), encoding: 'utf8' });

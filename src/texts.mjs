@@ -107,8 +107,8 @@ export const msg = {
   comesBack: list => L(`without ${list}: Git does not bring such files along, the library puts it back`, `без ${list}: Git такие файлы не переносит, библиотека вернёт`),
   staysHere: list => L(`not in this copy, but the library keeps it: ${list}. Git does not bring such files along`, `в этой копии нет, но в библиотеке останется: ${list}. Git такие файлы не переносит`),
 
-openKeys: list => L(`Git of this project does not hide ${list}, a file with keys: the next commit may take it`, `Git этого проекта не скрывает ${list}, это файл с ключами: он может уйти с ближайшим коммитом`),
-  closeKeys: list => L(`add to .gitignore of the project: ${list.map(f => `/${f}`).join(', ')}`, `добавь в .gitignore проекта: ${list.map(f => `/${f}`).join(', ')}`),
+  openKeys: list => L(`Git of this project does not hide files with keys, the next commit may take them: ${list}`, `Git этого проекта не скрывает файлы с ключами, они могут уйти с ближайшим коммитом: ${list}`),
+  closeKeys: list => (list.length > 1 ? L(`add to .gitignore of the project, each on a line of its own:\n      ${list.join('\n      ')}`, `добавь в .gitignore проекта, каждую с новой строки:\n      ${list.join('\n      ')}`) : L(`add to .gitignore of the project: ${list}`, `добавь в .gitignore проекта: ${list}`)),
 
   // --- Advice
   fixFlaws: () => L('fix the skill in the library, skills/', 'исправь скилл в библиотеке, в skills/'),

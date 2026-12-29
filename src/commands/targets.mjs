@@ -55,7 +55,7 @@ export function status([only], on) {
       }
       const absent = places.filter(p => !p.exists).map(p => label(p.target));
       const rest = absent.length ? L(` Not on this computer: ${absent.join(', ')}.`, ` Нет на этом компьютере: ${absent.join(', ')}.`) : '';
-      console.log(`\n${clean ? L('Everything matches the library.', 'Всё совпадает с библиотекой.') + rest : L('There are differences. Plan: skl sync', 'Есть расхождения. План: skl sync')}`);
+      console.log(`\n${clean ? L('Everything matches the library.', 'Всё совпадает с библиотекой.') + rest : places.some(p => p.todo.length || p.stop.length) ? L('There are differences. Plan: skl sync', 'Есть расхождения. План: skl sync') : L('Nothing to install, but something needs attention: see above', 'Ставить нечего, но есть на что посмотреть: смотри выше')}`);
       if (!only) sayStanding(standing());
       if (!only) sayCures(cures());
       const past = only && only !== 'global' ? [] : found();

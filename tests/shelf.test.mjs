@@ -45,6 +45,7 @@ test('each question has its answers, and one that takes a text away is asked twi
   expect(said(shop, edited)).toEqual([['settle', 'all', false], ['settle', 'here', false], ['settle', 'library', true]]);
   expect(said(all, edited)).toEqual([['settle', 'all', false], ['settle', 'library', true]]);
   expect(answers(shop, edited).filter(a => a.main).length).toBe(1);
+  expect([null, 'tdd'].map(ref => answers(shop, row('tdd', { code: 'only-here', stop: true, ref })).at(-1).label)).toEqual(['Remove', 'The library’s text']);
   expect(said(shop, row('new', { code: 'stranger', found: true, texts: [] }))).toEqual([['adopt', null, false], ['away', null, true]]);
   expect(said(shop, row('new', { code: 'stranger-differs', found: true, texts: ['.claude', '.codex'] }))).toEqual([['adopt', '.claude', false], ['adopt', '.codex', false], ['away', null, true]]);
   expect(said(all, row('tdd', { code: 'stranger', found: true, other: true, texts: [] }))).toEqual([['settle', 'all', false], ['settle', 'library', true], ['keep', null, false], ['away', null, true]]);
