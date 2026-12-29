@@ -286,7 +286,7 @@ const kept = value => path.join(CACHE_DIR, 'versions', value);
 export function remember(key, value, dir) {
   markHand(key);
   // A library that no command has written yet, of an older version: everything in it was here before the program began to ask.
-  if (untouched()) for (const k of keys()) if (!staged.has(k)) lock.versions[k] = [current(k)];
+  if (untouched()) for (const k of keys()) if (!staged.has(k)) lock.versions[k] ??= [current(k)];
   const list = lock.versions[key] ?? [];
   if (list[0] !== value) lock.versions[key] = [value, ...list.filter(v => v !== value)].slice(0, KEEP);
   if (dir) keep(value, dir);
