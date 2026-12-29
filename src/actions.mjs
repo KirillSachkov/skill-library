@@ -14,10 +14,10 @@ import { L } from './lang.mjs';
 import * as marks from './marks.mjs';
 import { everOpen, renamed } from './opened.mjs';
 import { EDITS, expand, isAddress, isMinus, isPack, nameIn, packItem, parse, targetId, targets, where } from './packs.mjs';
-import { holdsPassword } from './safe.mjs';
+import { holdsPassword, visible } from './safe.mjs';
 import { declaredName, description as says, details, rename as renameFile, setManual } from './skill-file.mjs';
 import { git, remoteOf } from './sources.mjs';
-import { carry, clashes, closeClash, current, draft, freeKey, has, hiddenIn, keys, markHand, marksLeft, merge, openClash, OWN, ownDir, packDir, PACKS, publicKey, remember, setHand, shared, sourceDir, stage, stagePack, version } from './store.mjs';
+import { carry, clashes, closeClash, current, draft, freeKey, has, hiddenIn, keys, markHand, marksLeft, merge, openClash, OWN, ownDir, packDir, PACKS, publicKey, remember, setHand, shared, sourceDir, stage, stagePack, startOf, version } from './store.mjs';
 import { msg } from './texts.mjs';
 import * as trash from './trash.mjs';
 
@@ -295,7 +295,7 @@ export function publicVersion(key) {
 // The text a version started from is kept: news of the common one are told by it.
 function startFrom(mine, key) {
   remember(key, current(key), sourceDir(key));
-  lock.origins[mine] = { from: key, base: current(key) };
+  lock.origins[mine] = startOf(key);
 }
 
 // A skill anywhere on the computer and the name it will have in the library.
@@ -368,18 +368,17 @@ function chosen(command, id, name, from) {
 export const outward = dir =>
   files(dir).flatMap(f => {
     const at = path.join(dir, f);
-    if (stat(at).isSymbolicLink()) return real(at) && !inside(real(at), real(dir)) ? [`${f} → ${fs.readlinkSync(at)}`] : [];
+    if (stat(at).isSymbolicLink()) return real(at) && !inside(real(at), real(dir)) ? [`${visible(f)} → ${visible(fs.readlinkSync(at))}`] : [];
     const body = fs.readFileSync(at);
     if (body.includes(0)) return [];
     return body
       .toString('utf8')
       .split('\n')
-      .flatMap((l, i) => (/(^|[\s("'`])\.\.\//.test(l) ? [`${f}:${i + 1}  ${l.trim().slice(0, 120)}`] : []));
+      .flatMap((l, i) => (/(^|[\s("'`])\.\.\//.test(l) ? [`${visible(f)}:${i + 1}  ${l.trim().slice(0, 120)}`] : []));
   });
 
 // Links that lead nowhere already here: [{ file, to }].
 export const deadLinks = dir => files(dir).map(f => [f, path.join(dir, f)]).filter(([, at]) => stat(at).isSymbolicLink() && !real(at)).map(([file, at]) => ({ file, to: fs.readlinkSync(at) }));
-export { hiddenIn };
 
 // --- What a place has comes to the library
 
@@ -487,7 +486,7 @@ export function settle(id, name, keep, folder) {
     notAbove(id, name);
     const key = has(name) || known().some(k => nameIn(k) === name) ? freeKey(name, id) : name;
     stage(key, draft(key, dir));
-    if (mark && has(mark.key)) lock.origins[key] = { from: mark.key, base: mark.version };
+    if (mark && has(mark.key)) lock.origins[key] = startOf(mark.key, mark.version, version(mark.key, mark.version));
     noteAuthor(key, dir);
     addItem(id, key);
     return settled(taken(target, name, key, dir));
@@ -499,7 +498,7 @@ export function settle(id, name, keep, folder) {
     const base = version(key, mark.version) ?? fail(L(`The version ${id} started from is not kept. Compare the two and choose: --keep mine or --keep library`, `Версия, от которой правил ${id}, не сохранилась. Сравни обе и выбери: --keep mine или --keep library`));
     const merged = merge(key, base, sourceDir(key), dir, [L('library', 'библиотека'), id]);
     if (merged.clash.length) {
-      const at = openClash(key, merged, { place: { target: id, name, version: hash(dir) } });
+      const at = openClash(key, merged, { hidden: hiddenIn(dir), place: { target: id, name, version: hash(dir) } });
       fail(msg.clash(key, merged.clash.join(', '), at), 'clash');
     }
     text = carry(merged.dir, dir);
@@ -521,10 +520,11 @@ function settleRivals(id, name, rivals, keep) {
 }
 
 // The merged text a person has finished goes to the library.
-export function resolve({ key, dir, place, origin }) {
+// hidden: what Git hid in the copy of the project; the folder where the text waited has no Git around it.
+export function resolve({ key, dir, place, origin, hidden = [] }) {
   const left = marksLeft(dir);
   if (left.length) fail(L(`Marks <<<<<<< are still in: ${left.join(', ')}`, `Метки <<<<<<< ещё остались в: ${left.join(', ')}`));
-  stage(key, draft(key, dir));
+  stage(key, draft(key, dir, hidden));
   if (origin) lock.origins[key] = origin;
   if (place) remember(key, place.version);
   return () => {

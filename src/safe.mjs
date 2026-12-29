@@ -55,3 +55,6 @@ export function refusePassword(text) {
       'password',
     );
 }
+
+// Names of files in one line, the first ones when there are many.
+export const named = (list, n = 8) => `${list.slice(0, n).map(visible).join(', ')}${list.length > n ? L(` and ${list.length - n} more`, ` и ещё ${list.length - n}`) : ''}`;

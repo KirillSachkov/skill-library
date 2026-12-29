@@ -20,6 +20,7 @@ import { advise, sayRepository, table } from '../print.mjs';
 import { cures, standing } from '../publish.mjs';
 import { report } from '../report.mjs';
 import { found, sayFound } from './found.mjs';
+import { named } from '../safe.mjs';
 import { sayCures, sayStanding } from './publish.mjs';
 import { setSeen } from '../seen.mjs';
 import { details } from '../skill-file.mjs';
@@ -116,8 +117,7 @@ export function change({ on, what, detail, goal, undo, names, concerns }, mutate
   };
 }
 
-export const sayHidden = files => files.length && console.log(L(`Git hides these files where the skill comes from. The library remembers that and does not publish them: ${some(files)}`, `Эти файлы скрыты от Git там, откуда пришёл скилл. Библиотека это запомнит и не опубликует их: ${some(files)}`));
-const some = list => `${list.slice(0, 8).join(', ')}${list.length > 8 ? L(` and ${list.length - 8} more`, ` и ещё ${list.length - 8}`) : ''}`;
+export const sayHidden = files => files.length && console.log(L(`Git hides these files where the skill comes from. The library remembers that and does not publish them: ${named(files)}`, `Эти файлы скрыты от Git там, откуда пришёл скилл. Библиотека это запомнит и не опубликует их: ${named(files)}`));
 
 // A new project is told in words, other changes of skills.json as they are written there.
 function spoken({ key, before, after }) {

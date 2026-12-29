@@ -126,6 +126,27 @@ test('a version hears of every edit of the common skill, also when nothing was s
   doesNotMatch(w.skl(['update']), /has changed/);
 });
 
+test('another computer without the hidden files does not take their absence for news', t => {
+  const w = world(t, { library: 'own' });
+  w.ready();
+  write(path.join(w.shop, '.gitignore'), 'notes.txt\n');
+  skill(w.at(w.shop, 'lint'), changed());
+  write(path.join(w.at(w.shop, 'lint'), 'notes.txt'), 'x');
+  w.skl(['adopt', 'shop', 'lint', '--apply']);
+  w.skl(['variant', 'lint', 'hub', '--apply']);
+  skill(path.join(w.lib, 'skills/lint@hub'), changed(['seven', 'SEVEN']));
+  w.skl(['save', '--apply']);
+  const other = path.join(w.root, 'other');
+  git(w.root, 'clone', '-q', w.lib, other);
+  ok(!exists(path.join(other, 'skills/lint/notes.txt')));
+  w.device.library = other;
+  w.saveDevice();
+  fs.rmSync(path.join(w.root, 'cache'), { recursive: true });
+  doesNotMatch(w.skl(['update']), /has changed/);
+  skill(path.join(other, 'skills/lint'), changed(['one', 'ONE']));
+  match(w.skl(['update']), /lint@hub: lint has changed/);
+});
+
 test("settle library: the library's text returns, the edit waits in the trash", t => {
   const w = both(t);
   w.edit(w.shop, 'wiki', 'mistake');

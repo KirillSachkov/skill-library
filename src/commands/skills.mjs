@@ -20,7 +20,8 @@ import { address, isAddress, nameIn, parse, targetId } from '../packs.mjs';
 import { sayFindings, sayRepository, table } from '../print.mjs';
 import * as scan from '../scan.mjs';
 import { withNotices } from '../sources.mjs';
-import { ownDir, publicKey } from '../store.mjs';
+import { visible } from '../safe.mjs';
+import { hiddenIn, ownDir, publicKey } from '../store.mjs';
 import { msg } from '../texts.mjs';
 import * as trash from '../trash.mjs';
 import { change, sayHidden } from './targets.mjs';
@@ -91,7 +92,7 @@ export function create([name], on) {
 }
 
 // The skill is taken with such a link: an agent that opens it finds nothing, here and in the project alike.
-const sayDead = list => list.length && console.log(`${L('Links that lead nowhere, correct them or delete them:', 'Ссылки, которые никуда не ведут, исправь их или удали:')}\n${list.map(d => `  ${d.file} → ${d.to}`).join('\n')}`);
+const sayDead = list => list.length && console.log(`${L('Links that lead nowhere, correct them or delete them:', 'Ссылки, которые никуда не ведут, исправь их или удали:')}\n${list.map(d => `  ${visible(d.file)} → ${visible(d.to)}`).join('\n')}`);
 const sayAuthor = source => source && console.log(L(`It came from ${source}. To follow the author instead: skl get ${source}`, `Он пришёл от ${source}. Чтобы следить за автором: skl get ${source}`));
 
 // sync takes the skills of a project by itself. Here the person names one: it is taken now, committed or not.
@@ -123,7 +124,7 @@ function adoptFolder(folder, on) {
   const left = act.leftBehind(from, name);
   const findings = scan.open(name, from);
   const source = sourceAt(from, name);
-  const [dead, stays] = [act.deadLinks(from), act.hiddenIn(from)];
+  const [dead, stays] = [act.deadLinks(from), hiddenIn(from)];
   const about = () => {
     sayAuthor(source);
     sayDead(dead);

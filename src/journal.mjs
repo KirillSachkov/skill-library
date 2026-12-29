@@ -71,7 +71,9 @@ const GROUPS = { config: ['packs', 'projects', 'needs', 'only', 'sources'], lock
 const WHOLE = ['global'];
 // What a repository has got does not wait for undo: such a record comes back only when no sending has changed it since.
 // Neither do the names of files that must not leave: the text may come back without the Git that hid them.
+// And neither does the word whose a skill is: the person has said it, whatever becomes of the pack.
 const isFact = key => /^lock\/(opened|hidden)\//.test(key);
+const isWord = c => c.key.startsWith('lock/byHand/') && c.after === '"mine"' && c.before !== '"gone"';
 const files = () => ({ config, lock });
 
 // Settings by their keys, the text of every skill and the files of every published pack by their fingerprints.
@@ -155,7 +157,7 @@ export function undo(id, by) {
       L(`This was changed later: ${name}. Undo that first`, `Это уже менялось позже: ${name}. Сначала верни более позднее`),
     );
   }
-  for (const c of entry.changes) if (now[c.key] === c.after) put(c.key, c.before);
+  for (const c of entry.changes) if (now[c.key] === c.after && !isWord(c)) put(c.key, c.before);
   validate();
   writeStaged();
   saveConfig();

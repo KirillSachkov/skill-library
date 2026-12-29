@@ -12,7 +12,7 @@ import path from 'node:path';
 import { ownWork } from './authors.mjs';
 import { CACHE_DIR, config, LIB, lock, saveLock, short } from './config.mjs';
 import { fail } from './errors.mjs';
-import { digest, temporaryDir } from './files.mjs';
+import { bare, digest, temporaryDir } from './files.mjs';
 import { create, credentials, look, page, same, slug } from './github.mjs';
 import { decide, exclusive } from './journal.mjs';
 import { L } from './lang.mjs';
@@ -77,7 +77,7 @@ export function standing(own) {
 // Written addresses that hold a password, with the way to take it out: [{ pack, field, address, what, fix, text }]. Everything else works meanwhile.
 // fix: a command, or what to write in the file. text: both, and what to do with the password itself.
 const leaked = () => L('Git keeps the password itself, and this one has to be replaced: it stands in the history of the library', 'Пароль хранит сам Git, а этот нужно сменить: он остался в истории библиотеки');
-const cure = ({ what, fix, also, ...about }) => ({ ...about, what, fix, text: `${what}. ${fix}. ${also ? `${also}. ` : ''}${leaked()}` });
+const cure = ({ what, fix, also, ...about }) => ({ ...about, what, fix, advice: leaked(), text: `${what}. ${fix}. ${also ? `${also}. ` : ''}${leaked()}` });
 const cureMark = (pack, to) =>
   cure({
     pack, field: 'publish', address: to,
@@ -85,17 +85,24 @@ const cureMark = (pack, to) =>
     fix: `skl pack publish ${pack} --to ${withoutUser(to)}`,
     also: L(`Or stop publishing: skl pack publish ${pack} --off --apply`, `Или перестань публиковать: skl pack publish ${pack} --off --apply`),
   });
+const CLEAR = 'skl doctor --apply';
 const cureFrom = (pack, from) =>
   cure({
     pack, field: 'from', address: from,
     what: L(`The address the pack ${pack} came from holds a password or a token: ${from}`, `В адресе, откуда пришёл пак ${pack}, стоит пароль или токен: ${from}`),
-    fix: L(`In ${short(path.join(LIB, 'skills.json'))} write it without: "from": "${withoutUser(from)}"`, `В файле ${short(path.join(LIB, 'skills.json'))} запиши его без пароля: "from": "${withoutUser(from)}"`),
+    fix: CLEAR,
   });
 const cureLock = address =>
   cure({
     pack: null, field: 'lock', address,
     what: L(`An address in skills.lock.json holds a password or a token: ${address}`, `В skills.lock.json записан адрес с паролем или токеном: ${address}`),
-    fix: L(`In ${short(path.join(LIB, 'skills.lock.json'))} write everywhere in its place: ${withoutUser(address)}`, `В файле ${short(path.join(LIB, 'skills.lock.json'))} везде запиши вместо него: ${withoutUser(address)}`),
+    fix: CLEAR,
+  });
+const cureProject = (id, address) =>
+  cure({
+    pack: null, field: 'project', address,
+    what: L(`The address of the project ${id} holds a password or a token: ${address}`, `В адресе проекта ${id} стоит пароль или токен: ${address}`),
+    fix: CLEAR,
   });
 const lockAddresses = () => {
   const { sources, before, published: sent, opened, origins, authors, doubts } = lock;
@@ -104,8 +111,27 @@ const lockAddresses = () => {
 };
 export const cures = () => [
   ...Object.entries(config.packs).flatMap(([pack, { publish, from }]) => [...(publish && holdsPassword(publish) ? [cureMark(pack, publish)] : []), ...(from && holdsPassword(from) ? [cureFrom(pack, from)] : [])]),
+  ...Object.entries(config.projects).filter(([, p]) => p.remote && holdsPassword(p.remote)).map(([id, p]) => cureProject(id, p.remote)),
   ...lockAddresses().map(cureLock),
 ];
+// Writes every such address without the password: the repositories stay the same, and Git asks for the password itself.
+export function clearPasswords() {
+  const closed = [...new Set(cures().map(c => c.address))];
+  const open = text => {
+    const address = closed.find(a => text === a || text.startsWith(`${a}@`));
+    return address ? withoutUser(address) + text.slice(address.length) : text;
+  };
+  const walk = value => {
+    if (typeof value === 'string') return open(value);
+    if (Array.isArray(value)) return value.map(walk);
+    if (!value || typeof value !== 'object') return value;
+    // A record under the open address is the later one.
+    const pairs = Object.entries(value).sort(([a], [b]) => (open(a) === a) - (open(b) === b));
+    return bare(Object.fromEntries(pairs.map(([k, v]) => [open(k), walk(v)])));
+  };
+  for (const group of ['packs', 'projects']) config[group] = walk(config[group]);
+  for (const group of ['sources', 'before', 'skipped', 'published', 'opened', 'origins', 'authors', 'doubts']) if (lock[group]) lock[group] = walk(lock[group]);
+}
 
 // After a step back: the marks that went, and the packs whose public copy now differs from the library.
 export function remains({ changes }) {
@@ -290,7 +316,7 @@ export function prepare(pack, to, { hidden = false, consent = [], author = ident
   if (repo.head && !was) notEmpty(to, repo);
   if (!repo.head && repo.branches.length) otherBranches(to, repo);
 
-  const { dir, places, skills, stops, findings, notes, unseen } = build(pack, { to, author });
+  const { dir, places, skills, stops, findings, notes, unseen } = build(pack, { to, author, there: new Set(tree(repo, repo.head).keys()) });
   const agreed = findings.filter(f => !f.accepted && consent.includes(f.key));
   if (agreed.length) {
     accept(to, agreed);

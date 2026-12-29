@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { config, isFlat, LIB, rootOf } from './config.mjs';
 import { fail } from './errors.mjs';
-import { inside, writeJson } from './files.mjs';
+import { inside, temporaryDir, writeJson } from './files.mjs';
 import { L } from './lang.mjs';
 import { OWN, PACKS, unsaved } from './store.mjs';
 import { git, outrun } from './sources.mjs';
@@ -110,7 +110,12 @@ export function save(message) {
   const now = separate();
   if (now.dirty.length) {
     git(['add', '-u'], LIB);
-    git(['add', '--', ...parts().filter(p => fs.existsSync(path.join(LIB, p))), ...unsaved().names.map(f => `:(exclude,literal)${f.replace(/\/$/, '')}`)], LIB);
+    // By a file: a list of names may be longer than a command line.
+    const hidden = unsaved();
+    const fresh = git(['ls-files', '-o', '-z', '--exclude-standard', '--', ...parts().filter(p => fs.existsSync(path.join(LIB, p)))], LIB).split('\0').filter(f => f && !hidden(f));
+    const list = path.join(temporaryDir('skl-'), 'names');
+    fs.writeFileSync(list, fresh.join('\0'));
+    if (fresh.length) git(['--literal-pathspecs', 'add', `--pathspec-from-file=${list}`, '--pathspec-file-nul'], LIB);
     git(['commit', '-q', '-m', message], LIB);
   }
   if (now.remote)

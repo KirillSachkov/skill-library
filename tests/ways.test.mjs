@@ -74,6 +74,10 @@ const WAYS = {
     set: w => write(path.join(w.lib, '.gitignore'), 'skills/wiki/\n'),
     commands: ['skl pack drop team wiki --apply'],
   },
+  'held, by the list': {
+    set: w => lockOf(w, lock => (lock.hidden = { 'skills/wiki': ['SKILL.md'] })),
+    commands: ['skl pack drop team wiki --apply'],
+  },
   'closed-author': {
     set(w) {
       const at = `https://bob:Zx8vB2nM${'4kL6jH1g'}@github.com/ann/skills`;

@@ -12,7 +12,7 @@ import { recordedAddress } from './packs.mjs';
 import { isCalled } from './safe.mjs';
 import { open as findings } from './scan.mjs';
 import { fetchSource, head, reason, skillsIn, withNotices } from './sources.mjs';
-import { current, draft, has, keys, merge, openClash, remember, sourceDir, stage, version } from './store.mjs';
+import { current, draft, has, keys, merge, openClash, remember, sourceDir, stage, startOf, version } from './store.mjs';
 import { msg } from './texts.mjs';
 
 const FILE = path.join(DEVICE_DIR, 'updates.json');
@@ -33,7 +33,14 @@ const skillsOf = source =>
 const behind = () =>
   keys()
     .map(key => ({ key, from: lock.origins[key]?.from, base: lock.origins[key]?.base }))
-    .filter(v => v.from && !v.from.includes('/') && v.base && has(v.from) && current(v.from) !== v.base);
+    .filter(v => v.from && !v.from.includes('/') && v.base && has(v.from) && current(v.from) !== v.base && hasNews(v));
+// Another computer does not have the files that stay here, so its fingerprint of the same text is another one.
+// Without the text and without a fingerprint of the open files only the records tell that the present text is a later one.
+function hasNews({ key, from, base }) {
+  if (version(from, base)) return true;
+  const { open } = lock.origins[key];
+  return open ? startOf(from).open !== open : (lock.versions[from] ?? []).includes(current(from));
+}
 
 // only: an address as it is written or as it is shown, with a password hidden, or the key of a version.
 const called = only => Object.keys(lock.sources).filter(source => isCalled(source, only));
@@ -134,7 +141,7 @@ export function accept(only, all) {
     if (common) {
       // The next edit of the common skill is told by this text, and nobody else may keep it.
       remember(common, to, sourceDir(common));
-      bring(id, version(common, from), sourceDir(common), { from: common, base: to });
+      bring(id, version(common, from), sourceDir(common), startOf(common, to));
     }
     else {
       for (const { key, name, commit, from: at } of skillsOf(id)) {

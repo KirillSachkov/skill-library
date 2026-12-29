@@ -53,7 +53,7 @@ test('an address with a password in skills.json lets everything work, and each w
     ok(!out.includes(PASSWORD), args.join(' '));
     if (args[0] === 'sync') continue;
     match(out, /address of the pack team holds a password[^\n]*skl pack publish team --to https:\/\/git\.test\/a\/team\. [^\n]*skl pack publish team --off --apply/);
-    match(out, /pack dev came from holds a password[^\n]*skills\.json write it without: "from": "https:\/\/git\.test\/a\/dev"/);
+    match(out, /pack dev came from holds a password[^\n]*skl doctor --apply/);
   }
   deepEqual(w.data(['status']).passwords.map(p => [p.pack, p.field]), [['dev', 'from'], ['team', 'publish']]);
   match(w.skl(['pack', 'publish', 'team', '--apply'], 2), /nothing goes there[^\n]*--to https:\/\/git\.test\/a\/team/);
@@ -75,18 +75,25 @@ test('doctor and status name a written address with a password, and what they sa
   const clean = 'https://git.test/a/team';
   const bad = clean.replace('://', `://bob:${PASSWORD}@`);
   Object.assign(w.settings.packs.team, { publish: bad, from: bad });
+  w.settings.projects.shop.remote = bad.replace('team', 'shop');
+  const first = w.lock().sources[w.src];
   w.save();
   const lock = path.join(w.lib, 'skills.lock.json');
   w.github['git.test'] = w.src;
   write(lock, JSON.stringify({ ...w.lock(), sources: { [bad]: w.lock().sources[w.src] }, origins: { ...w.lock().origins, build: { ...w.lock().origins.build, from: `${bad}@build` } } }));
   const text = w.skl(['doctor'], 1);
   ok(!text.includes(PASSWORD));
-  match(text, /! The address of the pack team holds a password or a token, nothing goes there: https:\/\/\*\*\*@git\.test\/a\/team\n +→ skl pack publish team --to https:\/\/git\.test\/a\/team\n/);
-  match(text, /! The address the pack team came from[^\n]*\*\*\*@git\.test[^\n]*\n +→ In [^\n]*skills\.json write it without: "from": "https:\/\/git\.test\/a\/team"/);
-  match(text, /! An address in skills\.lock\.json[^\n]*\*\*\*@git\.test[^\n]*\n +→ In [^\n]*skills\.lock\.json write everywhere in its place: https:\/\/git\.test\/a\/team\n/);
+  match(text, /! The address of the pack team holds a password or a token, nothing goes there: https:\/\/\*\*\*@git\.test\/a\/team\. [^\n]*has to be replaced[^\n]*\n +→ skl pack publish team --to https:\/\/git\.test\/a\/team\n/);
+  match(text, /! The address the pack team came from[^\n]*\*\*\*@git\.test[^\n]*\n +→ skl doctor --apply\n/);
+  match(text, /! An address in skills\.lock\.json[^\n]*\*\*\*@git\.test[^\n]*\n +→ skl doctor --apply\n/);
+  match(text, /! The address of the project shop[^\n]*\*\*\*@git\.test[^\n]*\n +→ skl doctor --apply\n/);
   match(w.skl(['status']), /An address in skills\.lock\.json holds a password/);
-  for (const file of [lock, path.join(w.lib, 'skills.json')]) write(file, read(file).replaceAll(bad, clean));
+  ok(read(lock).includes(PASSWORD));
+  match(w.skl(['doctor', '--apply'], 1), /written without passwords now/);
+  for (const file of [lock, path.join(w.lib, 'skills.json')]) ok(!read(file).includes(PASSWORD));
   doesNotMatch(w.skl(['doctor'], 1), /password/);
+  deepEqual([w.mark(), w.json().packs.team.from, w.json().projects.shop.remote], [clean, clean, clean.replace('team', 'shop')]);
+  equal(w.lock().sources[clean], w.lock().sources[w.src] ?? first);
   equal(w.lock().origins.build.from, `${clean}@build`);
 });
 
@@ -762,6 +769,120 @@ test('a hidden file stays hidden in a version, under a new name, after a step ba
   equal(w.data(['save']).dirty.length, 0);
 });
 
+const said = /stay on this computer[^\n]*skills\/lint\/notes\.txt/;
+test('a hidden file does not come to a version of the skill, to its public text or through a merge by hand', t => {
+  const w = team(t, { library: 'own' });
+  const r = w.remote();
+  const text = (...lines) => `${['one', 'two', 'three', 'four', 'five', 'six', 'seven'].map(l => lines.find(([was]) => was === l)?.[1] ?? l).join('\n')}`;
+  const at = secluded(w, () => fs.rmSync(path.join(w.at(w.shop, 'lint'), 'notes.txt')));
+  skill(at, text());
+  commit(w.shop);
+  w.skl(['sync', '--apply']);
+  const quiet = () => {
+    const { files, notes } = plan(w, r);
+    ok(files.includes('skills/lint/open.md') && !files.some(f => f.includes('notes')), files.join());
+    match(notes.join('\n'), /stay on this computer[^\n]*notes\.txt/);
+  };
+  for (const to of ['public', 'hub']) w.skl(['variant', 'lint', to, '--apply']);
+  for (const key of ['lint@public', 'lint@hub']) skill(path.join(w.lib, 'skills', key), text(['seven', key]));
+  // The file appears in the project later, with an edit that goes to all versions.
+  exclude(w.shop, 'notes.txt');
+  write(path.join(at, 'notes.txt'), NOTE);
+  skill(at, text(['one', 'ONE']));
+  commit(w.shop);
+  w.skl(['sync', '--apply']);
+  w.skl(['update']);
+  w.skl(['update', '--apply']);
+  match(w.library('lint@public'), /ONE[\s\S]*lint@public/);
+  ok(exists(path.join(w.lib, 'skills/lint@public/notes.txt')));
+  quiet();
+  w.skl(['pack', 'drop', 'team', 'lint', '--apply']);
+  w.skl(['pack', 'add', 'team', 'lint@hub', '--apply']);
+  fs.rmSync(path.join(w.lib, 'skills/lint@public'), { recursive: true });
+  quiet();
+});
+
+test('a text merged by hand keeps what Git hid in the project', t => {
+  const w = team(t);
+  const r = w.remote();
+  const at = secluded(w, dir => fs.rmSync(path.join(dir, 'notes.txt')));
+  exclude(w.shop, 'notes.txt');
+  write(path.join(at, 'notes.txt'), NOTE);
+  w.edit(w.shop, 'lint', 'here');
+  skill(path.join(w.lib, 'skills/lint'), 'there');
+  w.skl(['settle', 'shop', 'lint', '--keep', 'all', '--apply'], 2);
+  skill(path.join(w.config, 'merge/lint/skill'), 'both');
+  w.skl(['resolve', 'lint', '--apply']);
+  match(w.library('lint'), /both/);
+  const { files, notes } = plan(w, r);
+  ok(!files.some(f => f.includes('notes')), files.join());
+  match(notes.join('\n'), said);
+});
+
+test('a file is hidden also where the project ignores all its skills, where the skill has a Git of its own and where its rule stays behind', t => {
+  const rules = (w, text) => write(path.join(w.shop, '.gitignore'), text);
+  const ways = {
+    'all skills and the file': (at, w) => (rules(w, '.agents/\n'), exclude(w.shop, 'notes.txt')),
+    'all skills by stars': (at, w) => rules(w, 'notes.txt\n.agents/skills/*/**\n'),
+    'a Git of the skill and a rule of the project': (at, w) => (repository(at), rules(w, 'notes.txt\n')),
+    'only what is named is open': (at, w) => rules(w, '.agents/skills/lint/*\n!SKILL.md\n!open.md\n'),
+  };
+  for (const [name, hide] of Object.entries(ways)) {
+    const w = team(t);
+    secluded(w, at => hide(at, w));
+    const { files, notes } = plan(w, w.remote());
+    ok(files.includes('skills/lint/open.md') && !files.some(f => f.includes('notes')), `${name}: ${files.join()}`);
+    match(notes.join('\n'), said, name);
+  }
+  // A folder of the person's: its .gitignore is not a part of the skill and is not taken.
+  const w = team(t, { library: 'own' });
+  const from = repository(path.join(w.root, 'work/my-lint'));
+  write(path.join(from, 'SKILL.md'), '---\nname: lint\ndescription: Skill lint\n---\nlint\n');
+  write(path.join(from, '.gitignore'), 'scripts/notes.txt\n');
+  for (const file of ['notes.txt', 'run.js']) write(path.join(from, 'scripts', file), NOTE.slice(0, 5));
+  match(w.skl(['adopt', from, '--apply']), /Git hides these files[^\n]*skills\/lint\/scripts\/notes\.txt/);
+  w.skl(['pack', 'add', 'team', 'lint', '--apply']);
+  deepEqual(plan(w, w.remote()).files.filter(f => /scripts/.test(f)), ['skills/lint/scripts/run.js']);
+});
+
+test('a file that an earlier version has taken in spite of Git is asked about before it goes out, and an open one stays in the pack', t => {
+  const w = team(t);
+  const r = w.remote();
+  const at = secluded(w, () => exclude(w.shop, 'notes.txt'));
+  write(path.join(w.lib, 'skills.lock.json'), JSON.stringify({ ...w.lock(), hidden: undefined }));
+  const [found, ...more] = plan(w, r, 1).findings.filter(f => f.rule === 'secluded');
+  deepEqual([found.at, more.length], ['skills/lint/notes.txt', 0]);
+  match(found.text, /in shop[^\n]*"hidden": \{ "skills\/lint": \["notes\.txt"\] \}/);
+  const lock = w.lock();
+  write(path.join(w.lib, 'skills.lock.json'), JSON.stringify({ ...lock, hidden: { 'skills/lint': ['notes.txt'] } }));
+  ok(!plan(w, r).files.includes('skills/lint/notes.txt'));
+  // "!" – for everybody after all, and then nobody asks.
+  write(path.join(w.lib, 'skills.lock.json'), JSON.stringify({ ...lock, hidden: { 'skills/lint': ['!notes.txt', 'notes.txt'] } }));
+  ok(plan(w, r).files.includes('skills/lint/notes.txt'));
+  w.pub('--to', r.to, '--apply');
+  // The next edit of a file that is public already goes there too.
+  write(path.join(at, 'notes.txt'), 'another note');
+  w.edit(w.shop, 'lint', 'lint v2');
+  w.skl(['sync', '--apply']);
+  w.pub('--apply');
+  match(r.read('skills/lint/notes.txt'), /another note/);
+});
+
+test('thousands of hidden files are written down as one folder, and the library is saved without them', t => {
+  const w = team(t, { library: 'own' });
+  commit(w.lib);
+  secluded(w, at => {
+    write(path.join(at, 'scripts/run.js'), 'x');
+    for (let i = 0; i < 30; i++) write(path.join(at, `scripts/node_modules/a/${i}.js`), 'x');
+    exclude(w.shop, 'node_modules/\nnotes.txt');
+  });
+  deepEqual([...w.lock().hidden['skills/lint']], ['notes.txt', 'scripts/node_modules/']);
+  w.skl(['save', '--apply']);
+  const saved = git(w.lib, 'ls-files', 'skills/lint').split('\n');
+  deepEqual(saved, ['skills/lint/SKILL.md', 'skills/lint/open.md', 'skills/lint/scripts/run.js']);
+  equal(w.data(['save']).dirty.length, 0);
+});
+
 test('a rule about one place of the library follows the skill to its new name', t => {
   const w = team(t, { library: 'own' });
   const r = w.remote();
@@ -786,6 +907,7 @@ test('only what is hidden there is held back: not the whole skill, not a file th
   deepEqual(plan(w, r).files.filter(f => f.includes('lint')), ['skills/lint/.gitignore', 'skills/lint/SKILL.md', 'skills/lint/open.md']);
   // The person has taken the rule away: the file goes.
   write(path.join(w.lib, 'skills/lint/.gitignore'), '# nothing\n');
+  w.skl(['sync', '--apply']);
   ok(plan(w, r).files.includes('skills/lint/notes.txt'));
   // The copy in the project is hidden by a rule about folders called dist, the library has the same file open.
   write(path.join(w.shop, '.gitignore'), 'dist/\n');
@@ -795,7 +917,9 @@ test('only what is hidden there is held back: not the whole skill, not a file th
   w.edit(w.shop, 'lint', 'lint v2');
   w.skl(['settle', 'shop', 'lint', '--keep', 'mine', '--apply']);
   match(w.library('lint'), /lint v2/);
-  const { files } = plan(w, r);
+  // Who made that file first is not known any more, so it is asked about before it goes out for the first time.
+  const { files, findings } = plan(w, r, 1);
+  deepEqual(findings.map(f => [f.rule, f.at]), [['secluded', 'skills/lint/dist/run.js']]);
   ok(files.includes('skills/lint/dist/run.js') && !files.includes('skills/lint/dist/own.js'), files.join());
 });
 
@@ -819,7 +943,10 @@ test('a skill that somebody has put into the library by hand is asked about once
   deepEqual(by('red'), [['author', 'skills/red/SKILL.md']]);
   w.pub('--to', r.to, '--accept', '--apply');
   ok(r.list().includes('skills/red/SKILL.md'));
-  // Another text and another address: the answer holds.
+  // Another text and another address: the answer holds, also when the publication is taken back.
+  w.skl(['undo', '--apply']);
+  deepEqual(w.data(['pack', 'publish', 'team', '--to', r.to]).findings, []);
+  w.pub('--to', r.to, '--apply');
   skill(path.join(w.lib, 'skills/red'), 'Red, green, then clean.');
   w.pub('--apply');
   w.skl(['pack', 'new', 'second', 'red', '--when', 'x', '--apply']);
@@ -829,6 +956,18 @@ test('a skill that somebody has put into the library by hand is asked about once
   skill(path.join(w.lib, 'skills/red'), 'Another one.');
   w.skl(['pack', 'add', 'team', 'red', '--apply']);
   deepEqual(by('red'), [['author', 'skills/red/SKILL.md']]);
+});
+
+test('a library that no command has written yet is not asked about, a folder put there later is', t => {
+  const w = team(t);
+  write(path.join(w.lib, 'skills.lock.json'), JSON.stringify({ ...w.lock(), versions: {} }));
+  const by = code => plan(w, w.remote(), code).findings.map(f => f.what);
+  deepEqual(by(0), []);
+  w.skl(['new', 'lint', '--when', 'code is written', '--apply']);
+  deepEqual(by(0), []);
+  skill(path.join(w.lib, 'skills/tdd'), 'Red, then green.');
+  w.skl(['pack', 'add', 'team', 'tdd', '--apply']);
+  deepEqual(by(1), ['tdd']);
 });
 
 test('a skill that went out before the program began to ask is not asked about', t => {
