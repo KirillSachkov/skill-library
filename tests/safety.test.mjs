@@ -604,7 +604,7 @@ test('.env and what the own Git of a skill ignores never go, also without a Git 
   write(path.join(w.lib, 'skills/test/.env'), 'x');
   const { files, notes } = plan(w, r);
   deepEqual(files.filter(f => /env|cache/.test(f)), ['skills/wiki/.env.example']);
-  match(notes.join('\n'), /stay on this computer[^\n]*skills\/wiki\/\.env, skills\/wiki\/\.env\.local, skills\/wiki\/cache\/page\.html, skills\/wiki\/sub\/\.env\.production, skills\/test\/\.env/);
+  match(notes.join('\n'), /do not go to the pack[^\n]*skills\/wiki\/\.env, skills\/wiki\/\.env\.local, skills\/wiki\/cache\/page\.html, skills\/wiki\/sub\/\.env\.production, skills\/test\/\.env/);
   w.pub('--to', r.to, '--apply');
   // Another computer has none of them and agrees that the pack is fresh.
   for (const file of ['.env', '.env.local', 'cache', 'sub']) fs.rmSync(path.join(at, file), { recursive: true });

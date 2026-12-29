@@ -147,7 +147,7 @@ export function build(pack, { to, author, isPublic = () => false }) {
   const folders = [...(mine ? [[mine, `${PACKS}/${pack}`]] : []), ...skills.map(s => [sourceDir(s.key), `${OWN}/${s.key}`])];
   const left = folders.flatMap(([from, place]) => staying(from, place).map(f => [f, notesOf(place)(f.slice(place.length + 1))]));
   const [listed, ignored] = [true, false].map(is => left.filter(([, byList]) => byList === is).map(([f]) => f));
-  if (ignored.length) notes.push(L(`These files stay on this computer, because Git ignores them or because they hold keys, like .env: ${named(ignored)}`, `Эти файлы останутся на этом компьютере: их не берёт Git, или в них лежат ключи, как в .env: ${named(ignored)}`));
+  if (ignored.length) notes.push(L(`These files do not go to the pack, because Git ignores them or because they hold keys, like .env: ${named(ignored)}`, `Эти файлы не идут в пак: их не берёт Git, или в них лежат ключи, как в .env: ${named(ignored)}`));
   if (listed.length) notes.push(L(`These files are not published, because Git hides them where the skill comes from: ${named(listed)}. They are listed in "hidden" of skills.lock.json. If such a file is for everybody, write "!" before its name there`, `Эти файлы не публикуются: Git скрывает их там, откуда пришёл скилл: ${named(listed)}. Они перечислены в "hidden" файла skills.lock.json. Если такой файл можно всем, поставь там перед его именем "!"`));
   const who = personal({ to, author, names: [pack, ...names], sources: skills.map(s => s.source).filter(s => s && !holdsPassword(s)) });
   const blind = lookAll({ dir, places, drawn, published: new Map([...texts].map(([name, text]) => [name, shownBy(text, who)])), mine, pack, skills, find }, who);

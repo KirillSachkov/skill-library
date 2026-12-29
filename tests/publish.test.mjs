@@ -316,14 +316,14 @@ test('characters that nobody sees are shown by their codes', t => {
   doesNotMatch(out, /[\u202E\u200B]/);
 });
 
-test('files that Git of the library ignores stay on this computer, and the plan says so', t => {
+test('files that Git of the library ignores do not go to the pack, and the plan says so', t => {
   const w = team(t, { library: 'own' });
   const r = w.remote();
   write(path.join(w.lib, '.gitignore'), '.env\ncache/\n');
   write(path.join(w.lib, 'skills/wiki/.env'), 'write to alice@corp.io');
   write(path.join(w.lib, 'skills/wiki/cache/page.html'), 'x');
   write(path.join(w.lib, 'packs/team/cache/big.png'), 'x');
-  match(w.pub('--to', r.to), /stay on this computer[^\n]*: packs\/team\/cache\/big\.png, skills\/wiki\/\.env, skills\/wiki\/cache\/page\.html/);
+  match(w.pub('--to', r.to), /do not go to the pack[^\n]*: packs\/team\/cache\/big\.png, skills\/wiki\/\.env, skills\/wiki\/cache\/page\.html/);
   w.pub('--to', r.to, '--apply');
   ok(!r.list().some(f => /env|cache/.test(f)));
   // Whatever happens to them, the public copy is not behind.
