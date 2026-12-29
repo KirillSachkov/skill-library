@@ -191,6 +191,11 @@ function twoComputers(t, { before = () => {}, ...options } = {}) {
   const on = who => (w.env = () => ({ ...env(), SKL_HOME: who.user, SKL_CONFIG_DIR: who.config, SKL_CACHE_DIR: path.join(who.config, 'cache') }));
   on(second);
   w.skl(['connect', `file://${hub}`, '--agents', 'codex,claude-code', '--projects', path.join(w.root, 'two'), '--apply']);
+  // Git on Windows brings no links. They are made here, and the mark stays as the first computer has written it.
+  if (process.platform === 'win32' && options.file === '.env') {
+    w.skl(['sync', '--apply']);
+    git(second.shop, 'checkout', '--', '.agents/skills.lock.json');
+  }
   return { w, second, on, hub };
 }
 // The library keeps .env on the first computer only, and its repository has everything else.
