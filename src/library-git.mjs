@@ -6,7 +6,7 @@ import { config, isFlat, LIB, rootOf } from './config.mjs';
 import { fail } from './errors.mjs';
 import { inside, writeJson } from './files.mjs';
 import { L } from './lang.mjs';
-import { OWN, PACKS } from './store.mjs';
+import { OWN, PACKS, unsaved } from './store.mjs';
 import { git, outrun } from './sources.mjs';
 
 // What belongs to a library. In its own repository files that are already in Git are saved too;
@@ -26,6 +26,7 @@ export function state() {
     const mine = parts();
     const ours = f => mine.some(p => f === p || f.startsWith(`${p}/`));
     const [first, ...dirty] = git(['-c', 'core.quotePath=false', 'status', '--porcelain', '--branch', '-uall', '--', ...(own ? ['.'] : mine)], LIB).split('\n').filter(Boolean);
+    const hidden = own ? unsaved() : () => false;
     const far = word => Number(first.match(new RegExp(`${word} (\\d+)`))?.[1] ?? 0);
     return {
       own,
@@ -34,7 +35,7 @@ export function state() {
       remote: first.includes('...'),
       ahead: far('ahead'),
       behind: far('behind'),
-      dirty: dirty.filter(l => !l.startsWith('??') || ours(l.slice(3).replace(/^"|"$/g, ''))).map(l => l.slice(3)),
+      dirty: dirty.filter(l => !l.startsWith('??') || (ours(l.slice(3).replace(/^"|"$/g, '')) && !hidden(l.slice(3).replace(/^"|"$/g, '')))).map(l => l.slice(3)),
     };
   } catch {
     return null;
@@ -87,7 +88,7 @@ function joined(base, ours, theirs) {
     for (const key of [...new Set([...Object.keys(o ?? {}), ...Object.keys(t ?? {})])].sort()) {
       const [was, mine, other] = [b?.[key], o?.[key], t?.[key]].map(v => JSON.stringify(v));
       const both = mine && other && mine !== was && other !== was;
-      const value = group === 'versions' && mine && other ? [...new Set([...o[key], ...t[key]])] : group === 'published' && both ? newer(o[key], t[key]) : mine === was ? t?.[key] : o?.[key];
+      const value = ['versions', 'hidden'].includes(group) && mine && other ? [...new Set([...o[key], ...t[key]])] : group === 'published' && both ? newer(o[key], t[key]) : mine === was ? t?.[key] : o?.[key];
       if (value !== undefined) all[group][key] = value;
     }
   }
@@ -109,7 +110,7 @@ export function save(message) {
   const now = separate();
   if (now.dirty.length) {
     git(['add', '-u'], LIB);
-    git(['add', '--', ...parts().filter(p => fs.existsSync(path.join(LIB, p)))], LIB);
+    git(['add', '--', ...parts().filter(p => fs.existsSync(path.join(LIB, p))), ...unsaved().names.map(f => `:(exclude,literal)${f.replace(/\/$/, '')}`)], LIB);
     git(['commit', '-q', '-m', message], LIB);
   }
   if (now.remote)

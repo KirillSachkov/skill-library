@@ -130,6 +130,34 @@ test('a skill travels: project → library → two projects → global → back'
   w.skl(['status', '--check']);
 });
 
+test('a skill with links that lead nowhere or out of its folder is adopted, and the links are named', t => {
+  const w = world(t);
+  const at = w.at(w.shop, 'lint');
+  skill(at, 'lint v1');
+  write(path.join(w.shop, 'docs/style.md'), 'x');
+  try {
+    fs.symlinkSync('../gone.md', path.join(at, 'old.md'));
+    fs.symlinkSync('../../../docs', path.join(at, 'docs'));
+  } catch {
+    return t.skip('no links on this computer');
+  }
+  const said = w.skl(['adopt', 'shop', 'lint']);
+  match(said, /Links that lead nowhere, correct them or delete them:\n +old\.md → \.\.[\\/]gone\.md/);
+  match(said, /lead outside the skill folder[\s\S]*docs → /);
+  w.skl(['adopt', 'shop', 'lint', '--apply']);
+  match(w.library('lint'), /lint v1/);
+  match(w.skl(['status', 'shop']), /lint +ok/);
+  // A merge of two texts with such a link comes to its end too.
+  w.skl(['variant', 'lint', 'shop', '--apply']);
+  skill(path.join(w.lib, 'skills/lint@shop'), 'lint of the shop');
+  skill(path.join(w.lib, 'skills/lint'), 'lint of all');
+  w.skl(['update']);
+  w.skl(['update', '--apply'], 1);
+  skill(path.join(w.config, 'merge/lint@shop/skill'), 'both');
+  w.skl(['resolve', 'lint@shop', '--apply']);
+  match(w.library('lint@shop'), /both/);
+});
+
 test('a global change leaves other pending work in projects for their own sync', t => {
   const w = world(t);
   w.ready();

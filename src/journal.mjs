@@ -67,10 +67,11 @@ function alive(pid) {
 
 // --- What a decision may change
 
-const GROUPS = { config: ['packs', 'projects', 'needs', 'only', 'sources'], lock: ['sources', 'before', 'skipped', 'accepted', 'origins', 'authors', 'doubts', 'opened'] };
+const GROUPS = { config: ['packs', 'projects', 'needs', 'only', 'sources'], lock: ['sources', 'before', 'skipped', 'accepted', 'origins', 'authors', 'doubts', 'byHand', 'hidden', 'opened'] };
 const WHOLE = ['global'];
 // What a repository has got does not wait for undo: such a record comes back only when no sending has changed it since.
-const isFact = key => key.startsWith('lock/opened/');
+// Neither do the names of files that must not leave: the text may come back without the Git that hid them.
+const isFact = key => /^lock\/(opened|hidden)\//.test(key);
 const files = () => ({ config, lock });
 
 // Settings by their keys, the text of every skill and the files of every published pack by their fingerprints.
@@ -86,10 +87,13 @@ function snapshot() {
 }
 
 function put(key, text) {
-  const value = text === undefined ? undefined : JSON.parse(text);
+  let value = text === undefined ? undefined : JSON.parse(text);
   const [file, group, ...rest] = key.split('/');
   if (file === 'skill') return stage(group, value === undefined ? null : (version(group, value) ?? fail(L(`The earlier text of ${group} is not kept any more`, `Прежний текст ${group} уже не сохранился`))));
   if (file === 'pack') return stagePack(group, value === undefined ? null : (packVersion(group, value) ?? fail(L(`The earlier files of the pack ${group} are not kept any more`, `Прежние файлы пака ${group} уже не сохранились`))));
+  // Names are only added here; the skill itself takes them away when it goes, see stage().
+  if (group === 'hidden') value = [...new Set([...(lock.hidden?.[rest.join('/')] ?? []), ...(value ?? [])])];
+  if (group === 'hidden' && !value.length) return;
   const owner = rest.length ? (files()[file][group] ??= bare()) : files()[file];
   const name = rest.length ? rest.join('/') : group;
   if (value === undefined) delete owner[name];

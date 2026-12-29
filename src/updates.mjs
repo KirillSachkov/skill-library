@@ -12,7 +12,7 @@ import { recordedAddress } from './packs.mjs';
 import { isCalled } from './safe.mjs';
 import { open as findings } from './scan.mjs';
 import { fetchSource, head, reason, skillsIn, withNotices } from './sources.mjs';
-import { current, draft, has, keys, merge, openClash, sourceDir, stage, version } from './store.mjs';
+import { current, draft, has, keys, merge, openClash, remember, sourceDir, stage, version } from './store.mjs';
 import { msg } from './texts.mjs';
 
 const FILE = path.join(DEVICE_DIR, 'updates.json');
@@ -56,9 +56,9 @@ export function look(only, back) {
   }
   for (const key of Object.keys(list)) if (list[key].common && (!only || key === only)) delete list[key];
   for (const { key, from, base } of versions) {
+    // When the text it started from is not kept any more, the version is compared with the common skill whole.
     const before = version(from, base);
-    if (!before) continue;
-    list[key] = { common: from, from: base, to: current(from), at: new Date().toISOString(), added: [], skills: [{ ref: key, name: key, patch: patch(before, sourceDir(from)), findings: [], ...join(key, before, sourceDir(from)) }] };
+    list[key] = { common: from, from: base, to: current(from), ...(!before && { lost: true }), at: new Date().toISOString(), added: [], skills: [{ ref: key, name: key, patch: patch(before ?? sourceDir(key), sourceDir(from)), findings: [], ...join(key, before, sourceDir(from)) }] };
   }
   save(list);
   const seen = shown();
@@ -67,7 +67,7 @@ export function look(only, back) {
 
 // Whether the person has edited the skill and whether both changes fit together.
 function join(key, before, after) {
-  if (hash(before) === current(key)) return { edited: false, clash: [] };
+  if (before && hash(before) === current(key)) return { edited: false, clash: [] };
   return { edited: true, clash: merge(key, before, sourceDir(key), after).clash };
 }
 
@@ -124,14 +124,18 @@ export function accept(only, all) {
   const clash = [];
   const packs = [];
   const bring = (key, before, after, origin) => {
-    const merged = hash(before) === current(key) ? { dir: after, clash: [] } : merge(key, before, sourceDir(key), after, [L('library', 'библиотека'), L('new', 'новое')]);
+    const merged = before && hash(before) === current(key) ? { dir: after, clash: [] } : merge(key, before, sourceDir(key), after, [L('library', 'библиотека'), L('new', 'новое')]);
     if (merged.clash.length) return clash.push({ key, files: merged.clash, dir: openClash(key, merged, { origin }) });
     if (hash(merged.dir) !== current(key)) stage(key, draft(key, merged.dir));
     lock.origins[key] = origin;
   };
   for (const id of ids) {
     const { to, common, from } = list[id];
-    if (common) bring(id, version(common, from), sourceDir(common), { from: common, base: to });
+    if (common) {
+      // The next edit of the common skill is told by this text, and nobody else may keep it.
+      remember(common, to, sourceDir(common));
+      bring(id, version(common, from), sourceDir(common), { from: common, base: to });
+    }
     else {
       for (const { key, name, commit, from: at } of skillsOf(id)) {
         let after;

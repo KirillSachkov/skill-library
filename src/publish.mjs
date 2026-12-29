@@ -9,6 +9,7 @@
 // next – the record that was on its way when the answer has not come.
 import fs from 'node:fs';
 import path from 'node:path';
+import { ownWork } from './authors.mjs';
 import { CACHE_DIR, config, LIB, lock, saveLock, short } from './config.mjs';
 import { fail } from './errors.mjs';
 import { digest, temporaryDir } from './files.mjs';
@@ -73,16 +74,38 @@ export function standing(own) {
   });
 }
 
-// Addresses in skills.json that hold a password, with the way to take it out: [{ pack, field, text }]. Everything else works meanwhile.
-const cure = (pack, to) =>
-  L(`The address of the pack ${pack} holds a password or a token, nothing goes there. Name it without one: skl pack publish ${pack} --to ${withoutUser(to)}. Or stop publishing: skl pack publish ${pack} --off --apply. Git keeps the password itself, and this one has to be replaced: it stands in the history of the library`, `В адресе пака ${pack} стоит пароль или токен, туда ничего не уйдёт. Назови адрес без него: skl pack publish ${pack} --to ${withoutUser(to)}. Или перестань публиковать: skl pack publish ${pack} --off --apply. Пароль хранит сам Git, а этот нужно сменить: он остался в истории библиотеки`);
-export const cures = () =>
-  Object.entries(config.packs).flatMap(([pack, { publish, from }]) => [
-    ...(publish && holdsPassword(publish) ? [{ pack, field: 'publish', text: cure(pack, publish) }] : []),
-    ...(from && holdsPassword(from)
-      ? [{ pack, field: 'from', text: L(`The address the pack ${pack} came from holds a password or a token. In ${short(path.join(LIB, 'skills.json'))} write it without: "from": "${withoutUser(from)}". Git keeps the password itself, and this one has to be replaced: it stands in the history of the library`, `В адресе, откуда пришёл пак ${pack}, стоит пароль или токен. В файле ${short(path.join(LIB, 'skills.json'))} запиши его без пароля: "from": "${withoutUser(from)}". Пароль хранит сам Git, а этот нужно сменить: он остался в истории библиотеки`) }]
-      : []),
-  ]);
+// Written addresses that hold a password, with the way to take it out: [{ pack, field, address, what, fix, text }]. Everything else works meanwhile.
+// fix: a command, or what to write in the file. text: both, and what to do with the password itself.
+const leaked = () => L('Git keeps the password itself, and this one has to be replaced: it stands in the history of the library', 'Пароль хранит сам Git, а этот нужно сменить: он остался в истории библиотеки');
+const cure = ({ what, fix, also, ...about }) => ({ ...about, what, fix, text: `${what}. ${fix}. ${also ? `${also}. ` : ''}${leaked()}` });
+const cureMark = (pack, to) =>
+  cure({
+    pack, field: 'publish', address: to,
+    what: L(`The address of the pack ${pack} holds a password or a token, nothing goes there: ${to}`, `В адресе пака ${pack} стоит пароль или токен, туда ничего не уйдёт: ${to}`),
+    fix: `skl pack publish ${pack} --to ${withoutUser(to)}`,
+    also: L(`Or stop publishing: skl pack publish ${pack} --off --apply`, `Или перестань публиковать: skl pack publish ${pack} --off --apply`),
+  });
+const cureFrom = (pack, from) =>
+  cure({
+    pack, field: 'from', address: from,
+    what: L(`The address the pack ${pack} came from holds a password or a token: ${from}`, `В адресе, откуда пришёл пак ${pack}, стоит пароль или токен: ${from}`),
+    fix: L(`In ${short(path.join(LIB, 'skills.json'))} write it without: "from": "${withoutUser(from)}"`, `В файле ${short(path.join(LIB, 'skills.json'))} запиши его без пароля: "from": "${withoutUser(from)}"`),
+  });
+const cureLock = address =>
+  cure({
+    pack: null, field: 'lock', address,
+    what: L(`An address in skills.lock.json holds a password or a token: ${address}`, `В skills.lock.json записан адрес с паролем или токеном: ${address}`),
+    fix: L(`In ${short(path.join(LIB, 'skills.lock.json'))} write everywhere in its place: ${withoutUser(address)}`, `В файле ${short(path.join(LIB, 'skills.lock.json'))} везде запиши вместо него: ${withoutUser(address)}`),
+  });
+const lockAddresses = () => {
+  const { sources, before, published: sent, opened, origins, authors, doubts } = lock;
+  const named = [...Object.keys(opened ?? {}), ...Object.values(origins).map(o => o.from), ...Object.values(authors ?? {}), ...Object.values(doubts ?? {})].map(from => from.slice(0, from.lastIndexOf('@')));
+  return [...new Set([...[sources, before, sent].flatMap(group => Object.keys(group ?? {})), ...named])].filter(holdsPassword);
+};
+export const cures = () => [
+  ...Object.entries(config.packs).flatMap(([pack, { publish, from }]) => [...(publish && holdsPassword(publish) ? [cureMark(pack, publish)] : []), ...(from && holdsPassword(from) ? [cureFrom(pack, from)] : [])]),
+  ...lockAddresses().map(cureLock),
+];
 
 // After a step back: the marks that went, and the packs whose public copy now differs from the library.
 export function remains({ changes }) {
@@ -105,7 +128,7 @@ export function remains({ changes }) {
 export function destination(pack, named) {
   const had = config.packs[pack].publish;
   if (!named && !had) fail(L(`Say where to publish the pack: skl pack publish ${pack} --to owner/repo`, `Скажи, куда публиковать пак: skl pack publish ${pack} --to владелец/репозиторий`));
-  if (!named && holdsPassword(had)) fail(cure(pack, had), 'password');
+  if (!named && holdsPassword(had)) fail(cureMark(pack, had).text, 'password');
   const { source, folder } = named ? readAddress(named) : { source: had };
   if (folder) fail(L('A pack goes to a repository, not to a folder: --to owner/repo', 'Пак уходит в репозиторий, а не в папку: --to владелец/репозиторий'));
   const to = [had, ...Object.keys(lock.published ?? {})].find(k => k && !holdsPassword(k) && same(k, source)) ?? source;
@@ -272,6 +295,7 @@ export function prepare(pack, to, { hidden = false, consent = [], author = ident
   if (agreed.length) {
     accept(to, agreed);
     for (const f of agreed) f.accepted = true;
+    for (const s of skills) if (agreed.some(f => f.rule === 'author' && f.file === `${OWN}/${s.name}/SKILL.md`)) ownWork(s.key);
   }
 
   // The index begins with the present files, so that Windows keeps their right to be run.
@@ -308,7 +332,7 @@ export function prepare(pack, to, { hidden = false, consent = [], author = ident
     empty: !repo.head,
     branch: repo.branch,
     author,
-    skills: skills.map(({ name, key, from, source, license, doubt = null }) => ({ name, key, from, source, license, doubt })),
+    skills: skills.map(({ name, key, from, source, license, doubt = null, unknown = false }) => ({ name, key, from, source, license, doubt, unknown })),
     files,
     changes,
     message,

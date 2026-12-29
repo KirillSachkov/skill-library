@@ -15,7 +15,7 @@ import { packItem, validate } from './packs.mjs';
 import { accept, scan } from './scan.mjs';
 import { setManual } from './skill-file.mjs';
 import { plainUrl, remoteOf, url, withNotices } from './sources.mjs';
-import { current, draft, freeKey, has, OWN, remember, stage, writeStaged } from './store.mjs';
+import { current, draft, freeKey, has, keys as allKeys, OWN, remember, stage, writeStaged } from './store.mjs';
 
 // 1 and 2 → 3: only the records and the name of a folder.
 export function migrate(lib) {
@@ -198,6 +198,9 @@ export function keepEverything(lib, old) {
   for (const key of ['needs', 'only']) if (!Object.keys(config[key]).length) delete config[key];
   validate();
   writeStaged();
+  // The former records do not say how a skill came, so nobody is asked about those that are here already.
+  for (const key of allKeys()) remember(key, current(key));
+  delete lock.byHand;
   saveConfig();
   saveLock();
 }

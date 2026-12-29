@@ -45,12 +45,12 @@ export const tab = (t, id, label, on, press, n = null) =>
   still(h_flex().id(id).h(36).gap(5).flex_none().items_center().border_b(2).border_color(on ? t.foreground : '#00000000').text_color(on ? t.foreground : t.muted).cursor_pointer()).when(on, x => x.font_medium())
     .hover(s => s.text_color(t.foreground)).on_click(pressed(press)).child(label).children(n == null ? [] : [div().text_size(12).text_color(t.dim).child(String(n))]);
 
-// One of several: [[key, label]], the picked one is raised.
+// One of several: [[key, label]], the picked one is raised. A label longer than the line goes on in the next one.
 export const segments = (t, id, options, value, pick) =>
-  h_flex().flex_wrap().p(2).gap(1).rounded(8).bg(t.hover).children(options.map(([key, label]) => {
+  h_flex().max_w_full().flex_wrap().p(2).gap(1).rounded(8).bg(t.hover).children(options.map(([key, label]) => {
     const on = key === value;
-    return still(h_flex().id(`${id}-${key}`).h(22).px(8).items_center().rounded(6).text_size(12).cursor_pointer()).text_color(on ? t.foreground : t.muted).when(on, x => x.bg(t.background).font_medium())
-      .hover(s => s.text_color(t.foreground)).on_click(pressed(cx => pick(key, cx))).child(label);
+    return still(h_flex().id(`${id}-${key}`).min_h(22).max_w_full().px(8).py(2).items_center().rounded(6).text_size(12).cursor_pointer()).text_color(on ? t.foreground : t.muted).when(on, x => x.bg(t.background).font_medium())
+      .hover(s => s.text_color(t.foreground)).on_click(pressed(cx => pick(key, cx))).child(div().min_w(0).child(label));
   }));
 
 // Each needs an id of its own: two with one id pull the same knob to two places, and the window never rests.

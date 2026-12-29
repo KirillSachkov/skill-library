@@ -101,6 +101,31 @@ test('a version for one project before anything is edited', t => {
   equal(w.lock().origins['wiki@site'].from, 'wiki');
 });
 
+test('a version hears of every edit of the common skill, also when nothing was synced or saved between them', t => {
+  const w = both(t);
+  const common = text => skill(path.join(w.lib, 'skills/wiki'), text);
+  const take = () => (w.skl(['update', '--apply']), w.library('wiki@shop'));
+  w.skl(['variant', 'wiki', 'shop', '--apply']);
+  skill(path.join(w.lib, 'skills/wiki@shop'), changed(['seven', 'SEVEN']));
+  common(changed(['one', 'ONE']));
+  match(w.skl(['update']), /wiki@shop: wiki has changed/);
+  match(take(), /ONE[\s\S]*SEVEN/);
+  common(changed(['one', 'ONE'], ['three', 'THREE']));
+  match(w.skl(['update']), /wiki@shop: wiki has changed/);
+  match(take(), /ONE[\s\S]*THREE[\s\S]*SEVEN/);
+  // Another computer does not have the text it started from: both are compared whole, and a person finishes the text.
+  fs.rmSync(path.join(w.root, 'cache'), { recursive: true });
+  common(changed(['one', 'ONE'], ['three', '3']));
+  match(w.skl(['update']), /wiki@shop: wiki has changed\n +The text it was made from is not kept[\s\S]*you changed the same lines: SKILL\.md/);
+  w.skl(['update', '--apply'], 1);
+  const waits = path.join(w.config, 'merge/wiki@shop/skill/SKILL.md');
+  match(read(waits), /<{7}/);
+  write(waits, w.library('wiki@shop').replace('THREE', '3'));
+  w.skl(['resolve', 'wiki@shop', '--apply']);
+  match(w.library('wiki@shop'), /ONE[\s\S]*3[\s\S]*SEVEN/);
+  doesNotMatch(w.skl(['update']), /has changed/);
+});
+
 test("settle library: the library's text returns, the edit waits in the trash", t => {
   const w = both(t);
   w.edit(w.shop, 'wiki', 'mistake');
@@ -376,7 +401,8 @@ test('two computers saved different changes: pull joins them, a real clash is na
   match(w.library('wiki'), /ONE[\s\S]*SEVEN/);
   ok(exists(path.join(w.lib, 'skills/first')) && exists(path.join(w.lib, 'skills/second')));
   ok(w.lock().versions.first && w.lock().versions.second);
-  equal(w.lock().versions.wiki.length, 3);
+  // The text before the library, the first one, and one from each computer.
+  equal(w.lock().versions.wiki.length, 4);
   git(w.lib, 'push', '-q');
 
   git(other, 'pull', '-q');

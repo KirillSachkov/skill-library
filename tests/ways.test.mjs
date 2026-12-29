@@ -32,6 +32,7 @@ const WAYS = {
   versions: {
     set(w) {
       skill(path.join(w.lib, 'skills/wiki@shop'), 'v2');
+      w.made('wiki@shop');
       w.settings.packs.team.skills = ['wiki@shop', 'wiki', 'build', 'test'];
       w.save();
     },
@@ -123,6 +124,16 @@ const WAYS = {
     },
     commands: ['skl pack drop team checks --apply', 'skl get someone/skills@tdd', 'skl pack add team someone/skills@tdd --apply'],
     left: ['wiki', 'build', 'test', 'tdd'],
+  },
+  'author, by hand': {
+    set(w) {
+      author(w, 'someone/skills', 'tdd', LONG);
+      skill(path.join(w.lib, 'skills/tdd'), LONG);
+      w.skl(['pack', 'add', 'team', 'tdd', '--apply']);
+    },
+    put: { 'owner/repo@name': 'someone/skills@tdd' },
+    commands: ['skl pack drop team tdd --apply', 'skl get someone/skills@tdd', 'skl pack add team someone/skills@tdd --apply'],
+    left: ['wiki', 'build', 'test', 'tdd@someone'],
   },
   'author, a folder': {
     set(w) {

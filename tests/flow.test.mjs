@@ -2,7 +2,7 @@
 import test from 'node:test';
 import { assert, exists, FLOW, flowText, fs, path, read, skill, team, world, write } from './world.mjs';
 
-const { deepEqual, equal, match, ok } = assert;
+const { deepEqual, doesNotMatch, equal, match, ok } = assert;
 const copy = change => {
   const flow = structuredClone(FLOW);
   change(flow);
@@ -121,6 +121,54 @@ test('the order follows the skills of the pack: a rename, a removal, a skill tha
   deepEqual(skillsOf(w), [null, ['notes'], ['build'], null, ['notes', 'build'], null, ['notes'], null, null, ['notes']]);
   w.skl(['pack', 'rename', 'team', 'crew', '--apply']);
   ok(exists(path.join(w.lib, 'packs/crew/flow.json')) && !exists(path.join(w.lib, 'packs/team')));
+});
+
+test('skills of one step that were deleted come back in their order, whichever returns first', t => {
+  const w = team(t);
+  for (const name of ['lint', 'plan']) skill(path.join(w.lib, 'skills', name));
+  w.settings.packs.team.skills = ['wiki', 'build', 'lint', 'plan', 'test'];
+  w.save();
+  const all = ['wiki', 'build', 'lint', 'plan'];
+  w.flow(copy(f => (f.steps[1].skills = all)));
+  const turn = (gone, back) => {
+    for (const name of gone) w.skl(['remove', name, '--apply']);
+    for (const name of back) w.skl(['restore', name, '--apply']);
+    deepEqual(skillsOf(w)[1], all, `${gone} / ${back}`);
+  };
+  turn(['wiki', 'build'], ['wiki', 'build']);
+  turn(['wiki', 'build'], ['build', 'wiki']);
+  turn(['build', 'plan', 'wiki', 'lint'], ['lint', 'plan', 'wiki', 'build']);
+  // A neighbour that has stayed away does not matter.
+  for (const name of ['wiki', 'build', 'lint']) w.skl(['remove', name, '--apply']);
+  for (const name of ['lint', 'wiki']) w.skl(['restore', name, '--apply']);
+  deepEqual(skillsOf(w)[1], ['wiki', 'lint', 'plan']);
+});
+
+test('an order that is a link or belongs to a newer version stays as it is, and the plan says so', t => {
+  const w = team(t);
+  const file = path.join(w.lib, 'packs/team/flow.json');
+  const same = why => {
+    const before = read(file);
+    for (const args of [['remove', 'wiki'], ['rename', 'wiki', 'notes'], ['pack', 'drop', 'team', 'wiki']]) {
+      const plan = w.skl(args);
+      match(plan, new RegExp(`packs/team/flow\\.json stays as it is: ${why}[^\\n]*names wiki, correct it yourself`), args.join(' '));
+      doesNotMatch(plan, /follows the change/);
+    }
+    w.skl(['pack', 'drop', 'team', 'wiki', '--apply']);
+    equal(read(file), before);
+    w.skl(['undo', '--apply']);
+  };
+  w.flow({ ...FLOW, format: 2 });
+  same('it is written for a newer version');
+  const far = path.join(w.root, 'elsewhere.json');
+  write(far, flowText(FLOW));
+  fs.rmSync(file);
+  try {
+    fs.symlinkSync(far, file);
+  } catch {
+    return;
+  }
+  same('it is a link');
 });
 
 test('a description with a mistake does not stop a change of the pack', t => {
@@ -279,6 +327,18 @@ test('no card leaves the picture or runs into the next one, also with the longes
     }
     // The whole name is there, in as many lines as it takes.
     ok([...svg.matchAll(/data-skill="improve-codebase-architecture">(.*?)<\/g>/g)].every(([, chip]) => chip.replace(/<[^>]+>/g, '') === 'improve-codebase-architecture'));
+  }
+});
+
+test('a long name of a route without spaces is broken before the edge, also of the widest letters', t => {
+  const w = team(t);
+  // In the fonts of the window and of a browser these letters take a whole em, bold ones a little more.
+  const [size, left, right] = [13, 14, 346];
+  w.flow(copy(f => (f.routes[0].name = { en: 'W'.repeat(60), ru: 'Щ'.repeat(60) })));
+  for (const [lang, c] of [['en', 'W'], ['ru', 'Щ']]) {
+    const lines = [...draw(w, lang).matchAll(new RegExp(`<text x="${left}"[^>]*>(${c}+)`, 'g'))].map(m => m[1].length);
+    equal(lines.reduce((a, b) => a + b), 60);
+    ok(lines.every(n => left + n * size * 1.03 <= right), lines.join());
   }
 });
 

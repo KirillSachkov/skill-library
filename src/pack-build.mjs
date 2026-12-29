@@ -142,7 +142,8 @@ export function build(pack, { to, author }) {
 
   const some = (files, n = 8) => `${files.slice(0, n).map(visible).join(', ')}${files.length > n ? L(` and ${files.length - n} more`, ` и ещё ${files.length - n}`) : ''}`;
   const left = [...(mine ? staying(mine, `${PACKS}/${pack}`) : []), ...skills.flatMap(s => staying(sourceDir(s.key), `${OWN}/${s.key}`))];
-  if (left.length) notes.push(L(`These files stay on this computer, because Git ignores them or because they hold keys, like .env: ${some(left)}`, `Эти файлы останутся на этом компьютере: их не берёт Git, или в них лежат ключи, как в .env: ${some(left)}`));
+  const noted = left.some(f => Object.keys(lock.hidden ?? {}).some(at => f.startsWith(`${at}/`)));
+  if (left.length) notes.push(L(`These files stay on this computer, because Git ignores them or because they hold keys, like .env: ${some(left)}`, `Эти файлы останутся на этом компьютере: их не берёт Git, или в них лежат ключи, как в .env: ${some(left)}`) + (noted ? L('. What Git hid where the skill comes from is listed in "hidden" of skills.lock.json. If such a file is for everybody, take its name out of there', '. Скрытое от Git там, откуда пришёл скилл, перечислено в "hidden" файла skills.lock.json. Если такой файл можно всем, убери оттуда его имя') : ''));
   const who = personal({ to, author, names: [pack, ...names], sources: skills.map(s => s.source).filter(s => s && !holdsPassword(s)) });
   const blind = lookAll({ dir, places, drawn, published: new Map([...texts].map(([name, text]) => [name, shownBy(text, who)])), mine, pack, skills, find }, who);
   if (blind.length) notes.push(L(`The program does not look inside PDF, Office files, archives, pictures and other binary files. Look at them yourself: ${some(blind, 12)}`, `Внутрь PDF, файлов Office, архивов, картинок и других двоичных файлов программа не смотрит. Посмотри их сам: ${some(blind, 12)}`));
@@ -176,12 +177,13 @@ function place(m, { to, drop, dir, places, stop, find, notes, take }) {
     // By the person's word a skill from a folder is his own, and then the folder is named nowhere.
     const by = local ? { from: origin.from, sure: false } : claimed(key, to);
     if (by) {
-      const { source, name: theirName } = recordedAddress(by.from);
-      const open = isLocal(source) ? null : openAddress(source);
+      const { source, name: theirName } = by.from ? recordedAddress(by.from) : {};
+      const open = !source || isLocal(source) ? null : openAddress(source);
       const commands = take(m, open ? `${open}@${theirName}` : L('owner/repo@name', 'владелец/репозиторий@имя'));
-      find('author', `${at}/SKILL.md`, { text: open ? copiedText(key, by, commands) : localText(key, by.from, commands, local), what: by.from, print: by.from });
+      find('author', `${at}/SKILL.md`, { text: open ? copiedText(key, by, commands) : by.from ? localText(key, by.from, commands, local) : handText(key, commands), what: by.from ?? key, print: by.from ?? outgoingPrint(from, `${OWN}/${key}`) });
       if (open && by.sure) Object.assign(skill, { from: `${open}@${theirName}`, source: open });
       skill.doubt = by.sure ? null : open;
+      skill.unknown = !by.from;
     }
     // A license inside a skill of the person's own may mean that somebody else wrote it.
     const own = licensesIn(from);
@@ -219,6 +221,8 @@ const copiedText = (key, { from, sure }, commands) =>
   sure
     ? L(`${key} was copied from ${from}. Take it from the author: ${commands}. Or let it out if you may pass it on`, `${key} скопирован у ${from}. Возьми его у автора: ${commands}. Или выпусти, если его можно передавать другим`)
     : L(`Nobody knows who wrote ${key}: it is much like ${from} or was taken from a clone of that repository. If it is the same skill, take it from the author: ${commands}. If it is yours, or you may pass it on, let it out`, `Кто написал ${key}, неизвестно: он очень похож на ${from} или взят из копии этого репозитория. Если это тот же скилл, возьми его у автора: ${commands}. Если он твой или его можно передавать другим, выпусти`);
+const handText = (key, commands) =>
+  L(`Nobody knows who wrote ${key}: its folder was put into the library by hand. If it is yours, or you may pass it on, let it out, and this is not asked again. If somebody else wrote it, take it from the author's repository: ${commands}`, `Кто написал ${key}, неизвестно: его папку положили в библиотеку вручную. Если он твой или его можно передавать другим, выпусти, больше об этом спроса не будет. Если его написал другой, возьми скилл из репозитория автора: ${commands}`);
 const localText = (key, from, commands, itself) =>
   (itself ? L(`${key} came from a folder of this computer: ${from}`, `${key} пришёл из папки на этом компьютере: ${from}`) : L(`Nobody knows where ${key} came from, and its text is much like a skill from a folder of this computer: ${from}`, `Откуда взялся ${key}, неизвестно, а его текст очень похож на скилл из папки на этом компьютере: ${from}`)) +
   L(`. If it is yours, let it out: it goes as your own, and the folder is named nowhere. If somebody else wrote it, take it from the author's repository: ${commands}`, `. Если он твой, выпусти: он уйдёт как твой собственный, а папка не названа нигде. Если его написал другой, возьми скилл из репозитория автора: ${commands}`);

@@ -9,6 +9,7 @@ import { usage } from '../context.mjs';
 import { checkAgents, findAgents, unknownHere } from '../device.mjs';
 import { fail } from '../errors.mjs';
 import { bare, skillAt, temporaryDir } from '../files.mjs';
+import { aftermath } from '../flow.mjs';
 import * as foreign from '../foreign.mjs';
 import { PAST } from '../inspect.mjs';
 import { decide, exclusive, record } from '../journal.mjs';
@@ -97,11 +98,26 @@ export function change({ on, what, detail, goal, undo, names, concerns }, mutate
       for (const c of changes) if (c.key.startsWith('config/')) console.log(spoken(c));
       // The files of a pack that stays are changed here only by follow() and welcome() of src/flow.mjs.
       for (const { key, before, after } of changes) if (key.startsWith('pack/') && before && after) console.log(L(`packs/${key.slice(5)}/flow.json: the order of work follows the change`, `packs/${key.slice(5)}/flow.json: порядок работы меняется вслед`));
+      // An order that names a skill that has left or got another name, and that the program does not touch.
+      for (const { key, before, after } of changes) {
+        const [, pack] = key.match(/^config\/packs\/(.+)$/) ?? [];
+        if (!pack || !before || !after) continue;
+        const [was, now] = [before, after].map(text => new Set(JSON.parse(text).skills.map(nameOf)));
+        const told = aftermath(pack, [...was].filter(name => !now.has(name)));
+        if (told?.text) console.log(told.text);
+      }
+      sayHidden(changes.filter(c => c.key.startsWith('lock/hidden/') && c.after).flatMap(({ key, before, after }) => {
+        const had = before ? JSON.parse(before) : [];
+        return JSON.parse(after).filter(f => !had.includes(f)).map(f => `${key.slice('lock/hidden/'.length)}/${f}`);
+      }));
       if (away.length) console.log(L(`Leave their places, copies go to the trash: ${away.map(short).join(', ')}`, `Уйдут с места, копии в корзину: ${away.map(short).join(', ')}`));
       plan.say();
     },
   };
 }
+
+export const sayHidden = files => files.length && console.log(L(`Git hides these files where the skill comes from. The library remembers that and does not publish them: ${some(files)}`, `Эти файлы скрыты от Git там, откуда пришёл скилл. Библиотека это запомнит и не опубликует их: ${some(files)}`));
+const some = list => `${list.slice(0, 8).join(', ')}${list.length > 8 ? L(` and ${list.length - 8} more`, ` и ещё ${list.length - 8}`) : ''}`;
 
 // A new project is told in words, other changes of skills.json as they are written there.
 function spoken({ key, before, after }) {

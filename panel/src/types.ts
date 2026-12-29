@@ -53,7 +53,7 @@ export type PublicFinding = { rule: string; title: string; file: string; at: str
 // Everything that will become public, before it is sent. print: which plan the person has seen.
 export type Job = {
   pack: string; to: string; page: string; create: boolean; visibility: string | null; readers: string; signed: string; empty: boolean; author: { name: string; email: string };
-  skills: { name: string; key: string; source: string | null; license: string | null; doubt: string | null }[]; files: string[]; changes: { file: string; change: 'added' | 'changed' | 'removed' }[];
+  skills: { name: string; key: string; source: string | null; license: string | null; doubt: string | null; unknown: boolean }[]; files: string[]; changes: { file: string; change: 'added' | 'changed' | 'removed' }[];
   message: string | null; findings: PublicFinding[]; foreign: { folder: string; files: { file: string; change: 'added' | 'changed' | 'removed'; at: string | null }[] } | null;
   stops: { code: string; text: string; fix?: string }[]; notes: string[]; blocked: boolean; print: string;
 };

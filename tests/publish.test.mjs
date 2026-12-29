@@ -66,6 +66,7 @@ test("the person's own words in README outlive the next sending, the parts betwe
   write(file, read(file).replace('## Start', 'Written by hand.\n\n## Start'));
   write(path.join(w.lib, 'packs/team/images/scheme.svg'), '<svg/>');
   skill(path.join(w.lib, 'skills/notes'));
+  w.made('notes');
   w.skl(['pack', 'add', 'team', 'notes', '--apply']);
   w.pub('--apply');
   match(r.read('README.md'), /Written by hand\.[\s\S]*\[notes\]\(skills\/notes\/SKILL\.md\)/);

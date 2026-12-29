@@ -88,12 +88,19 @@ export function world(t, { library = 'inside', root } = {}) {
     global: [],
     projects: { hub: { remote: 'me/hub', skills: ['wiki'] }, shop: { remote: 'me/shop', skills: ['pack:dev'] } },
   };
-  write(path.join(w.lib, 'skills.lock.json'), JSON.stringify({ version: 4, sources: { [w.src]: first }, before: {}, origins: taken, versions: {} }));
+  // wiki was made by the program: a skill without such a trace was put here by hand, and a publication asks whose it is.
+  write(path.join(w.lib, 'skills.lock.json'), JSON.stringify({ version: 4, sources: { [w.src]: first }, before: {}, origins: taken, versions: { wiki: ['0'.repeat(16)] } }));
   w.device = { library: w.lib, agents: ['codex', 'claude-code'], projects: { hub: w.hub, shop: w.shop } };
   w.save = () => write(path.join(w.lib, 'skills.json'), JSON.stringify(w.settings));
   w.saveDevice = () => write(path.join(w.config, 'device.json'), JSON.stringify(w.device));
   w.json = () => JSON.parse(read(path.join(w.lib, 'skills.json')));
   w.lock = () => JSON.parse(read(path.join(w.lib, 'skills.lock.json')));
+  // These folders stand for skills that a command has made, like wiki.
+  w.made = (...keys) => {
+    const lock = w.lock();
+    for (const key of keys) lock.versions[key] ??= ['0'.repeat(16)];
+    write(path.join(w.lib, 'skills.lock.json'), JSON.stringify(lock));
+  };
   w.use = id => (id === 'global' ? w.json().global : w.json().projects[id]?.skills);
   w.save();
   w.saveDevice();
