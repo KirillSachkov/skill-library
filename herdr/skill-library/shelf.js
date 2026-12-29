@@ -25,7 +25,7 @@ export const stuck = place => place.rows.filter(r => !r.todo && (r.stop || (r.wa
 export const loose = place => waiting(place).length + stuck(place).length;
 
 const PAST = ['stranger', 'stranger-differs', 'aside', 'dead-link'];
-const CHANGED = ['edited', 'clash', 'foreign', 'dropped-edited'];
+const CHANGED = ['edited', 'clash', 'foreign', 'dropped-edited', 'only-here'];
 // Whether there are two texts to compare.
 export const differs = row => CHANGED.includes(row.code) || ['client-differs', 'twin-differs', 'stranger-differs'].includes(row.code);
 
@@ -60,7 +60,7 @@ export function answers(place, r) {
   if (CHANGED.includes(r.code)) {
     settle('all', L('For all', 'Для всех'), { main: true });
     if (!isAll) settle('here', L('Only here', 'Только здесь'));
-    if (r.code === 'dropped-edited') settle('library', L('Remove', 'Убрать'), { sure: true });
+    if (r.code === 'dropped-edited' || (r.code === 'only-here' && !r.ref)) settle('library', L('Remove', 'Убрать'), { sure: true });
     else library();
   }
   if (r.code === 'client-differs') {
@@ -293,7 +293,9 @@ export function sentText({ pack, result, job, error }) {
   const why = [...job.stops.map(x => x.text), ...(look ? [L(`places to look at: ${look}`, `мест посмотреть: ${look}`)] : [])].join('; ');
   return { bad: true, text: L(`${pack} is not sent: ${why}`, `${pack} не отправлен: ${why}`), page: planPage(pack) };
 }
-export function savedText({ packs: list = [], unrecorded }) {
+export function savedText({ packs: list = [], unrecorded, asks = [] }) {
+  // Files with keys wait for a word, and the word is given in the panel.
+  if (asks.length) return { bad: true, text: L(`Saved, but these files may hold keys and wait for your word: ${asks.map(a => a.file).join(', ')}`, `Сохранено, но в этих файлах могут быть ключи, они ждут твоего слова: ${asks.map(a => a.file).join(', ')}`), page: 'settings' };
   const which = test => list.filter(test).map(x => x.pack);
   const [sent, stays] = [which(x => x.result === 'sent'), which(x => x.held)];
   if (unrecorded && !stays.length) return { bad: true, text: unrecorded };
@@ -308,7 +310,8 @@ export function savedText({ packs: list = [], unrecorded }) {
 export function gitText(git) {
   if (!git) return { text: L('not in Git', 'не в Git'), act: null };
   if (!git.own) return { text: L(`inside ${git.project}`, `внутри ${git.project}`), act: null };
-  const parts = [git.dirty.length && L(`unsaved: ${git.dirty.length}`, `не сохранено: ${git.dirty.length}`), git.ahead && `↑${git.ahead}`, git.behind && `↓${git.behind}`].filter(Boolean);
+  const asks = git.asks?.length ?? 0;
+  const parts = [asks && L(`wait for your word: ${asks}`, `ждут твоего слова: ${asks}`), git.dirty.length && L(`unsaved: ${git.dirty.length}`, `не сохранено: ${git.dirty.length}`), git.ahead && `↑${git.ahead}`, git.behind && `↓${git.behind}`].filter(Boolean);
   // With unsaved changes nothing can be fetched, so saving goes first.
-  return { text: parts.join(' · ') || L('saved', 'сохранена'), act: git.dirty.length || git.ahead ? 'save' : git.behind ? 'pull' : null, waits: parts.length > 0 };
+  return { text: parts.join(' · ') || L('saved', 'сохранена'), act: git.dirty.length || git.ahead ? 'save' : git.behind ? 'pull' : asks ? 'look' : null, waits: parts.length > 0 };
 }

@@ -44,7 +44,7 @@ function say(job, on) {
   if (job.stops.length || open.length) console.log(`\n${L('Nothing is written or sent until this is settled', 'Пока это не решено, ничего не запишется и не уйдёт')}`);
   sayStops(job);
   if (open.length && on.accept && on.apply) console.log(L('The last plan did not show this, so --accept does not let it out. Read it. To let it out, repeat the same command', 'В прошлом плане этого не было, поэтому --accept его не выпускает. Прочитай. Чтобы выпустить, повтори ту же команду'));
-  else if (open.length) console.log(L('Correct the text, or let it out as it is: the same command with --accept. The consent holds until the line changes', 'Исправь текст или выпусти как есть: та же команда с --accept. Согласие действует, пока строка не изменится'));
+  else if (open.length) console.log(L('Correct the text, or let it out as it is: the same command with --accept. The consent holds until the line changes, and the word whose a skill is – for good', 'Исправь текст или выпусти как есть: та же команда с --accept. Согласие действует, пока строка не изменится, а ответ, чей скилл, – насовсем'));
   if (!job.blocked) console.log(`\n${msg.thisIsPlan()}`);
 }
 

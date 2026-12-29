@@ -12,7 +12,7 @@ import { L } from './lang.mjs';
 import { keepEverything, migrate, moveOwn } from './migrate.mjs';
 import { targets } from './packs.mjs';
 import { git, plainUrl, remoteOf, url } from './sources.mjs';
-import { draft, OWN, ownDir, stage, writeStaged } from './store.mjs';
+import { draft, forgetTexts, OWN, ownDir, stage, writeStaged } from './store.mjs';
 
 export const PACKAGE = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 // The managing skill: it teaches the agents to use the program.
@@ -97,7 +97,10 @@ export function connect(where, { to, agents }) {
     const address = where.includes('://') || where.includes('@') ? where : url(where);
     at = path.resolve((to ?? defaultFolder()).replace(/^~(?=\/|$)/, cfg.USER));
     // The program writes LF; with CRLF from Git on Windows a pull would see edits that are not there.
-    if (!fs.existsSync(at) || !fs.readdirSync(at).length) git(['clone', '-q', '-c', 'core.autocrlf=false', address, at], undefined, 600000);
+    if (!fs.existsSync(at) || !fs.readdirSync(at).length) {
+      git(['clone', '-q', '-c', 'core.autocrlf=false', address, at], undefined, 600000);
+      forgetTexts();
+    }
     else if (plainUrl(remoteOf(at) ?? '') !== plainUrl(address)) fail(L(`${at} exists and is another repository. Add --to <folder>`, `${at} уже есть, и это другой репозиторий. Добавь --to <папка>`));
   }
   // The library may lie in the repository root or in its skills folder.
@@ -254,7 +257,7 @@ export const storage = () => [
 ].map(({ at, path: place = cfg.short(at), ...about }) => ({ ...about, path: place }));
 
 // Everything the program keeps on this computer apart from the library: settings, journal, trash, downloaded skills.
-const RECORDS = ['device.json', 'journal.jsonl', 'updates.json', 'seen.json', 'trash', 'merge', 'busy'];
+const RECORDS = ['device.json', 'journal.jsonl', 'updates.json', 'seen.json', 'texts.log', 'trash', 'merge', 'busy'];
 const CACHED = ['sources', 'versions', 'published', 'usage.json', 'opened.json'];
 export function forgetComputer() {
   for (const [dir, list] of [[cfg.DEVICE_DIR, RECORDS], [cfg.CACHE_DIR, CACHED]]) {

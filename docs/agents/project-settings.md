@@ -10,7 +10,7 @@ The `pipeline` skill holds the order of work. Here is what this project decides.
 | Delivery | PR into `main`, merged by `land.py` as [pipeline.json](pipeline.json) says |
 | Workplace | A worktree: `git fetch && git worktree add -b <task> ~/Worktrees/skill-library/<task> origin/main`. `npm ci` there before `npm run build` |
 | Checks | While working, the test files you touch. All of them run once, in CI. A Mac is not there, so once before the PR, on the committed change: `npm run check`, two minutes – the panel is built and `web/` matches the last commit, all tests, the package from install to removal |
-| CI | `Test` on a PR, up to 15 minutes, Windows is the slow one: four `test` jobs and `panel`. Red means a fault, on `main` and on a tag too. Follow it with `.github/wait.sh <branch>`. GitHub often has no free Mac, so macOS is a workflow of its own that nothing waits for and that starts only by hand: `gh workflow run mac.yml --ref <branch>`, for a change of what differs between systems when you have no Mac |
+| CI | `Test` on a PR, about 10 minutes: `test` on Linux, on Windows in three parts side by side, and `panel`. `all` is green only when every one of them is, and `land.py` asks for it alone. A part grows past 10 minutes → one more in the matrix. Red means a fault, on `main` and on a tag too. Follow it with `.github/wait.sh <branch>`. GitHub often has no free Mac, so macOS is a workflow of its own that nothing waits for and that starts only by hand: `gh workflow run mac.yml --ref <branch>`, for a change of what differs between systems when you have no Mac |
 | Verification | `verify-app` with [verify.md](verify.md) |
 | Tests | [testing.md](testing.md) |
 | Shared between sessions | The installed `skl`, the owner's library with `~/.config/skill-library` and `~/.cache/skill-library`, and the Herdr on this Mac belong to the owner: a task runs the program of its own checkout over [a stand](verify.md#start). Only the last step of a [release](#release) touches them. A bench of herdr-kit takes a `BENCH` of its own |
@@ -20,7 +20,7 @@ The `pipeline` skill holds the order of work. Here is what this project decides.
 Always full here, besides the common list:
 
 - `src/apply.mjs`, `src/folders.mjs`, `src/journal.mjs`, `src/store.mjs`, `src/trash.mjs`: they write and delete a person's skills, and undo depends on them;
-- what decides whether something becomes public: `src/publish.mjs`, `src/save.mjs`, `src/github.mjs`, `src/pack-build.mjs`, `src/leaks.mjs`, `src/keys.mjs`, `src/seen.mjs`, `src/opened.mjs`, `src/authors.mjs`, `src/licenses.mjs`;
+- what decides whether something becomes public or leaves this computer: `src/publish.mjs`, `src/save.mjs`, `src/library-git.mjs`, `src/github.mjs`, `src/pack-build.mjs`, `src/leaks.mjs`, `src/keys.mjs`, `src/seen.mjs`, `src/opened.mjs`, `src/authors.mjs`, `src/licenses.mjs`;
 - `src/migrate.mjs` and every new field in `skills.json`, the lock or `skill-pack.json`: older versions of the program and other computers read them. A field that an older version may ignore leaves `VERSION` as it is, anything else raises it;
 - `install.sh`, `install.ps1`, `INSTALL.md`, `INSTALL.ru.md`: people and their agents read them from `main`, so the merge is their release.
 

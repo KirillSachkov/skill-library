@@ -19,7 +19,7 @@ const git = path.join(w.root, 'gitconfig');
 fs.appendFileSync(git, `[url "file://${w.author}"]\n\tinsteadOf = https://github.com/ann/skills.git\n[user]\n\tname = Ann Author\n\temail = ann@example.com\n[init]\n\tdefaultBranch = main\n[core]\n\thooksPath = /dev/null\n`);
 write(path.join(w.root, 'bin/skl'), `#!/bin/sh\nexec "${process.execPath}" "${SKL}" "$@"\n`);
 fs.chmodSync(path.join(w.root, 'bin/skl'), 0o755);
-const vars = { SKL_HOME: w.user, SKL_CONFIG_DIR: w.config, SKL_CACHE_DIR: path.join(w.root, 'cache'), GIT_CONFIG_GLOBAL: git, SKL_LANG: 'en' };
+const vars = { SKL_HOME: w.user, SKL_CONFIG_DIR: w.config, SKL_CACHE_DIR: path.join(w.root, 'cache'), GIT_CONFIG_GLOBAL: git, SKL_LANG: 'en', TMPDIR: path.join(w.root, 'tmp') };
 write(path.join(w.root, 'env.sh'), `${Object.entries(vars).map(([k, v]) => `export ${k}="${v}"`).join('\n')}\nexport PATH="${path.join(w.root, 'bin')}:$PATH"\n`);
 const run = (...args) => execFileSync(path.join(w.root, 'bin/skl'), args, { cwd: w.root, encoding: 'utf8', env: { ...process.env, ...vars, PATH: w.path } });
 run('sync', '--apply');

@@ -9,6 +9,7 @@ import { fail } from './errors.mjs';
 import { bare, copyOne, files, hash, normal, real, skillAt, stat, temporaryDir } from './files.mjs';
 import { hiddenByGit, hiddenByItself, ownGits, plain } from './git-rules.mjs';
 import { L } from './lang.mjs';
+import { hasKey } from './leaks.mjs';
 import { msg } from './texts.mjs';
 
 export const OWN = 'skills';
@@ -66,6 +67,8 @@ export function unstage() {
   passed.length = 0;
   ignored.clear();
   secluded.clear();
+  keyed.clear();
+  own.clear();
 }
 export function writeStaged() {
   for (const [key, dir] of staged) {
@@ -118,6 +121,48 @@ export const packVersion = (pack, value) => textOf(value, [`${PACKS}/${pack}`], 
 // A file with keys, .env, stays whatever Git thinks of it: there may be no Git at all. Its example is written for others.
 
 const KEYS = /(^|\/)\.env(\.(?!(example|sample|template)$)[^/]*)?$/i;
+// Whether a file of the library, named from its root, holds keys: .env, or a file that stays because Git hides it and that has a key inside.
+// The repository of the library is the person's own, but a key in it goes to a server and to every computer, so it goes only by their word.
+// text: what to read when the file itself is not the one asked about, null – it cannot be read.
+export function holdsKeys(file, text = () => (stat(path.join(LIB, file))?.isFile() ? contents(path.join(LIB, file)) : undefined)) {
+  const [group, name, ...rest] = file.split('/');
+  const inside = [OWN, PACKS].includes(group) && rest.length > 0;
+  // Under a name that everybody knows may stand a text that came from where Git hides it.
+  const hidden = () => stays(`${group}/${name}`)(rest.join('/')) || notesOf(`${group}/${name}`).doubted(rest.join('/'));
+  const named = KEYS.test(file);
+  if (!named && !(inside && hidden())) return false;
+  const body = text();
+  if (body === undefined) return false;
+  return named || KEPT_IN.test(file) || body === null || (!body.includes(0) && hasKey(body.toString('utf8')));
+}
+// The files with keys in a skill of the library, also in a text that is not written yet.
+const keyed = new Map();
+export function keysIn(key) {
+  const id = `${key} ${current(key)}`;
+  if (!keyed.has(id)) keyed.set(id, files(sourceDir(key)).filter(f => holdsKeys(`${OWN}/${key}/${f}`, () => contents(path.join(sourceDir(key), f)))));
+  return keyed.get(id);
+}
+// Those of them that nobody else has seen and that hold a key for sure: neither a name alone nor what the author of the skill gives out.
+const own = new Map();
+export function ownKeys(key) {
+  const id = `${key} ${current(key)}`;
+  if (own.has(id)) return own.get(id);
+  const list = keysIn(key).filter(f => KEYS.test(f) || hasKey((contents(path.join(sourceDir(key), f)) ?? '').toString('utf8')));
+  const origin = list.length ? lock.origins[key] : null;
+  const theirs = origin?.commit ? version(key, origin.base) : null;
+  own.set(id, theirs ? list.filter(f => !sameText(path.join(theirs, f), path.join(sourceDir(key), f))) : list);
+  return own.get(id);
+}
+// Names that programs give to files with keys. Of a file that everybody sees the name alone says nothing: it may be an example.
+const KEPT_IN = /(^|\/)(\.envrc|\.netrc|\.npmrc|\.pypirc|\.htpasswd|(credentials?|secrets?|passwords?|tokens?)(\.\w+)?|id_(rsa|dsa|ecdsa|ed25519)|[^/]+\.(pem|key|p8|p12|pfx|jks|keystore|kdbx|ppk|asc))$/i;
+// null: this user may not read it.
+export function contents(at) {
+  try {
+    return fs.readFileSync(at);
+  } catch {
+    return null;
+  }
+}
 function ask(dir, args) {
   const run = spawnSync('git', ['ls-files', '-o', '-i', '-z', '--exclude-standard', ...args], { cwd: dir, encoding: 'utf8', maxBuffer: 1 << 26 });
   return run.status || run.error ? [] : run.stdout.split('\0').filter(Boolean);
@@ -254,6 +299,66 @@ export function passNotes(from, to) {
   const list = lock.hidden?.[`${OWN}/${from}`];
   if (list) lock.hidden = bare({ ...lock.hidden, [`${OWN}/${to}`]: list });
 }
+// --- Files that a Git has not brought
+// A copy of a project on another computer comes without the files its Git hides, and nobody has deleted them there.
+// The library on another computer comes without the files its own Git does not hold, and nobody has deleted those either: lock.partial.
+
+// Which of these files the Git around a folder has had in one of its commits.
+function everHeld(cwd, names) {
+  // Windows limits the length of a command.
+  const run = spawnSync('git', ['--literal-pathspecs', 'log', '--format=', '--name-only', '--relative', '-z', '--', ...(names.length > 50 ? ['.'] : names)], { cwd, encoding: 'utf8', maxBuffer: 1 << 28 });
+  return plain(run.status || run.error ? [] : run.stdout.split(/[\0\n]/).filter(Boolean));
+}
+// from: the text of the library under key that the copy was made from, the present one or an earlier.
+// A file that the project shows to everybody and has taken out by a commit is a deletion, whatever another project hides.
+function lacks(key, dir, from) {
+  const there = plain(files(dir));
+  // A file in place of a folder, or the same name in other letters, is what stands there now.
+  const free = f => !stat(path.join(dir, f)) && f.split('/').slice(0, -1).every((_, i, way) => stat(path.join(dir, ...way.slice(0, i + 1)))?.isDirectory() ?? true);
+  const missing = files(from).filter(f => !there.has(f.normalize('NFC')) && free(f));
+  if (!missing.length) return [];
+  const hides = new Set(hiddenByGit(dir, missing));
+  const known = missing.filter(f => !hides.has(f)).filter(stays(`${OWN}/${key}`));
+  const deleted = known.length ? everHeld(dir, known) : new Set();
+  return missing.filter(f => hides.has(f) || (known.includes(f) && !deleted.has(f.normalize('NFC'))));
+}
+// { dir, missing }: the copy with these files of the library in it; the folder itself when it lacks nothing.
+export function completed(key, dir, from = sourceDir(key)) {
+  const missing = lacks(key, real(dir) ?? dir, from);
+  if (!missing.length) return { dir, missing };
+  const out = draft(nameOf(key), dir);
+  layFiles(missing, from, out);
+  return { dir: out, missing };
+}
+export function layFiles(list, from, to) {
+  for (const f of list.filter(f => !stat(path.join(to, f)))) {
+    fs.mkdirSync(path.dirname(path.join(to, f)), { recursive: true });
+    copyOne(path.join(from, f), path.join(to, f));
+  }
+}
+// lock.partial – the fingerprint of a text → the fingerprint of what another computer gets of it, because some files
+// stay on this one. Written before every saving: notePartial() in src/library-git.mjs. It speaks to the other computers only:
+// this one has had the whole text, so for it a file that is gone is gone, and a text without it is another text.
+const partial = value => (hadHere(value) ? undefined : lock.partial?.[value]);
+const lesser = value => lock.partial?.[value] ?? value;
+// value: a text that stands here, version: one that is written down. When the library here never had that one, another computer has
+// written it, and the two are the same text once the files that stay on one computer are left aside.
+export const isText = (value, version) => Boolean(value && version) && (value === version || (!hadHere(version) && lesser(value) === lesser(version)));
+export const isCurrent = (key, value) => value === current(key) || partial(value) === current(key);
+// The fingerprint of a text without these files: [{ file, body }], body – the text another computer has instead.
+export function without(dir, list) {
+  if (!dir) return null;
+  const out = path.join(temporaryDir('skl-'), 'text');
+  fs.cpSync(real(dir) ?? dir, out, { recursive: true, verbatimSymlinks: true, filter: clean });
+  for (const { file, body } of list) {
+    if (body === undefined) fs.rmSync(path.join(out, file), { force: true });
+    else fs.writeFileSync(path.join(out, file), body);
+  }
+  return hash(out);
+}
+// The text a copy was made from, for a merge: without the files that did not come here.
+export const base = (key, value) => version(key, value) ?? version(key, partial(value));
+export const isKept = value => fs.existsSync(kept(value));
 // A copy of a skill without what stays: for a text that is going to leave.
 export function shared(key, name = key) {
   const from = sourceDir(key);
@@ -286,6 +391,31 @@ export const startOf = (from, value = current(from), dir = sourceDir(from)) => (
 // lock.versions keeps the fingerprints of every text the library had under a key, the newest first.
 // They tell an old copy from an edited one. The texts themselves wait in the cache and in the Git of the library.
 
+// texts.log beside the settings – the fingerprint of every text that the library has had on this computer, one a line. The cache may be deleted.
+const HAD = path.join(DEVICE_DIR, 'texts.log');
+let had = null;
+function hadTexts() {
+  if (had) return had;
+  const cached = path.join(CACHE_DIR, 'versions');
+  // A computer that worked before the list was kept knows its texts by the cache.
+  const list = fs.existsSync(HAD) ? fs.readFileSync(HAD, 'utf8').split('\n') : fs.existsSync(cached) ? fs.readdirSync(cached) : [];
+  return (had = new Set(list.filter(Boolean)));
+}
+const hadHere = value => hadTexts().has(value);
+function noteHad(value) {
+  if (hadHere(value) && fs.existsSync(HAD)) return;
+  hadTexts().add(value);
+  fs.mkdirSync(DEVICE_DIR, { recursive: true });
+  if (fs.existsSync(HAD)) fs.appendFileSync(HAD, `${value}\n`);
+  else fs.writeFileSync(HAD, `${[...hadTexts()].join('\n')}\n`);
+}
+// The library has come anew from its repository, without the files that Git does not hold.
+export function forgetTexts() {
+  had = new Set();
+  fs.mkdirSync(DEVICE_DIR, { recursive: true });
+  fs.writeFileSync(HAD, '');
+}
+
 const KEEP = 200;
 const kept = value => path.join(CACHE_DIR, 'versions', value);
 export function remember(key, value, dir) {
@@ -294,7 +424,12 @@ export function remember(key, value, dir) {
   if (untouched()) for (const k of keys()) if (!staged.has(k)) lock.versions[k] ??= [current(k)];
   const list = lock.versions[key] ?? [];
   if (list[0] !== value) lock.versions[key] = [value, ...list.filter(v => v !== value)].slice(0, KEEP);
-  if (dir) keep(value, dir);
+  if (dir) keepHere(value, dir);
+}
+// Only on this computer, the list of the library stays as it is.
+export function keepHere(value, dir) {
+  noteHad(value);
+  keep(value, dir);
 }
 // The skills of authors say nothing: they came with their origins.
 const untouched = () => !Object.keys(lock.versions).some(key => !lock.origins[key]);
@@ -322,9 +457,24 @@ function keep(value, dir) {
     fs.rmSync(next, { recursive: true, force: true });
   }
 }
-// The library had this text under one of these names, so a copy of it can be replaced without a loss.
+// Somebody's library has written this text down under one of these names. Whether a copy of it may go says isOld().
 export const knows = (name, value) =>
-  Object.entries(lock.versions).some(([key, list]) => key.split('@')[0] === name && list.includes(value));
+  Object.entries(lock.versions).some(([key, list]) => key.split('@')[0] === name && list.some(v => isText(value, v)));
+
+// Whether the library here has had this text or can bring it back: only then a copy of it may go without a word.
+// The records alone do not prove it: another computer has written them, and it may have a file that never came here.
+const found = new Map();
+// Texts of copies that the decision under way is going to keep: its plan is shown before that.
+const promised = new Set();
+export const willKeep = value => void promised.add(value);
+export function isOurs(name, value) {
+  const among = Object.keys(lock.versions).filter(key => nameOf(key) === name);
+  if (hadHere(value) || promised.has(value) || among.some(key => has(key) && current(key) === value)) return true;
+  const id = `${name} ${value}`;
+  if (!found.has(id)) found.set(id, among.some(key => version(key, value)));
+  return found.get(id);
+}
+export const isOld = (name, value) => knows(name, value) && isOurs(name, value);
 
 // The folder with an earlier text, or null when it is nowhere: the cache first, then the Git of the library.
 export const version = (key, value) => textOf(value, [...new Set([key, key.split('@')[0]])].map(name => `${OWN}/${name}`), skillAt);

@@ -25,21 +25,64 @@ export function skill(folder, body = 'v1', head = '') {
   const name = path.basename(folder).split('@')[0];
   write(path.join(folder, 'SKILL.md'), `---\nname: ${name}\ndescription: Skill ${name}\n${head}---\n${body}\n`);
 }
+// Every test begins with the same repositories, and on Windows to start Git is most of their price. So Git makes each kind once for
+// a test file, and the tests get copies from memory: nothing stays on the disk.
+function mold(make) {
+  let parts;
+  return dir => {
+    if (!parts) {
+      const at = fs.mkdtempSync(path.join(os.tmpdir(), 'skl-test-'));
+      try {
+        make(at);
+        parts = fs.readdirSync(at, { recursive: true, withFileTypes: true }).map(e => {
+          const from = path.join(e.parentPath ?? e.path, e.name);
+          return { to: path.relative(at, from), body: e.isDirectory() ? null : fs.readFileSync(from) };
+        });
+      } finally {
+        fs.rmSync(at, { recursive: true, force: true, maxRetries: 5 });
+      }
+    }
+    fs.mkdirSync(dir, { recursive: true });
+    for (const { to, body } of parts.filter(p => !p.body)) fs.mkdirSync(path.join(dir, to), { recursive: true });
+    for (const { to, body } of parts) if (body) fs.writeFileSync(path.join(dir, to), body);
+  };
+}
+const empty = mold(at => {
+  git(at, 'init', '-q', '--template=');
+  git(at, 'config', 'uploadpack.allowAnySHA1InWant', 'true');
+  // Git makes this folder with its template, and a rule of one computer is written there.
+  fs.mkdirSync(path.join(at, '.git', 'info'), { recursive: true });
+});
 export function repository(dir, remote) {
-  fs.mkdirSync(dir, { recursive: true });
-  git(dir, 'init', '-q');
-  git(dir, 'config', 'uploadpack.allowAnySHA1InWant', 'true');
-  if (remote) git(dir, 'remote', 'add', 'origin', remote);
+  // A repository that is there already stays what it is.
+  if (exists(path.join(dir, '.git'))) git(dir, 'init', '-q');
+  else empty(dir);
+  if (remote) fs.appendFileSync(path.join(dir, '.git', 'config'), `[remote "origin"]\n\turl = ${remote}\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n`);
   return dir;
 }
 export function commit(dir) {
   git(dir, 'add', '-A');
   git(dir, 'commit', '-qm', 'x', '--allow-empty');
-  return git(dir, 'rev-parse', 'HEAD');
+  return head(dir);
 }
+// The commit of a repository, read from its files where they say it.
+function head(dir) {
+  const at = path.join(dir, '.git');
+  const ref = fs.lstatSync(at, { throwIfNoEntry: false })?.isDirectory() && read(path.join(at, 'HEAD')).match(/^ref: (.+)/)?.[1];
+  return ref && exists(path.join(at, ref)) ? read(path.join(at, ref)).trim() : git(dir, 'rev-parse', 'HEAD');
+}
+// The repository of an author: three skills and a license, committed.
+const authored = mold(at => {
+  repository(at);
+  for (const name of ['build', 'test', 'plan']) skill(path.join(at, 'skills', 'dev', name), `${name} v1`);
+  write(path.join(at, 'LICENSE'), 'MIT\n');
+  commit(at);
+});
 
 const insteadOf = github =>
   Object.entries(github).reduce((env, [name, at], i) => ({ ...env, GIT_CONFIG_COUNT: String(i + 1), [`GIT_CONFIG_KEY_${i}`]: `url.${at}.insteadOf`, [`GIT_CONFIG_VALUE_${i}`]: `https://github.com/${name}.git` }), {});
+
+const temporary = root => Object.fromEntries(['TMPDIR', 'TEMP', 'TMP'].map(name => [name, path.join(root, 'tmp')]));
 
 // root: a folder that stays, for a stand (tests/stand.mjs).
 export function world(t, { library = 'inside', root } = {}) {
@@ -64,14 +107,12 @@ export function world(t, { library = 'inside', root } = {}) {
   // "inside": the library is a folder of the hub project, "own": it has its own repository.
   w.lib = library === 'inside' ? path.join(w.hub, 'skills') : path.join(root, 'work', 'library');
   w.src = pathToFileURL(w.author).href;
-  fs.mkdirSync(w.user, { recursive: true });
+  for (const dir of [w.user, path.join(root, 'tmp')]) fs.mkdirSync(dir, { recursive: true });
   for (const dir of [w.hub, w.shop, w.site]) repository(dir, `https://github.com/me/${path.basename(dir)}.git`);
   if (library !== 'inside') repository(w.lib);
   skill(path.join(w.lib, 'skills', 'wiki'));
-  repository(w.author);
-  for (const name of ['build', 'test', 'plan']) skill(path.join(w.author, 'skills', 'dev', name), `${name} v1`);
-  write(path.join(w.author, 'LICENSE'), 'MIT\n');
-  const first = commit(w.author);
+  authored(w.author);
+  const first = head(w.author);
 
   // The library already has two skills of the author; plan is known to nobody yet.
   const taken = {};
@@ -112,6 +153,8 @@ export function world(t, { library = 'inside', root } = {}) {
     SKL_CONFIG_DIR: w.config,
     SKL_CACHE_DIR: path.join(root, 'cache'),
     SKL_LANG: w.lang,
+    // What a command leaves in the temporary folder, as "skl get" does, goes with the world.
+    ...temporary(root),
     GIT_AUTHOR_NAME: 't',
     GIT_AUTHOR_EMAIL: 't@example.com',
     GIT_COMMITTER_NAME: 't',

@@ -16,6 +16,7 @@ import { plan } from '../plan.mjs';
 import { table } from '../print.mjs';
 import * as program from '../program.mjs';
 import { clearPasswords, cures, standing } from '../publish.mjs';
+import { named } from '../safe.mjs';
 import { clashes } from '../store.mjs';
 import { finish, goodbye } from './library.mjs';
 import { standingLine } from './publish.mjs';
@@ -47,6 +48,10 @@ function look() {
   else if (git.own && !git.remote) add('warn', 'saved', L('The library lives only on this computer', 'Библиотека есть только на этом компьютере'), L('give it a private repository, then: skl save --apply', 'заведи приватный репозиторий, затем: skl save --apply'));
   else if (git.dirty.length || git.ahead) add('warn', 'saved', L('The library has unsaved changes', 'В библиотеке есть несохранённое'), git.own ? 'skl save --apply' : L(`save it with ${git.project}`, `сохрани вместе с ${git.project}`));
   else add('ok', 'saved', L('A copy of the library is in its repository', 'Копия библиотеки есть в репозитории'));
+
+  if (git?.asks.length) add('warn', 'keys', L(`Files with keys wait for your word, they are not saved: ${named(git.asks.map(a => a.file))}`, `Файлы с ключами ждут твоего слова, они не сохранены: ${named(git.asks.map(a => a.file))}`), 'skl save');
+  const kept = git?.own ? repo.keptKeys(git.asks) : [];
+  if (kept.length) add('ok', 'kept', L(`Files with keys that its repository holds by your word or since long ago: ${named(kept)}. How to take one out: skl save`, `Файлы с ключами, которые лежат в её репозитории с твоего согласия или с давних пор: ${named(kept)}. Как убрать: skl save`));
 
   for (const far of standing()) add(far.behind ? 'warn' : 'ok', 'pack', L(`Published pack ${standingLine(far)}`, `Опубликованный пак ${standingLine(far)}`), far.fix);
 

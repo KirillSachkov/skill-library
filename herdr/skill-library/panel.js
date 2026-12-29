@@ -197,8 +197,8 @@ export class Panel {
     const go = late(s).map(p => p.id).join(', ');
     return h_flex().h(42).flex_none().pl(16).pr(10).gap(8).items_center().border_t(1).border_color(t.border)
       .child(icon('git-branch', 14, git.waits ? hue(t).wait : t.dim))
-      .child(div().id('skl-git').flex_1().min_w(0).truncate().text_size(12.5).text_color(git.waits ? hue(t).wait : t.muted).tooltip(`${s.library.path}${s.library.git?.dirty.length ? `\n${s.library.git.dirty.slice(0, 12).join('\n')}` : ''}`).child(`${L('Library', 'Библиотека')} · ${git.text}`))
-      .children(git.act ? [button(t, 'skl-git-do', label, () => act('git', git.act, {}, {
+      .child(div().id('skl-git').flex_1().min_w(0).truncate().text_size(12.5).text_color(git.waits ? hue(t).wait : t.muted).tooltip(`${s.library.path}${s.library.git?.dirty.length ? `\n${s.library.git.dirty.slice(0, 12).join('\n')}` : ''}${s.library.git?.asks.map(a => `\n? ${a.file}`).join('') ?? ''}`).child(`${L('Library', 'Библиотека')} · ${git.text}`))
+      .children(git.act === 'look' ? [button(t, 'skl-git-look', L('Look', 'Посмотреть'), () => openPanel('settings'))] : git.act ? [button(t, 'skl-git-do', label, () => act('git', git.act, {}, {
         doing: git.act === 'save' ? go ? L(`Saving the library, then sending ${go}`, `Сохраняю библиотеку, потом отправляю ${go}`) : L('Saving the library to Git', 'Сохраняю библиотеку в Git') : L('Fetching the library', 'Забираю библиотеку'),
         said: git.act === 'save' ? savedText : L('The library is up to date', 'Библиотека свежая'),
       }), { busy: busy('git') }).tooltip(git.act === 'save' ? L('Commits the library and sends it to its repository', 'Делает коммит библиотеки и отправляет в её репозиторий') + (go ? L(`. Then published packs go to theirs: ${go}`, `. Потом опубликованные паки уходят в свои: ${go}`) : '') : L('Takes what another computer has saved', 'Берёт то, что сохранил другой компьютер'))] : []);

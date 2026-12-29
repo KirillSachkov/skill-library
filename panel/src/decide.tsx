@@ -8,7 +8,7 @@ import type { Clash, Past, Patch, Row, Target } from './types';
 import { Btn, Confirm, Diff, Icon, Key, Mark, Section } from './ui';
 
 // The place has a text of its own: it goes to everybody, stays here as a version, or gives way to the library's.
-const CHANGED = ['edited', 'clash', 'foreign', 'dropped-edited'];
+const CHANGED = ['edited', 'clash', 'foreign', 'dropped-edited', 'only-here'];
 
 // A skill the library does not have. Different texts: a button for each folder, the others go to the trash.
 export const PAST = ['stranger', 'stranger-differs', 'aside', 'dead-link'];
@@ -34,6 +34,8 @@ export function Decide({ p }: { p: Problem }) {
   const settle = (keep: string) => act<{ clash?: Clash }>('settle', { target: t.id, name: row.name, keep }, r => (r.clash ? L('The same lines were changed on both sides: finish the text by hand', 'С двух сторон изменены одни и те же строки: закончи текст вручную') : L(`${row.name} – done`, `${row.name} – готово`)));
   const toggle = (item: string, on: boolean) => act('toggle', { target: t.id, item, on }, L('Written', 'Записано'));
   const changed = CHANGED.includes(row.code);
+  // The skill is off the list here, so the choice of the library takes the copy away.
+  const leaves = row.code === 'dropped-edited' || (row.code === 'only-here' && !row.ref);
   const waits = s.clashes.some(c => c.place === t.id && nameOf(c.key) === row.name);
   const isAll = t.id === 'global';
   const others = row.ref ? places(s, row.ref).filter(x => x.id !== t.id).length : 0;
@@ -44,7 +46,7 @@ export function Decide({ p }: { p: Problem }) {
     ? <ul className="ways">
         <li><b>{L('For all', 'Для всех')}</b> – {others ? L(`goes to the library and to ${projects(others)} more`, `уйдёт в библиотеку и ещё в ${others} ${others === 1 ? 'место' : 'места'}`) : L('goes to the library', 'уйдёт в библиотеку')}</li>
         {!isAll && <li><b>{L('Only here', 'Только здесь')}</b> – {L('the project gets a version of its own, the common skill stays', 'у проекта будет своя версия, общий скилл не изменится')}</li>}
-        <li><b>{row.code === 'dropped-edited' ? L('Take away', 'Убрать') : L('Library text', 'Вернуть из библиотеки')}</b> – {L('this text goes to the trash', 'этот текст уйдёт в корзину')}</li>
+        <li><b>{leaves ? L('Take away', 'Убрать') : L('Library text', 'Вернуть из библиотеки')}</b> – {L('this text goes to the trash', 'этот текст уйдёт в корзину')}</li>
       </ul>
     : waits ? <div className="dim">{L('For all: both texts wait to be finished by hand. Or choose another way', 'Для всех: оба текста ждут, когда их закончат вручную. Или выбери другое')}</div>
     : row.rivals?.some(r => r.above) ? <div className="dim">{L('Agents take the global one. For a version of its own, switch the skill off globally and on in the projects that need it.', 'Агенты берут глобальный. Чтобы работала своя версия, выключи глобальный и включи скилл в нужных проектах.')}</div>
@@ -61,7 +63,7 @@ export function Decide({ p }: { p: Problem }) {
           {changed && <>
             {!waits && <Btn kind="small primary" onClick={() => settle('all')}>{L('For all', 'Для всех')}</Btn>}
             {!isAll && <Btn kind="small" onClick={() => settle('here')}>{L('Only here', 'Только здесь')}</Btn>}
-            {back(row.code === 'dropped-edited' ? L('Take away', 'Убрать') : L('Library text', 'Вернуть из библиотеки'))}
+            {back(leaves ? L('Take away', 'Убрать') : L('Library text', 'Вернуть из библиотеки'))}
           </>}
           {row.code === 'client-differs' && row.texts?.map(from => <Btn key={from} kind="small" onClick={() => (row.ref ? act('settle', { target: t.id, name: row.name, keep: 'all', from }, L('Written', 'Записано')) : act('adopt', { target: t.id, name: row.name, from }, L('Written', 'Записано')))}>{L(`Take from ${from}`, `Взять из ${from}`)}</Btn>)}
           {row.code === 'doubled' && <Btn kind="small" onClick={() => settle('library')}>{L('Take the copy away', 'Убрать копию')}</Btn>}

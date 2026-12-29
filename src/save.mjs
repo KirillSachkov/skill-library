@@ -30,9 +30,10 @@ export const sendPack = pack => exclusive(() => attempt(pack, true));
 
 export const look = () => ({ ...repo.toSave(), packs: behind(false) });
 
-export function save(message) {
+// accept: keys of the files that look() has asked about.
+export function save(message, accept) {
   return exclusive(() => {
-    repo.save(message || 'Update the skill library');
+    repo.save(message || 'Update the skill library', accept);
     const packs = behind(true);
     let unrecorded = null;
     if (packs.length)

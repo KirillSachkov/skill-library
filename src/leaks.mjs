@@ -216,4 +216,5 @@ function clip(line, match) {
   const from = Math.max(0, line.indexOf(match) - 60);
   return `${from ? '…' : ''}${line.slice(from, from + 180).trim()}${line.length > from + 180 ? '…' : ''}`;
 }
+export const hasKey = text => hideKeys(text.split('\n')).found.length > 0;
 export const hidden = text => hideKeys(text.split('\n')).shown;

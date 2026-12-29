@@ -16,9 +16,15 @@ jobs:
       fail-fast: false
       matrix:
         # No Mac here: GitHub often has none free and cancels the job, so the run was red without a fault. macOS is tested on a Mac before the tag and by mac.yml.
-        os: [ubuntu-latest, windows-latest]
+        # Windows starts Git and Node slowly, so its tests go side by side in parts. tests/parts.test.mjs checks that no file is left out.
+        place:
+          - { os: ubuntu-latest, part: 1/1 }
+          - { os: windows-latest, part: 1/3 }
+          - { os: windows-latest, part: 2/3 }
+          - { os: windows-latest, part: 3/3 }
         node: [20, 24]
-    runs-on: ${{ matrix.os }}
+    name: test (${{ matrix.place.os }}, ${{ matrix.node }}, ${{ matrix.place.part }})
+    runs-on: ${{ matrix.place.os }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6
@@ -28,9 +34,10 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
           package-manager-cache: false
-      - run: npm test
+      - run: node tests/run.mjs ${{ matrix.place.part }}
       # The package as a person gets it: installed from an archive into an empty home folder.
       - run: node tests/package.mjs
+        if: startsWith(matrix.place.part, '1/')
   panel:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -46,9 +53,22 @@ jobs:
       - run: npm run build
       - name: web/ matches the source
         run: git status --porcelain web | tee /dev/stderr | (! grep -q .)
+  # The one answer for a merge and a release: green only when every job above is, red also when one of them was cancelled or skipped.
+  all:
+    if: always()
+    needs: [test, panel]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every job is green
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          for result in $RESULTS; do test "$result" = success; done
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [test, panel]
+    needs: all
     runs-on: ubuntu-latest
     permissions:
       contents: write

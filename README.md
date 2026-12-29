@@ -227,7 +227,7 @@ The library is `~/skill-library` unless you name another folder. Keep it in a pr
 skl connect you/skills
 ```
 
-It finds your projects by their Git addresses. `skl save` sends changes, `skl pull` fetches them and joins what both computers changed.
+It finds your projects by their Git addresses. `skl save` sends changes, `skl pull` fetches them and joins what both computers changed. A file that may hold keys, such as `.env`, is not saved until you say so.
 
 ### Safety
 

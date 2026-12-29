@@ -5,7 +5,7 @@ import { ALL, alsoOf, folderOf } from './clients.mjs';
 import { AGENTS, config, isFlat, LIB, short } from './config.mjs';
 import { fail } from './errors.mjs';
 import { brokenLink, hash, inside, names, real, skillAt, stat } from './files.mjs';
-import { knows, OWN } from './store.mjs';
+import { isOld, OWN } from './store.mjs';
 import { msg } from './texts.mjs';
 
 export const mainFolder = root => (isFlat(root) ? root : path.join(root, '.agents', 'skills'));
@@ -111,7 +111,7 @@ export function removable(p, name) {
   if (!s || brokenLink(p)) return true;
   const isLink = s.isSymbolicLink();
   if (!isLink && (!s.isDirectory() || inLibrary(p) || stat(path.join(p, '.git')))) return false;
-  return (isLink && leadsToLibrary(p, name)) || knows(name, hash(real(p)));
+  return (isLink && leadsToLibrary(p, name)) || isOld(name, hash(real(p)));
 }
 
 export function remove(p, name) {

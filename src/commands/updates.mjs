@@ -11,6 +11,11 @@ import * as updates from '../updates.mjs';
 const github = (source, a, b) => (source.includes('://') ? null : `https://github.com/${source}/compare/${a}...${b}`);
 
 export function update([source], on) {
+  if (on.skip) {
+    if (!source) fail(msg.nameSource());
+    exclusive(() => decide({ what: source, detail: L('version skipped', 'версия пропущена') }, () => updates.skip(source)));
+    return { data: { skipped: source }, say: () => console.log(L('Hidden until the next version', 'Скрыта до следующей версии')) };
+  }
   if (on.apply) {
     const { result } = exclusive(() => decide({ what: L('Update', 'Обновление'), detail: source ?? (({ ids }) => ids.join(', ')) }, () => updates.accept(source, on.new)));
     return {
@@ -22,11 +27,6 @@ export function update([source], on) {
         result.packs.forEach(sayFollowed);
       },
     };
-  }
-  if (on.skip) {
-    if (!source) fail(msg.nameSource());
-    exclusive(() => decide({ what: source, detail: L('version skipped', 'версия пропущена') }, () => updates.skip(source)));
-    return { data: { skipped: source }, say: () => console.log(L('Hidden until the next version', 'Скрыта до следующей версии')) };
   }
   const { list, failed } = updates.look(source, on.back);
   return {

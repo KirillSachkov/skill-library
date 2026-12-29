@@ -16,6 +16,7 @@ import { validate } from './packs.mjs';
 import * as program from './commands/program.mjs';
 import { json, printable } from './safe.mjs';
 import { ui } from './panel/server.mjs';
+import { pastStand } from './stand.mjs';
 
 // options: flag → true for a switch, or a word for a value. free: works without a library.
 const ON = { apply: true };
@@ -56,7 +57,7 @@ const COMMANDS = {
   update: { run: update, options: { ...ON, new: true, back: true, skip: true }, use: '[source|skill]', about: () => L('news from authors and from common skills; --new takes new skills of packs too', 'новое у авторов и в общих скиллах; --new берёт и новые скиллы паков') },
   pack: { run: pack, options: { ...ON, when: 'text', accept: true, remove: true, unpack: true, to: 'owner/repo', private: true, license: 'MIT|file', off: true, svg: 'file', dark: true, route: 'id' }, use: 'new|add|drop|edit|rename|delete|flow|publish <pack> [skill]...', about: () => L('sets of skills; flow shows their order of work, publish gives a pack a repository for others', 'наборы скиллов; flow показывает порядок их работы, publish – свой репозиторий пака для других') },
   pull: { run: library.pull, options: {}, use: '', about: () => L('fetch the library, if it has its own repository', 'забрать библиотеку, если у неё свой репозиторий') },
-  save: { run: library.save, options: { ...ON, message: 'text' }, use: '', about: () => L('commit and push the library, then send the published packs that changed', 'сохранить библиотеку в Git и отправить изменившиеся опубликованные паки') },
+  save: { run: library.save, options: { ...ON, message: 'text', accept: true }, use: '', about: () => L('commit and push the library, then send the published packs that changed', 'сохранить библиотеку в Git и отправить изменившиеся опубликованные паки') },
   log: { run: library.log, options: {}, use: '[count]', about: () => L('what was done', 'что делалось') },
   undo: { run: library.undo, options: ON, use: '[number]', about: () => L('undo an operation', 'вернуть операцию') },
 };
@@ -116,6 +117,7 @@ export async function main([name, ...rest]) {
   if (!Object.hasOwn(COMMANDS, name)) fail(L(`No command ${name}. List: skl help`, `Нет команды ${name}. Список: skl help`));
   const { args, on } = parseArgs(name, rest);
   if (on.help) return console.log(`skl ${name} ${COMMANDS[name].use}\n${COMMANDS[name].about()}\n${Object.entries(COMMANDS[name].options).map(([k, v]) => `  --${k}${v === true ? '' : ` <${v}>`}`).join('\n')}`);
+  pastStand();
   if (!COMMANDS[name].free) {
     cfg.open(on.library);
     validate();
