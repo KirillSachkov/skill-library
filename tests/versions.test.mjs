@@ -126,10 +126,10 @@ test('a version hears of every edit of the common skill, also when nothing was s
   doesNotMatch(w.skl(['update']), /has changed/);
 });
 
-test('another computer without the hidden files does not take their absence for news', t => {
+test('another computer without the files that Git of the library ignores does not take their absence for news', t => {
   const w = world(t, { library: 'own' });
   w.ready();
-  write(path.join(w.shop, '.gitignore'), 'notes.txt\n');
+  write(path.join(w.lib, '.gitignore'), 'notes.txt\n');
   skill(w.at(w.shop, 'lint'), changed());
   write(path.join(w.at(w.shop, 'lint'), 'notes.txt'), 'x');
   w.skl(['adopt', 'shop', 'lint', '--apply']);
@@ -146,7 +146,7 @@ test('another computer without the hidden files does not take their absence for 
   doesNotMatch(w.skl(['update']), /has changed/);
   skill(path.join(other, 'skills/lint'), changed(['one', 'ONE']));
   match(w.skl(['update']), /lint@hub: lint has changed/);
-  // The other way round: the version is made where the hidden file is not.
+  // The other way round: the version is made where the ignored file is not.
   w.skl(['variant', 'lint', 'shop', '--apply']);
   skill(path.join(other, 'skills/lint@shop'), changed(['one', 'ONE'], ['two', 'TWO']));
   w.skl(['save', '--apply']);

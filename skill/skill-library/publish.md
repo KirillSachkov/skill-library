@@ -55,7 +55,7 @@ The skills of a pack go to a repository of its own that everybody can read, and 
    - A skill that came from a folder of this computer: the same two ways. Let out, it goes as the user's own, and the folder is named nowhere.
    - A skill whose public text is gone: the common text would go in its place. `skl variant <skill> public --apply` makes a text for everybody again; leave in it only what is for everybody.
    - A skill whose `SKILL.md` Git of the library ignores: the plan names the rule, or the list `hidden` in `skills.lock.json`. Ask whether the skill is meant for others: take the rule or the list of this skill out, or `skl pack drop` it.
-   - A file that Git hides in a project. Not for others: write it down in `hidden` of `skills.lock.json`, as the plan says, and it stays on this computer. For everybody: let it out. A file that stays and should go: `!` before its name in `hidden`.
+   - A file that Git hides in a project. Not for others: write it down in `hidden` of `skills.lock.json`, as the plan says, and no pack takes it. For everybody: let it out. A file that stays and should go: `!` before its name in `hidden`.
    - An address with a password in it: `skl pack publish <pack> --to <address without it>`; any other written address: `skl doctor --apply`. Then tell the user to replace the password, it stands in the history of the library.
    - There is no repository and the program cannot create it: give the user the link from the answer.
 

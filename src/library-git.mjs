@@ -4,9 +4,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { config, isFlat, LIB, rootOf } from './config.mjs';
 import { fail } from './errors.mjs';
-import { inside, temporaryDir, writeJson } from './files.mjs';
+import { inside, writeJson } from './files.mjs';
 import { L } from './lang.mjs';
-import { OWN, PACKS, unsaved } from './store.mjs';
+import { OWN, PACKS } from './store.mjs';
 import { git, outrun } from './sources.mjs';
 
 // What belongs to a library. In its own repository files that are already in Git are saved too;
@@ -26,7 +26,6 @@ export function state() {
     const mine = parts();
     const ours = f => mine.some(p => f === p || f.startsWith(`${p}/`));
     const [first, ...dirty] = git(['-c', 'core.quotePath=false', 'status', '--porcelain', '--branch', '-uall', '--', ...(own ? ['.'] : mine)], LIB).split('\n').filter(Boolean);
-    const hidden = own ? unsaved() : () => false;
     const far = word => Number(first.match(new RegExp(`${word} (\\d+)`))?.[1] ?? 0);
     return {
       own,
@@ -35,7 +34,7 @@ export function state() {
       remote: first.includes('...'),
       ahead: far('ahead'),
       behind: far('behind'),
-      dirty: dirty.filter(l => !l.startsWith('??') || (ours(l.slice(3).replace(/^"|"$/g, '')) && !hidden(l.slice(3).replace(/^"|"$/g, '')))).map(l => l.slice(3)),
+      dirty: dirty.filter(l => !l.startsWith('??') || ours(l.slice(3).replace(/^"|"$/g, ''))).map(l => l.slice(3)),
     };
   } catch {
     return null;
@@ -110,12 +109,7 @@ export function save(message) {
   const now = separate();
   if (now.dirty.length) {
     git(['add', '-u'], LIB);
-    // By a file: a list of names may be longer than a command line.
-    const hidden = unsaved();
-    const fresh = git(['ls-files', '-o', '-z', '--exclude-standard', '--', ...parts().filter(p => fs.existsSync(path.join(LIB, p)))], LIB).split('\0').filter(f => f && !hidden(f));
-    const list = path.join(temporaryDir('skl-'), 'names');
-    fs.writeFileSync(list, fresh.join('\0'));
-    if (fresh.length) git(['--literal-pathspecs', 'add', `--pathspec-from-file=${list}`, '--pathspec-file-nul'], LIB);
+    git(['add', '--', ...parts().filter(p => fs.existsSync(path.join(LIB, p)))], LIB);
     git(['commit', '-q', '-m', message], LIB);
   }
   if (now.remote)

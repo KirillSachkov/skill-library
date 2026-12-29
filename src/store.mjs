@@ -165,7 +165,8 @@ const stays = place => {
 };
 // lock.hidden – skills/wiki@shop → the files that Git hid in the folder the text came from, "cache/" for all of a folder.
 // A rule may stand where the text does not take it along: in .git/info/exclude, in the project around the skill, in a rule about the former place.
-// So the files are named, and they stay on this computer like those that Git of the library ignores.
+// So the files are named, and no pack takes them. The repository of the library does: the person's other computers need them,
+// and a sync there would take a file that the library does not have for a former one.
 // "!notes.txt" – the person has said that this one is for everybody: the name stays, or the other computer and the next text would bring it back.
 // "?config.json" – the library held such a file openly, and a text came for it that Git hides: it is asked about before it goes out.
 // A name that begins with such a sign itself has a backslash before it, as in .gitignore: written() and read().
@@ -182,12 +183,6 @@ const noting = (list = []) => {
   return Object.assign(f => hides(f.normalize('NFC')) && !said(f), { opened: said, doubted: f => doubted(f.normalize('NFC')) && !said(f) });
 };
 export const notesOf = place => noting(lock.hidden?.[place]);
-
-// The same files for Git of the library: a new one does not go to its repository. A skill that is hidden whole does, or the other computers would miss it.
-export function unsaved() {
-  const names = Object.entries(lock.hidden ?? {}).filter(([, list]) => !list.includes('SKILL.md')).flatMap(([place, list]) => list.map(noted).map(({ sign, file }) => `${sign}${place}/${file}`));
-  return noting(names);
-}
 
 // The files of a folder that Git hides.
 export function hiddenIn(from) {
@@ -270,7 +265,7 @@ export function shared(key, name = key) {
 }
 export const isHeld = key => stays(`${OWN}/${key}`)('SKILL.md');
 const byList = key => noting(lock.hidden?.[`${OWN}/${key}`])('SKILL.md');
-export const heldBack = key => byList(key) ? L(`Git hides ${OWN}/${key}/SKILL.md where the skill comes from, so it cannot leave this computer`, `Git скрывает ${OWN}/${key}/SKILL.md там, откуда пришёл скилл, поэтому он не может уйти с этого компьютера`) : L(`Git of the library ignores ${OWN}/${key}/SKILL.md, so the skill cannot leave this computer`, `Git библиотеки не берёт ${OWN}/${key}/SKILL.md, поэтому скилл не может уйти с этого компьютера`);
+export const heldBack = key => byList(key) ? L(`Git hides ${OWN}/${key}/SKILL.md where the skill comes from, so it is not published`, `Git скрывает ${OWN}/${key}/SKILL.md там, откуда пришёл скилл, поэтому он не публикуется`) : L(`Git of the library ignores ${OWN}/${key}/SKILL.md, so the skill cannot leave this computer`, `Git библиотеки не берёт ${OWN}/${key}/SKILL.md, поэтому скилл не может уйти с этого компьютера`);
 // Where the rule is written that keeps the file: .gitignore:3.
 export function ruleOf(key) {
   const at = ownDir(key);

@@ -247,7 +247,7 @@ export function settle([only, name], on) {
     fail(L('Name a place, a skill and the choice: skl settle <target> <skill> --keep all | here | library', 'Назови место, скилл и выбор: skl settle <цель> <скилл> --keep all | here | library'));
   // Two versions of one skill meet in a place: then the choice is one of their keys.
   const rivals = targets(id)[0].rivals.get(name)?.map(s => s.ref) ?? [];
-  if (!Object.hasOwn(KEEP, keep) && !rivals.includes(keep)) fail(rivals.length ? L(`Choose one: ${rivals.join(', ')}`, `Выбери одну: ${rivals.join(', ')}`) : L('Choose: library, all, here or mine', 'Выбери: library, all, here или mine'));
+  if (!(rivals.length ? rivals : Object.keys(KEEP)).includes(keep)) fail(rivals.length ? L(`Choose one: ${rivals.join(', ')}`, `Выбери одну: ${rivals.join(', ')}`) : L('Choose: library, all, here or mine', 'Выбери: library, all, here или mine'));
   if (!on.apply) return { data: { target: id, name, keep }, say: () => console.log(`${KEEP[keep]?.() ?? L(`${keep} stays here`, `Здесь останется ${keep}`)}\n${L('Repeat with --apply', 'Повтори с --apply')}`) };
   const everywhere = ['all', 'mine'].includes(keep);
   return change({ on, what: name, detail: L(`settled in ${titleOf(id)}`, `выбор в ${titleOf(id)}`), concerns: (t, n) => n === name && (everywhere || t.id === id) }, () => act.settle(id, name, keep, on.from));

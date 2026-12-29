@@ -719,7 +719,7 @@ test('a file that Git hides past the skill itself stays here after the adoption,
       secluded(w, at => hide(at, w));
       const { notes, files } = plan(w, r);
       ok(!files.some(f => f.includes('notes.txt')) && files.includes('skills/lint/open.md'), name);
-      match(notes.join('\n'), /stay on this computer[^\n]*skills\/lint\/(sub\/)?notes\.txt\. [^\n]*"hidden" of skills\.lock\.json/, name);
+      match(notes.join('\n'), /are not published[^\n]*skills\/lint\/(sub\/)?notes\.txt\. [^\n]*"hidden" of skills\.lock\.json/, name);
       w.pub('--to', r.to, '--apply');
       ok(!sent(r).some(f => f.includes('notes')), name);
     }
@@ -764,13 +764,12 @@ test('a hidden file stays hidden in a version, under a new name, after a step ba
   equal(hidden()['skills/wiki'], undefined);
   w.skl(['restore', 'wiki', '--apply']);
   ok(quiet());
-  // It goes to the repository of the library neither, and nothing is left unsaved.
+  // The person's other computer gets it: without the file a sync there would take the project's one for a former text.
   w.skl(['save', '--apply']);
-  ok(!git(cloud, 'ls-tree', '-r', '--name-only', 'main').includes('notes.txt'));
-  equal(w.data(['save']).dirty.length, 0);
+  ok(git(cloud, 'ls-tree', '-r', '--name-only', 'main').includes('skills/wiki@shop/notes.txt'));
 });
 
-const said = /stay on this computer[^\n]*skills\/lint\/notes\.txt/;
+const said = /are not published[^\n]*skills\/lint\/notes\.txt/;
 test('a hidden file does not come to a version of the skill, to its public text or through a merge by hand', t => {
   const w = team(t, { library: 'own' });
   const r = w.remote();
@@ -782,7 +781,7 @@ test('a hidden file does not come to a version of the skill, to its public text 
   const quiet = () => {
     const { files, notes } = plan(w, r);
     ok(files.includes('skills/lint/open.md') && !files.some(f => f.includes('notes')), files.join());
-    match(notes.join('\n'), /stay on this computer[^\n]*notes\.txt/);
+    match(notes.join('\n'), /are not published[^\n]*notes\.txt/);
   };
   for (const to of ['public', 'hub']) w.skl(['variant', 'lint', to, '--apply']);
   for (const key of ['lint@public', 'lint@hub']) skill(path.join(w.lib, 'skills', key), text(['seven', key]));
@@ -958,19 +957,30 @@ test('rules behind a link and names with a letter of two characters hide a file 
   deepEqual(plan(w, w.remote()).files.filter(f => f.includes('lint')), ['skills/lint/SKILL.md', 'skills/lint/open.md']);
 });
 
-test('thousands of hidden files are written down as one folder, and the library is saved without them', t => {
-  const w = team(t, { library: 'own' });
-  commit(w.lib);
+test('thousands of hidden files are written down as one folder', t => {
+  const w = team(t);
   secluded(w, at => {
     write(path.join(at, 'scripts/run.js'), 'x');
     for (let i = 0; i < 30; i++) write(path.join(at, `scripts/node_modules/a/${i}.js`), 'x');
     exclude(w.shop, 'node_modules/\nnotes.txt');
   });
   deepEqual([...w.lock().hidden['skills/lint']], ['notes.txt', 'scripts/node_modules/']);
+});
+
+test('another computer keeps the hidden file of a project, and no pack takes it there either', t => {
+  const w = team(t, { library: 'own' });
+  const r = w.remote();
+  commit(w.lib);
+  const at = secluded(w, () => exclude(w.shop, 'notes.txt'));
   w.skl(['save', '--apply']);
-  const saved = git(w.lib, 'ls-files', 'skills/lint').split('\n');
-  deepEqual(saved, ['skills/lint/SKILL.md', 'skills/lint/open.md', 'skills/lint/scripts/run.js']);
-  equal(w.data(['save']).dirty.length, 0);
+  const other = path.join(w.root, 'other');
+  git(w.root, 'clone', '-q', w.lib, other);
+  w.device.library = other;
+  w.saveDevice();
+  fs.rmSync(path.join(w.root, 'cache'), { recursive: true });
+  w.skl(['sync', '--apply']);
+  equal(read(path.join(at, 'notes.txt')), NOTE);
+  ok(!plan(w, r).files.some(f => f.includes('notes')));
 });
 
 test('a rule about one place of the library follows the skill to its new name', t => {
