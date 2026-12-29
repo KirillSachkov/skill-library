@@ -23,7 +23,7 @@ The `pipeline` skill holds the order of work. Here is what this project decides.
 
 ## The owner decides also
 
-<Conditions besides those of `owner-gate.md` in `pipeline`. Omit the section when there are none>
+<Conditions besides those under "Ask" of `pipeline`. Omit the section when there are none>
 
 ## Release
 
