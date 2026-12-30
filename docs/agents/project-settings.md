@@ -5,12 +5,12 @@ The `pipeline` skill holds the order of work. Here is what this project decides.
 | Question | Here |
 | --- | --- |
 | Stage | In use: people install the released version |
-| Merge | Show: waits for the owner's «вливай» |
-| After the merge | [Release](#release) at once |
+| Merge | By default show the checked draft PR and evidence, then [wait](issue-tracker.md) before merging. With explicit merge approval in the assignment or later, merge after checks without asking again. |
+| After the merge | `main` serves the [installer files](#size) directly. Report this effect before merging them and stop before merge if release is excluded. Project instructions take effect on checkout without a CLI release. A separate [release](#release), installation or deployment requires an explicit request for that action. |
 | Delivery | PR into `main`, merged by `land.py` as [pipeline.json](pipeline.json) says |
 | Workplace | A worktree: `git fetch && git worktree add -b <task> ~/Worktrees/skill-library/<task> origin/main`. `npm ci` there before `npm run build` |
-| Checks | While working, the test files you touch. All of them run once, in CI. A Mac is not there, so once before the PR, on the committed change: `npm run check`, two minutes – the panel is built and `web/` matches the last commit, all tests, the package from install to removal |
-| CI | `Test` on a PR, up to 15 minutes, Windows is the slow one: four `test` jobs and `panel`. Red means a fault, on `main` and on a tag too. Follow it with `.github/wait.sh <branch>`. GitHub often has no free Mac, so macOS is a workflow of its own that nothing waits for and that starts only by hand: `gh workflow run mac.yml --ref <branch>`, for a change of what differs between systems when you have no Mac |
+| Checks | Run affected test files while working. Before the PR run `npm run check` once on the committed change on a Mac. It builds the panel, compares `web/` with Git and runs all tests and the package lifecycle. Repeat on a new head. |
+| CI | Require all four `test` jobs and `panel` in `Test` on the PR, `main` and release tag. Follow each revision with `.github/wait.sh <branch-or-tag> <commit>`. Investigate any failure. The separate Mac workflow is manual and optional. For platform-specific changes without a local Mac use `gh workflow run mac.yml --ref <branch>`. |
 | Verification | `verify-app` with [verify.md](verify.md) |
 | Tests | [testing.md](testing.md) |
 | Shared between sessions | The installed `skl`, the owner's library with `~/.config/skill-library` and `~/.cache/skill-library`, and the Herdr on this Mac belong to the owner: a task runs the program of its own checkout over [a stand](verify.md#start). Only the last step of a [release](#release) touches them. A bench of herdr-kit takes a `BENCH` of its own |
@@ -39,7 +39,7 @@ A tag `v<version>` runs `Test` again and then publishes `skill-library.tgz`. The
    docker run --rm node:22-bookworm sh -c 'curl -fsSL https://raw.githubusercontent.com/KirillSachkov/skill-library/main/install.sh | sh && skl version'
    ```
 
-   Then the program on this Mac: `skl upgrade`, the same with `--apply`, `skl doctor`.
+   Check the program on this Mac with `skl upgrade`, the same with `--apply`, then `skl doctor`. Keep this check pending until installation here is explicitly authorized.
 5. Previous version back: `gh release edit v<previous> --latest`. Whoever has upgraded keeps the new one until the next release. A library that a new `VERSION` has converted stays converted. A fault in `install.sh` needs a revert on `main` instead.
 
 ## Clean up
