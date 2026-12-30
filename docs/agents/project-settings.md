@@ -31,7 +31,7 @@ Contracts of other programs are here the commands and options of `skl`, its exit
 A tag `v<version>` runs `Test` again and then publishes `skill-library.tgz`. The install line and `skl upgrade` take the latest release; an upgrade converts the library, and replaces the managing skill and the Skills tab when the person has not changed them.
 
 1. What will change: `git log --oneline $(gh release view --json tagName -q .tagName)..origin/main`
-2. The version, in the PR once the merge is allowed: `npm version <X.Y.Z> --no-git-tag-version`. A new ability raises the second number, a fix the third. On this commit, on a Mac, `npm run check` and `npx -y node@20 tests/run.mjs && npx -y node@20 tests/package.mjs`: no job of the release runs on macOS. The tree that is released has passed them already → go on.
+2. The version, in the PR once both merge and release are authorized: `npm version <X.Y.Z> --no-git-tag-version`. A new ability raises the second number, a fix the third. On this commit, on a Mac, `npm run check` and `npx -y node@20 tests/run.mjs && npx -y node@20 tests/package.mjs`: no job of the release runs on macOS. The tree that is released has passed them already → go on.
 3. Release: `git tag v<X.Y.Z> <commit of main> && git push origin v<X.Y.Z>`, then `.github/wait.sh v<X.Y.Z> v<X.Y.Z>`. The run is green and has published the release. It failed → nothing is published: `gh run rerun <id> --failed` when the check was flaky, otherwise fix `main` and release the next number.
 4. Check: `gh release view v<X.Y.Z>` lists `skill-library.tgz`, and a clean Linux gets that version:
 
