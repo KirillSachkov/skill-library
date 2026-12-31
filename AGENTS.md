@@ -4,12 +4,11 @@ The `skl` command and its local panel. The command has no runtime dependencies: 
 
 | Task | Start here |
 | --- | --- |
-| Build, fix or change anything, merge, release | The `pipeline` skill with [the settings](docs/agents/project-settings.md) |
+| Project changes and delivery, including instructions and skills | [Project settings](docs/agents/project-settings.md) |
 | Discuss or plan a change | [Documents and decisions](docs/agents/domain.md) |
-| Record a task or expand it into a spec | `to-spec` with the [issue tracker](docs/agents/issue-tracker.md) |
-| Record an idea or take the next task | [Issue tracker](docs/agents/issue-tracker.md) and [local labels](docs/agents/triage-labels.md) |
+| Tasks, specs and ideas | [Issue tracker](docs/agents/issue-tracker.md) and [local labels](docs/agents/triage-labels.md) |
 | Run a check, write a test, look at the panel or the tab | [Tests](docs/agents/testing.md), [a stand with an invented library](docs/agents/verify.md) |
-| Change these instructions or a skill | The `pipeline` skill too, with `writing-for-agents` for the text. The skills in `.agents/skills` are copies from the library: change them with `skill-library`. `skill/skill-library/` is a part of this program and is changed here |
+| Change these instructions or a skill | `writing-for-agents` for the text. The skills in `.agents/skills` are copies from the library: change them with `skill-library`. `skill/skill-library/` is a part of this program and is changed here |
 
 ## Rules for every change
 
