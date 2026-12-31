@@ -23,7 +23,7 @@ Other labels, like `bug`, say what kind of task it is and stay beside these.
 
 - A task names the goal and lists observable results under «Что должно работать», one per line. Review and verification use these criteria. Expand the same Issue for a spec. Recording alone stops here.
 - An Issue closes with the delivery of its change, by the merge of its PR, without a PR by hand after the push with the result. Ready work that waits for «вливай» is `waiting`; a remark after the delivery is a new Issue.
-- An assignment to build authorizes filing the Issue if missing. Keep steps on that Issue unless separate tickets are requested or required.
+- An assignment to build authorizes filing the Issue if missing. Keep steps, dependencies and evidence on that Issue. Create a separate ticket only for an independently managed result when requested by the owner or required by this tracker.
 
 Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all operations.
 
